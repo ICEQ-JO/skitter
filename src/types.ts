@@ -41,6 +41,7 @@ export type Item = {
   // Presenting. Only on what names a stop.
   turn?: number // its place, when people changed the order
   skip?: boolean // left out of the talk, or put in when false
+  beats?: string[][] // shown step by step: which ids come together, in order. Empty: the order of the arrows
   // Marks: a request the user pinned to something. text says what should change.
   on?: string // the item or arrow it is pinned to
   el?: string // an element inside a frame

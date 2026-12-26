@@ -929,6 +929,31 @@ describe('a person', { concurrency: 4 }, () => {
     assert.match(((await none.json()) as { error: string }).error, /nothing here/)
   })
 
+  use('builds a diagram up step by step, in an order you can change', 'steps', [box('a', 0, 0), box('b', 400, 0), box('c', 800, 0), { op: 'arrow', arrow: { id: 'ab', from: 'a', to: 'b' } }, { op: 'arrow', arrow: { id: 'bc', from: 'b', to: 'c' } }], async ({ page, see, gone, says, click, press, count }) => {
+    await press('Shift P')
+    await see('.board.planning')
+    await press('s')
+    await see('.board.ordering')
+    await soon(async () => assert.equal(await count('.in-steps li.in'), 3))
+    assert.deepEqual(one('steps', 'a').beats, [])
+    // c joins what comes first.
+    await click('[data-piece="c"]')
+    await soon(() => assert.deepEqual(one('steps', 'a').beats, [['a', 'c'], ['b']]))
+    await press('Escape')
+    await see('.board.planning:not(.ordering)')
+    await press('Enter')
+    await see('.board.presenting')
+    await says('.deeper', 'Step 1 of 2')
+    const seen = () => page.$$eval('.item.showing', (all) => all.map((e) => (e as HTMLElement).dataset.id).sort().join())
+    await soon(async () => assert.equal(await seen(), 'a,c'))
+    await press('ArrowRight')
+    await soon(async () => assert.equal(await seen(), 'a,b,c'))
+    await press('ArrowLeft')
+    await soon(async () => assert.equal(await seen(), 'a,c'))
+    await press('Escape')
+    await gone('.board.presenting')
+  })
+
   // ---------- who is here ----------
 
   use('lists the agents that were here, and goes to what one changed', 'crew', [box('a', 0, 0), box('far', 6000, 4000)], async ({ page, see, says, click, view }) => {

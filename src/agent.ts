@@ -3,7 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { layoutPlan } from './plan.ts'
 import { heading } from './areas.ts'
-import { deck, holds } from './deck.ts'
+import { builds, deck, holds, inStop } from './deck.ts'
+import { beatsOf, pieces } from './beats.ts'
 import { PRESETS } from './design.ts'
 import { cardSize, headSize, layoutBoard, layoutFlow, parseDiagram, sizeFor, type Parsed } from './diagram.ts'
 import { factful } from './facts.ts'
@@ -351,10 +352,10 @@ function each(b: Board, { id, ...c }: Change): (Omit<Change, 'id'> & { id: strin
   return [...new Set(names)].map((n) => ({ ...c, id: n }))
 }
 
-export async function edit(b: Board, changes: Change[] = [], links?: string[], arrange?: { ids: string[]; as: Arrange }, design?: string, note: { remember?: string; forget?: string; talk?: string[]; cards?: { ids?: string[]; group?: string; color?: string } } = {}) {
+export async function edit(b: Board, changes: Change[] = [], links?: string[], arrange?: { ids: string[]; as: Arrange }, design?: string, note: { remember?: string; forget?: string; talk?: string[]; steps?: string[]; cards?: { ids?: string[]; group?: string; color?: string } } = {}) {
   const memorize = noting(b, note) // refuses now, writes once everything else is in
   const ops: Op[] = []
-  if ((note.forget || note.remember) && !changes.length && !links?.length && !arrange && design === undefined && !note.talk && !note.cards) return memorize(), join('ok', b.news())
+  if ((note.forget || note.remember) && !changes.length && !links?.length && !arrange && design === undefined && !note.talk && !note.steps && !note.cards) return memorize(), join('ok', b.news())
   if (design !== undefined) {
     const css = PRESETS[Object.keys(PRESETS).find((k) => k.toLowerCase() === design.trim().toLowerCase()) ?? ''] ?? design
     if (!css.includes('{')) throw new Oops(`design is CSS text, or a preset: ${Object.keys(PRESETS).join(', ')}`)
@@ -400,9 +401,9 @@ export async function edit(b: Board, changes: Change[] = [], links?: string[], a
   const empty = was.filter((id) => !held.includes(id) && now.some((s) => s.id === id && !s.column))
   const by = note.cards?.group
   const more = join(by ? `In columns by ${by}: ${now.filter((s) => s.column?.by === by.trim().toLowerCase()).map((s) => `${s.id} (${now.filter((i) => factful(i) && inside(s, i)).length})`).join(', ')}` : '', empty.length ? `Nothing is left in or under ${empty.join(', ')}. Delete what is not needed.` : '')
-  if (!note.talk) return memorize(), join(await finish(b, touched, rev), more)
+  if (!note.talk && !note.steps) return memorize(), join(await finish(b, touched, rev), more)
   const said = touched.length ? join(await finish(b, touched, rev), more) : ''
-  const plan = talk(b, note.talk)
+  const plan = join(note.talk ? talk(b, note.talk) : '', note.steps ? steps(b, note.steps) : '')
   memorize()
   return join(said, plan)
 }
@@ -421,6 +422,28 @@ function talk(b: Board, ids: string[]) {
   const under = [...new Set(ids)].flatMap((id) => { const s = now.find((s) => s.slide && s.more.some((m) => m.id === id || m.ids.includes(id))); return s ? [`${id} is beside ${s.id}: press down there to see it`] : [] })
   const same = chosen.flatMap((s) => { const all = [...new Set(ids.filter((_, n) => asked[n] === s))]; return all.length > 1 && !under.some((u) => all.some((id) => u.startsWith(`${id} `))) ? [`${all.join(' and ')} are one stop: an arrow or a section joins them`] : [] })
   return join(`The talk: ${now.map((s, n) => `${n + 1} ${s.id}`).join(', ')}`, ...under, ...same)
+}
+
+/** Which stops build up. "flow", "flow: a, b c" for an order of its own, or "flow: off". */
+function steps(b: Board, list: string[]) {
+  const { items, arrows } = b.snap.doc
+  const stops = deck(items, arrows)
+  const said: string[] = []
+  const ops = list.map((line): Op => {
+    const [, id, rest = ''] = line.match(/^\s*([^:]+?)\s*(?::(.*))?$/s) ?? [, line]
+    b.need(b.snap.doc, id!)
+    const s = stops.find((s) => s.id === id) ?? stops.find((s) => s.ids.includes(id!))
+    if (rest.trim() === 'off') return said.push(`${s?.id ?? id} is shown all at once`), { op: 'set', id: s?.id ?? id!, props: { beats: undefined } }
+    if (!s || !builds(s, items)) throw new Oops(`"${id}" is one thing, so it has no steps`)
+    const mine = inStop(s, items)
+    const beats = rest.split(',').map((l) => l.trim().split(/\s+/).filter(Boolean)).filter((l) => l.length)
+    for (const x of beats.flat()) if (!pieces(mine).some((i) => i.id === x)) throw new Oops(`"${x}" is not in ${s.id}`)
+    const all = beatsOf(mine, arrows, beats)
+    said.push(`${s.id} builds up in ${all.length} steps: ${all.map((l) => l.slice(0, 5).join(' ') + (l.length > 5 ? ` +${l.length - 5}` : '')).join(', ')}`)
+    return { op: 'set', id: s.id, props: { beats } }
+  })
+  b.apply(ops, 'agent')
+  return said.join('\n')
 }
 
 /** Tries the memory change on a copy of the notes, so it can be refused before anything changes. Returns what saves it. */

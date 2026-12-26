@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { getStroke } from 'perfect-freehand'
 import rough from 'roughjs'
 import { ditherPath } from './dither.tsx'
+import { way } from '../src/beats.ts'
 import { route, wide as long, type Route } from '../src/geometry.ts'
 import type { Arrow, Item, ShapeKind, Tip } from '../src/types.ts'
 import { useTyping } from './typing.ts'
@@ -89,8 +90,8 @@ function tip(kind: Tip, p: { x: number; y: number }, angle: number, clean: boole
   return clean ? <path className="tip" d={`M${p.x} ${p.y}L${at(0.42, size)}L${at(-0.42, size)}Z`} /> : <path className="barb" d={`M${at(0.5, size * 1.1)}L${p.x} ${p.y}L${at(-0.46, size * 1.14)}`} />
 }
 
-type ArrowProps = { a: Arrow; r: Route; on?: boolean; flash?: boolean; editing?: boolean; fade?: boolean; born?: number; carries?: string; flowing?: boolean; onLabel?: (typed: string | null, was: string) => void }
-export const ArrowView = memo(function ArrowView({ a, r, on, flash, fade, born = -1, carries, flowing }: ArrowProps) {
+type ArrowProps = { a: Arrow; r: Route; on?: boolean; flash?: boolean; editing?: boolean; fade?: boolean; born?: number; carries?: string; flowing?: boolean; beat?: string; at?: number; onLabel?: (typed: string | null, was: string) => void }
+export const ArrowView = memo(function ArrowView({ a, r, on, flash, fade, born = -1, carries, flowing, beat = '', at = 0 }: ArrowProps) {
   const sw = WEIGHT[a.weight ?? 1]
   const size = 11 + sw * 2.4
   const seed = seedOf(a.id)
@@ -100,27 +101,35 @@ export const ArrowView = memo(function ArrowView({ a, r, on, flash, fade, born =
     return gen.toPaths(gen.path(r.d, { roughness: 0.7, bowing: 0.6, seed, preserveVertices: true, disableMultiStroke: true })).map((p) => p.d)
   }, [r.d, a.clean, seed])
   return (
-    <g className={`arrow ${on ? 'on' : ''} ${flash ? 'flash' : ''} ${fade ? 'rubbed' : ''} ${born >= 0 ? 'born' : ''} ${flowing && carries ? 'flowing' : ''}`} data-id={a.id} style={{ '--c': `var(--c-${a.color || 'ink'})`, '--n': Math.max(0, born) } as React.CSSProperties}>
+    <g className={`arrow ${on ? 'on' : ''} ${flash ? 'flash' : ''} ${fade ? 'rubbed' : ''} ${born >= 0 ? 'born' : ''} ${flowing && carries ? 'flowing' : ''} ${beat}`} data-id={a.id} style={{ '--c': `var(--c-${a.color || 'ink'})`, '--n': beat ? at : Math.max(0, born) } as React.CSSProperties}>
       <path className="hit" d={r.d} />
-      {d.map((p, n) => <path key={n} className="line" d={p} strokeWidth={sw} strokeDasharray={DASH[a.dash ?? 'solid']} />)}
-      <g strokeWidth={sw}>
+      {beat === 'fresh' && <Reveal a={a} r={r} />}
+      <g mask={beat === 'fresh' ? `url(#way-${a.id})` : undefined}>{d.map((p, n) => <path key={n} className="line" d={p} strokeWidth={sw} strokeDasharray={DASH[a.dash ?? 'solid']} />)}</g>
+      <g className="tips" strokeWidth={sw}>
         {tip(a.start ?? 'none', r.a, r.angleA, !!a.clean, size)}
         {tip(a.end ?? 'arrow', r.b, r.angleB, !!a.clean, size)}
       </g>
     </g>
   )
-}, (a, b) => a.r.d === b.r.d && a.on === b.on && a.flash === b.flash && a.fade === b.fade && a.born === b.born && a.carries === b.carries && a.flowing === b.flowing && (a.a === b.a || JSON.stringify(a.a) === JSON.stringify(b.a)))
+}, (a, b) => a.r.d === b.r.d && a.on === b.on && a.flash === b.flash && a.fade === b.fade && a.born === b.born && a.carries === b.carries && a.flowing === b.flowing && a.beat === b.beat && a.at === b.at && (a.a === b.a || JSON.stringify(a.a) === JSON.stringify(b.a)))
+
+/** Lets a line show from its start to its end. What it covers may be dashed or drawn by hand. */
+function Reveal({ a, r }: { a: Arrow; r: Route }) {
+  const [x, y] = [Math.min(...r.pts.map((p) => p.x)) - 40, Math.min(...r.pts.map((p) => p.y)) - 40]
+  const [w, h] = [Math.max(...r.pts.map((p) => p.x)) + 40 - x, Math.max(...r.pts.map((p) => p.y)) + 40 - y]
+  return <mask id={`way-${a.id}`} maskUnits="userSpaceOnUse" x={x} y={y} width={w} height={h}><path className={`way ${way(a)[0] === a.from ? '' : 'back'}`} d={r.d} pathLength={1} /></mask>
+}
 
 /** The words on an arrow. They stand beside the lines, not in them: Chrome gives every bit of HTML inside a drawing its own layer, and a few hundred make moving around slow. */
-export const ArrowLabel = memo(function ArrowLabel({ a, r, editing, fade, born = -1, carries, onLabel }: ArrowProps) {
+export const ArrowLabel = memo(function ArrowLabel({ a, r, editing, fade, born = -1, carries, beat = '', at = 0, onLabel }: ArrowProps) {
   if (!a.label && !editing && !carries) return null
   const wide = Math.max(90, (long(a.label ?? '') + long(carries ?? '')) * 11 + 40)
   return (
-    <div className={`arrow ${fade ? 'rubbed' : ''} ${born >= 0 ? 'born' : ''}`} data-id={a.id} style={{ left: r.mid.x - wide / 2, top: r.mid.y - 18, width: wide, '--n': Math.max(0, born) } as React.CSSProperties}>
+    <div className={`arrow ${fade ? 'rubbed' : ''} ${born >= 0 ? 'born' : ''} ${beat}`} data-id={a.id} style={{ left: r.mid.x - wide / 2, top: r.mid.y - 18, width: wide, '--n': beat ? at : Math.max(0, born) } as React.CSSProperties}>
       <Label text={a.label ?? ''} editing={!!editing} className={a.clean ? 'clean' : 'hand'} carries={carries} onDone={onLabel} />
     </div>
   )
-}, (a, b) => a.r.mid.x === b.r.mid.x && a.r.mid.y === b.r.mid.y && a.editing === b.editing && a.fade === b.fade && a.born === b.born && a.carries === b.carries && a.a.label === b.a.label && a.a.clean === b.a.clean)
+}, (a, b) => a.r.mid.x === b.r.mid.x && a.r.mid.y === b.r.mid.y && a.editing === b.editing && a.fade === b.fade && a.born === b.born && a.carries === b.carries && a.beat === b.beat && a.at === b.at && a.a.label === b.a.label && a.a.clean === b.a.clean)
 
 function Label({ text, editing, className, carries, onDone }: { text: string; editing: boolean; className: string; carries?: string; onDone?: (typed: string | null, was: string) => void }) {
   const { ref, text: held, key } = useTyping<HTMLSpanElement>(text, editing, (t, was) => onDone?.(t, was))

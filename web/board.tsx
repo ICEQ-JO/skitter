@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Copy, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, Shapes, SquareRoundCorner, StickyNote, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { areas, nameOf, spotOf } from '../src/areas.ts'
-import { cast, choices, deck as stopsOf, holds as shows, walk, type At, type Show, type Stop as Shown } from '../src/deck.ts'
+import { beatsOf, pieces, withInner } from '../src/beats.ts'
+import { builds, cast, choices, deck as stopsOf, holds as shows, inStop, seenAt, walk, type At, type Show, type Stop as Shown } from '../src/deck.ts'
 import { cardsIn, counts, factful } from '../src/facts.ts'
 import { inside as holds, route, SIDES, sidePoint, spread, type P } from '../src/geometry.ts'
 import { linkName, linksIn, lone, type Ref } from '../src/wiki.ts'
@@ -43,7 +44,7 @@ import { CodePanel, NotesPanel, Help, InsertMenu, lookOf, LookPanel, Menu, Palet
 import { drags, hit, RATIO, usePointer, type Drag, type Tool } from './pointer.ts'
 import { addPicture } from './chat/pics.ts'
 import { draftKey } from './chat/store.ts'
-import { headed, Planner, Presenting, Route, type Veil } from './present.tsx'
+import { headed, Pieces, Planner, Presenting, Route, Steps, type Veil } from './present.tsx'
 import { MapPanel, placeAt, Signs, type Saved } from './places.tsx'
 import { ArrowLabel, ArrowView, inkPath } from './shapes.tsx'
 import { Edges, Navigator, step as stepHunt, type Hunt, type Stop } from './nav.tsx'
@@ -102,6 +103,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const step = at?.n ?? null
   const [stops, setStops] = useState(false) // the list of slides
   const [plan, setPlan] = useState<string | null>(null) // choosing what to present. Holds the stop to start from
+  const [sorting, setSorting] = useState<{ id: string; n: number } | null>(null) // planning: the stop whose steps are being put in order
   const stir = useRef(() => {})
   const [veil, setVeil] = useState<Veil>(null) // a dark screen, or the end of the talk
   const [lent, setLent] = useState(false) // a page on the slide has the keys
@@ -761,6 +763,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       if (i.group && !groups.has(i.group)) groups.set(i.group, `g${Date.now().toString(36)}${groups.size}`)
       list.push({ op: 'add', item: { ...i, ...place, id, group: i.group && groups.get(i.group) }, html: c.html[i.id] })
     }
+    // The order of its steps goes along, by the new ids.
+    for (const o of list) if (o.op === 'add' && o.item.beats) o.item.beats = o.item.beats.map((l) => l.flatMap((x) => ids.get(x) ?? []))
     const end = (e: End): End => (typeof e === 'string' ? ids.get(e)! : { x: e.x + shift.x, y: e.y + shift.y })
     const lines: string[] = []
     for (const { id: _, ...a } of c.arrows) lines.push(nameFor('arrow', used)), list.push({ op: 'arrow', arrow: { ...a, id: lines.at(-1), from: end(a.from), to: end(a.to) } })
@@ -917,7 +921,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     if (planning) {
       const stop = target.closest<HTMLElement>('[data-stop]')?.dataset.stop
       g = pan()
-      click = () => stop && (deck.some((s) => s.id === stop) ? setPlan(stop) : include(stop, true))
+      const piece = target.closest<HTMLElement>('[data-piece]')?.dataset.piece
+      click = () => piece ? bring(piece) : stop && (deck.some((s) => s.id === stop) ? setPlan(stop) : include(stop, true))
     } else if (PACK || made !== null) {
       // A sent canvas is to look at and play with, not to change.
       g = pan()
@@ -998,7 +1003,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const [show, setShow] = useState<Show>({ what: 'talk' })
   const dropped = (id: string) => find(id)?.skip === true
   const deck = useMemo(() => cast(whole, show, dropped), [whole, show])
-  const stopAt = (a: At | null) => (a ? (a.m < 0 ? deck[a.n] : (deck[a.n]?.more[a.m] ?? deck[a.n])) : undefined)
+  const stopAt = (a: At | null) => seenAt(deck, a)
+  const building = sorting && planning ? deck.find((s) => s.id === sorting.id && s.first) : undefined
   // Where the talk is heading. Keys can come faster than the page draws.
   const goal = useRef<At | null>(null)
   const land = (s: Shown, now: boolean) => {
@@ -1009,14 +1015,18 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const go = (n: number, m = -1) => {
     if (!deck.length) return
     n = Math.max(0, Math.min(deck.length - 1, n))
-    const next = { id: deck[n].id, n, m }
+    const was = goal.current
+    const next = { id: deck[n].id, n, m, on: was?.n === n && (m === was.m + 1 || (m === was.m && was.on)) }
     // From the overview it flies in, so people see which part of the canvas this is.
     const near = goal.current?.n === n || (!goal.current && planning)
     goal.current = next
     const s = stopAt(next)!
-    const show = () => (setInside(null), setSel([]), setVeil(null), setPlan(null), setAt(next))
+    const show = () => (setInside(null), setSel([]), setVeil(null), setPlan(null), setSorting(null), setAt(next))
     // Closer looks travel, so people see where they are. Another stop takes over from this one at once, with no empty canvas in between.
-    if (near) return show(), void requestAnimationFrame(() => goal.current === next && land(s, false))
+    if (near) {
+      const still = JSON.stringify(stopAt(was)?.r) === JSON.stringify(s.r) && !!s.beat
+      return show(), void (still || requestAnimationFrame(() => goal.current === next && land(s, false)))
+    }
     crossfade(() => {
       if (goal.current !== next) return
       flushSync(show)
@@ -1068,7 +1078,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const first = cast(whole, offer.current.now, dropped).find((s) => shows(s, sel))
     setPlan(first && offer.current.now.what !== 'pick' && sel.length === 1 ? first.id : '')
   }
-  const cancel = () => (setPlan(null), setShow({ what: 'talk' }), requestAnimationFrame(() => before.current && cam.to(before.current)))
+  const cancel = () => (setPlan(null), setSorting(null), setShow({ what: 'talk' }), requestAnimationFrame(() => before.current && cam.to(before.current)))
   const from = Math.max(0, deck.findIndex((s) => s.id === plan))
   const begin = async (n = from) => {
     if (!deck.length) return
@@ -1090,14 +1100,14 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   }, [ready])
   useEffect(() => {
     if (!planning) return
-    const all = () => { const r = bounds((deck.length ? deck : whole).map((s) => s.r)); if (r) cam.measure(), cam.fly(r, small ? 20 : 44, 1) }
+    const all = () => { const r = building ? building.r : bounds((deck.length ? deck : whole).map((s) => s.r)); if (r) cam.measure(), cam.fly(r, small ? 20 : 44, 1) }
     const id = requestAnimationFrame(all)
     addEventListener('resize', all)
     return () => (cancelAnimationFrame(id), removeEventListener('resize', all))
-  }, [planning, show.what, fitted])
+  }, [planning, show.what, fitted, !!building])
   // A stop that was put in should be seen.
   useEffect(() => {
-    if (planning && !deck.every((s) => holds(cam.view(), s.r))) setFitted((n) => n + 1)
+    if (planning && !sorting && !deck.every((s) => holds(cam.view(), s.r))) setFitted((n) => n + 1)
   }, [deck.length])
   const none = null as unknown as undefined
   /** In or out of the talk. What was only picked for now stays only for now. */
@@ -1113,8 +1123,50 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     ids.splice(before ? ids.indexOf(before) : last ? ids.indexOf(last.id) + 1 : 0, 0, id)
     if (ids.some((x, n) => x !== whole[n].id)) run(...ids.map((id, n): Op => ({ op: 'set', id, props: { turn: n + 1 } })))
   }
-  const planKey = (e: KeyboardEvent) => {
+  // ---------- step by step ----------
+  const parted = useMemo(() => (building ? inStop(building, all) : []), [building, all])
+  const beats = useMemo(() => (building ? beatsOf(parted, doc?.arrows ?? [], find(building.id)?.beats) : []), [parted, building, doc?.arrows])
+  const now = Math.min(sorting?.n ?? 0, beats.length - 1)
+  const setBeats = (list: string[][] | undefined, id = building!.id) => run({ op: 'set', id, props: { beats: list ?? none } })
+  /** Turns it on, and shows the order to look at and change. */
+  const openSteps = (id: string) => {
+    if (!deck.find((s) => s.id === id)?.first) setBeats([], id)
+    setPlan(id), setSorting({ id, n: 0 })
+  }
+  const closeSteps = () => (setSorting(null), setFitted((n) => n + 1))
+  const arrangeBeats = (list: string[][], then: string) => {
+    const solid = new Set(pieces(parted).map((i) => i.id))
+    const next = list.map((ids) => ids.filter((id) => solid.has(id))).filter((ids) => ids.length)
+    // One step would be no steps.
+    if (next.length < 2) return
+    setBeats(next)
+    setSorting({ id: building!.id, n: Math.max(0, beatsOf(parted, doc!.arrows, next).findIndex((ids) => ids.includes(then))) })
+  }
+  /** Into the chosen step, or out of it into one of its own. A section brings what is in it. */
+  const bring = (id: string) => {
+    const ids = withInner(parted, id)
+    const out = beats[now].includes(id)
+    const left = beats.map((l) => l.filter((x) => !ids.includes(x)))
+    arrangeBeats(out ? left.toSpliced(now + 1, 0, ids) : left.map((l, n) => (n === now ? [...l, ...ids] : l)), id)
+  }
+  const moveBeat = (from: number, to: number) => arrangeBeats(to > from ? beats.toSpliced(to, 0, beats[from]).toSpliced(from, 1) : beats.toSpliced(from, 1).toSpliced(to, 0, beats[from]), lead(from))
+  const lead = (n: number) => pieces(parted).find((i) => i.type !== 'section' && beats[n].includes(i.id))?.id ?? beats[n][0]
+  const joinBeat = (n: number) => n > 0 && arrangeBeats(beats.map((l, k) => (k === n - 1 ? [...l, ...beats[n]] : l)).toSpliced(n, 1), lead(n - 1))
+  const stepsKey = (e: KeyboardEvent) => {
     const el = (e.target as Element).closest?.('button')
+    if (e.key === 'Enter' && !el?.matches('.icon, footer button')) return e.preventDefault(), closeSteps()
+    const n = ({ ArrowLeft: now - 1, ArrowRight: now + 1, Home: 0, End: beats.length - 1 } as Record<string, number>)[e.key]
+    if (n !== undefined) {
+      e.preventDefault()
+      if (!beats[n]) return
+      return e.shiftKey && Math.abs(n - now) === 1 ? moveBeat(now, n > now ? n + 1 : n) : setSorting({ id: building!.id, n })
+    }
+    if (/^(Delete|Backspace)$/.test(e.key)) e.preventDefault(), joinBeat(now)
+  }
+  const planKey = (e: KeyboardEvent) => {
+    if (building) return stepsKey(e)
+    const el = (e.target as Element).closest?.('button')
+    if (e.key.toLowerCase() === 's' && deck[from] && builds(deck[from], all)) return e.preventDefault(), openSteps(deck[from].id)
     if (e.key === 'Enter' && !el?.matches('.icon, .link')) return e.preventDefault(), void begin()
     if (e.shiftKey && e.code === 'KeyP') return e.preventDefault(), void begin()
     const n = ({ ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: deck.length - 1 } as Record<string, number>)[e.key]
@@ -1311,7 +1363,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     if (e.key === 'Escape') {
       if (step !== null) talk.current.escape()
       else if (made !== null) setMade(null)
-      else if (planning) cancel()
+      else if (planning) building ? closeSteps() : cancel()
       else if (inside) leave()
       else if (draft) setDraft(null)
       else if (part) setPart(null)
@@ -1446,6 +1498,11 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const kinds = sel.length ? chosenKinds : new Set(toolKind ? [toolKind] : [])
   const shown = stopAt(at)
   const showing = shown ? new Set(shown.ids) : null
+  const beat = shown?.beat
+  const timed = beat ? deck[at!.n].lines! : null
+  const nowIn = building ? new Map(beats.flatMap((ids, n) => ids.map((id) => [id, n] as const))) : null
+  /** Before the last one, what was said stands back a little, but not what the new arrows come from. */
+  const role = (id: string) => (!beat ? '' : beat.fresh.has(id) ? 'fresh' : beat.n < beat.of - 1 && !beat.from.has(id) ? 'told' : '')
   const onStage = (p: P) => !!shown && p.x > shown.r.x - shown.pad && p.x < shown.r.x + shown.r.w + shown.pad && p.y > shown.r.y - shown.pad && p.y < shown.r.y + shown.r.h + shown.pad
   // The edges of the screen take the slide's own color.
   const ground = shown && !shown.pad ? (grounds[shown.id] ?? (/^(video|youtube)$/.test(find(shown.id)?.type ?? '') ? '#000' : undefined)) : undefined
@@ -1458,7 +1515,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const quiet = step !== null || planning || !!SHOT || made !== null
   const bare = quiet || !!PACK // nothing to change it with
   const unnamed = new Set([...choosing(state), ...planNames(state)])
-  const cased = planning ? new Set(deck.flatMap((s) => [...s.ids, ...s.more.flatMap((m) => m.ids)])) : null
+  const cased = building ? new Set(building.ids) : planning ? new Set(deck.flatMap((s) => [...s.ids, ...s.more.flatMap((m) => m.ids)])) : null
   /** Marks ride along while what they are pinned to is dragged. */
   const ride = (m: Item): Partial<Item> => {
     if (move[m.id]) return move[m.id]
@@ -1474,12 +1531,14 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
 
   const drawArrow = (a: Arrow): [ReactNode, ReactNode] => {
     if (later && [a.from, a.to].some((e) => typeof e === 'string' && later.has(e))) return [null, null]
-    if (wire?.id === a.id || (showing && ![a.from, a.to].every((e) => (typeof e === 'string' ? showing.has(e) : onStage(e))))) return [null, null]
+    const n = timed?.get(a.id)
+    if (nowIn && ![a.from, a.to].every((e) => typeof e !== 'string' || (nowIn.get(e) ?? Infinity) <= now)) return [null, null]
+    if (wire?.id === a.id || (timed ? n === undefined : showing && ![a.from, a.to].every((e) => (typeof e === 'string' ? showing.has(e) : onStage(e))))) return [null, null]
     const live = moveArrow[a.id] ? { ...a, ...moveArrow[a.id] } : a
     const r = route(live, get)
     if (!r) return [null, null]
     const carries = carried(live, lives)
-    const all = { a: live, r, editing: inside?.id === a.id, fade: rubbed.includes(a.id), born: born.indexOf(a.id), carries }
+    const all = { a: live, r, editing: inside?.id === a.id, fade: rubbed.includes(a.id), born: born.indexOf(a.id), carries, ...(beat && { beat: n! > beat.n ? 'ahead' : role(a.id), at: Math.round(beat.at.get(a.id) ?? 0) }) }
     return [
       <ArrowView key={a.id} {...all} on={sel.includes(a.id) && !quiet} flash={flash.includes(a.id)} flowing={flowing.includes(a.from as string)} />,
       <ArrowLabel key={a.id} {...all} onLabel={(label, was) => done(a.id, 'label', label, was)} />,
@@ -1489,14 +1548,14 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const [under, above] = [doc.arrows.filter(tied).map(drawArrow), doc.arrows.filter((a) => !tied(a)).map(drawArrow)]
   const wired = wire && route({ ...wire, ...(wire.id && { ...doc.arrows.find((a) => a.id === wire.id), ...wire }) }, get)
   const view = (i: Item) => (
-    <ItemView key={i.id} item={i} where={where} v={state.v[i.id] ?? ''} held={typingIn === i.id && inside?.id === i.id} onDone={done} n={Math.max(0, born.indexOf(i.id))}
+    <ItemView key={i.id} item={i} where={where} v={state.v[i.id] ?? ''} held={typingIn === i.id && inside?.id === i.id} onDone={done} n={beat ? Math.round(beat.at.get(i.id) ?? 0) : Math.max(0, born.indexOf(i.id))}
       got={i.type !== 'html' && i.text?.includes('{') ? JSON.stringify(arriving(doc, lives, i.id)) : undefined} holes={tool === 'select' && !moving && !wire && !box ? holes[i.id] : undefined} wired={soon.has(i.id) || !!lives[i.id] || (i.type === 'html' && !!Object.keys(arriving(doc, lives, i.id)).length)}
-      cls={`${sel.includes(i.id) && !bare ? 'on' : ''} ${flash.includes(i.id) ? 'flash' : ''} ${born.includes(i.id) && !SHOT ? 'born' : ''} ${showing?.has(i.id) ? 'showing' : ''} ${cased && !cased.has(i.id) ? 'spare' : ''} ${later?.has(i.id) ? 'later' : ''} ${wire?.to === i.id || wire?.from === i.id ? 'target' : ''} ${rubbed.includes(i.id) ? 'rubbed' : ''} ${glow.length ? (glow.includes(i.id) ? 'glow' : 'dim') : ''}`}
+      cls={`${sel.includes(i.id) && !bare ? 'on' : ''} ${flash.includes(i.id) ? 'flash' : ''} ${born.includes(i.id) && !SHOT ? 'born' : ''} ${showing?.has(i.id) ? `showing ${role(i.id)}` : ''} ${nowIn && (nowIn.get(i.id) ?? 0) > now ? 'ahead' : ''} ${cased && !cased.has(i.id) ? 'spare' : ''} ${later?.has(i.id) ? 'later' : ''} ${wire?.to === i.id || wire?.from === i.id ? 'target' : ''} ${rubbed.includes(i.id) ? 'rubbed' : ''} ${glow.length ? (glow.includes(i.id) ? 'glow' : 'dim') : ''}`}
       inside={(inside?.id === i.id || !!showing?.has(i.id)) && !DRAWN.has(i.type)} editing={inside?.id === i.id && inside.mode === 'edit'} away={pace.away[i.id]} awake={awake.includes(i.id) ? 2 : step !== null && (sleeps(i) || (showing?.has(i.id) && opens(i))) ? 1 : 0} />
   )
 
   return (
-    <main style={{ '--dock': `${dockW}px` } as React.CSSProperties} className={`board tool-${tool} ${chatOn && !quiet ? 'docked' : ''} ${mapOn && !quiet ? 'mapped' : ''} ${step !== null ? 'presenting' : ''} ${made !== null ? 'rewinding' : ''} ${PACK ? 'sent' : ''} ${planning ? 'planning' : ''} ${shown && !shown.pad ? 'filled' : ''} ${shown && !shown.named ? 'signed' : ''}`}>
+    <main style={{ '--dock': `${dockW}px` } as React.CSSProperties} className={`board tool-${tool} ${chatOn && !quiet ? 'docked' : ''} ${mapOn && !quiet ? 'mapped' : ''} ${step !== null ? 'presenting' : ''} ${beat && at!.on ? 'onward' : ''} ${building ? 'ordering' : ''} ${made !== null ? 'rewinding' : ''} ${PACK ? 'sent' : ''} ${planning ? 'planning' : ''} ${shown && !shown.pad ? 'filled' : ''} ${shown && !shown.named ? 'signed' : ''}`}>
       <div
         className="stage" ref={stage} tabIndex={-1} style={{ backgroundColor: ground }} onPointerDown={down}
         onClick={(e) => step !== null && !(e.target as Element).closest('.ui, .item.inside, .curtain, a, button') && stepKey('ArrowRight')} onDoubleClick={double} onContextMenu={context}
@@ -1525,7 +1584,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
           else if (url) addLink(url, at)
         }}
       >
-        {(!quiet || planning) && <Signs list={planning ? topics : unnamed.size ? parts.filter((a) => ![a.id, ...a.sections.map((i) => i.id), ...a.rest.map((i) => i.id)].some((id) => unnamed.has(id))) : parts} cam={cam} refresh={signs} onGo={planning ? (r) => setPlan(deck.find((s) => holds(r, s.r))?.id ?? plan) : visit} />}
+        {(!quiet || (planning && !building)) && <Signs list={planning ? topics : unnamed.size ? parts.filter((a) => ![a.id, ...a.sections.map((i) => i.id), ...a.rest.map((i) => i.id)].some((id) => unnamed.has(id))) : parts} cam={cam} refresh={signs} onGo={planning ? (r) => setPlan(deck.find((s) => holds(r, s.r))?.id ?? plan) : visit} />}
         {!quiet && !small && <Edges parts={parts} cam={cam} chapters={book.list.length > 1} refresh={edges} onGo={visit} />}
         <div className="world" ref={world}>
           {items.filter((i) => i.type === 'section').map(view)}
@@ -1551,7 +1610,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
 
           <div className="over">
             {step === null && !planning && <Marks marks={marks.map((m) => ({ ...m, ...ride(m) }))} open={draft?.id} doing={working && !SHOT} done={ticked} onOpen={(m) => setDraft({ ...m, text: m.text ?? '' })} />}
-            {planning && <Route deck={deck} spare={whole.filter((s) => !deck.includes(s))} first={from} k={cam.k} />}
+            {building && <Pieces items={parted} beats={beats} now={now} />}
+            {planning && !building && <Route deck={deck} spare={whole.filter((s) => !deck.includes(s))} first={from} k={cam.k} />}
             {!bare && (<>
               {aim && tool === 'mark' && !box && <div className="aim" style={{ left: aim.x, top: aim.y, width: aim.w, height: aim.h }}>{aim.el && <span>{aim.quote || aim.el}</span>}</div>}
               {draft && <MarkCard key={draft.id ?? `${draft.x},${draft.y}`} draft={draft} cam={cam} n={markNo(draft.id ?? nextMark())} chat={info.chat} onSave={saveMark} onSend={sendMark} onRemove={() => (setDraft(null), run({ op: 'del', ids: [draft.id!] }))} onClose={() => setDraft(null)} />}
@@ -1674,8 +1734,11 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
             {pop && typeof pop === 'object' && <CodePanel key={pop.code} id={pop.code} where={where} onSave={(html) => run({ op: 'html', id: pop.code, html })} onClose={() => setPop(null)} />}
           </>
         )}
-        {planning && (
-          <Planner whole={whole} deck={deck} options={offer.current.options} show={show} first={from} from={pictures} moved={!!placed.length} count={(o) => cast(whole, o, dropped).length} onShow={(o) => (setPlan(''), setShow(o))} onFirst={setPlan} onStart={(n) => void begin(n)} onKeep={include} onOrder={reorder} onReset={() => run(...placed.map((i): Op => ({ op: 'set', id: i.id, props: { turn: none } })))} onClose={cancel} />
+        {building && (
+          <Steps stop={building} items={parted} beats={beats} now={now} own={!!find(building.id)?.beats?.length} from={pictures} onNow={(n) => setSorting({ id: building.id, n })} onMove={moveBeat} onJoin={joinBeat} onOff={() => (setBeats(undefined), closeSteps())} onReset={() => setBeats([])} onTry={() => void begin(deck.indexOf(building))} onClose={closeSteps} />
+        )}
+        {planning && !building && (
+          <Planner whole={whole} deck={deck} options={offer.current.options} show={show} first={from} from={pictures} moved={!!placed.length} count={(o) => cast(whole, o, dropped).length} onShow={(o) => (setPlan(''), setShow(o))} onFirst={setPlan} onStart={(n) => void begin(n)} onKeep={include} can={(s) => builds(s, all)} onSteps={openSteps} onOrder={reorder} onReset={() => run(...placed.map((i): Op => ({ op: 'set', id: i.id, props: { turn: none } })))} onClose={cancel} />
         )}
         {step !== null && (
           <Presenting deck={deck} at={at!} from={pictures} typed={typed} lent={lent} veil={veil} onKey={stepKey} onGo={go} onStop={() => void quit()} list={stops} setList={setStops} stir={stir} />

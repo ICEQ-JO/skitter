@@ -30,7 +30,7 @@ One word for each thing, in the code, the app, the docs and issues. If the right
 
 **Section**: a named area. What is inside moves with it, and it is one stop when you present, unless the canvas has slides.
 
-**Talk**: what is shown when you present, made of **stops**: a slide, a section, a diagram or a frame. Not "slideshow" or "deck", which is only in code.
+**Talk**: what is shown when you present, made of **stops**: a slide, a section, a diagram or a frame. Not "slideshow" or "deck", which is only in code. A stop can build up in **steps**, each with the next key.
 
 **Part**: a piece of a canvas people can jump to. Big headings and sections become parts by themselves.
 

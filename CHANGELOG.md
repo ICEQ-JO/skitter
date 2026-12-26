@@ -4,6 +4,7 @@ What people will notice in each version. The newest is first.
 
 ## Next
 
+- **Step by step.** When you present, a diagram can build itself up: first what starts it, then each arrow with what it leads to. Press the steps button on a stop to turn it on and to change the order. Agents can set it too, and a sent file does the same.
 - **See which agents are here.** A small list of every agent, from the chat or another program: its canvas, what it did last and when. Click one to go to what it changed.
 - **Draw it rough, get it clean.** With the pen, draw a box, circle, diamond, arrow or line and hold still at the end. It becomes the real thing, and an arrow is tied to what it starts and ends on. One undo gives your pen line back.
 - **Open an Obsidian canvas.** Drop a `.canvas` file and get its cards, groups, links, colors and arrows, each in its place. Your Obsidian file is only read.
