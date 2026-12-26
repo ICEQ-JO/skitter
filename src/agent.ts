@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { layoutPlan } from './plan.ts'
 import { heading } from './areas.ts'
 import { deck, holds } from './deck.ts'
 import { PRESETS } from './design.ts'
@@ -204,7 +205,7 @@ export function drawing(b: Board, text: string | Parsed, o: Drawing = {}): Op[] 
   const renamed = new Map<string, string>()
   const used = new Set([...have.keys(), ...d.nodes.map((n) => n.id)])
   for (const n of d.nodes) {
-    if (!have.has(n.id) || !(n.explicit && me && b.fenced(me, n.id)) && (!n.style.card || have.get(n.id)!.card)) continue
+    if (!have.has(n.id) || !(n.explicit && me && b.fenced(me, n.id)) && (!n.style.card || have.get(n.id)!.card) && !b.waits(n.id)) continue
     let k = 2
     while (used.has(`${n.id}-${k}`)) k++
     renamed.set(n.id, `${n.id}-${k}`)
@@ -216,6 +217,9 @@ export function drawing(b: Board, text: string | Parsed, o: Drawing = {}): Op[] 
     for (const g of d.groups) g.ids = g.ids.map(to)
   }
   const fresh = d.nodes.filter((n) => !have.has(n.id))
+  // Cards of a plan look like something that is still to come.
+  const planning = !!me && b.plans.get(me) === ''
+  if (planning) for (const n of fresh) if (n.style.card) n.style.dash ??= 'dashed'
   const ops: Op[] = []
   for (const n of d.nodes) if (have.has(n.id) && n.explicit) ops.push({ op: 'set', id: n.id, props: { ...(['shape', 'text', 'note'].includes(have.get(n.id)!.type) ? { text: n.text } : { title: n.text }), ...n.style } })
   const boxes = fresh.map((n) => ({ ...n, ...(n.style.card ? cardSize(n.text, n.style.facts) : sizeFor(n.text, n.style.size, n.style.shape, n.style.facts)) }))
@@ -233,20 +237,24 @@ export function drawing(b: Board, text: string | Parsed, o: Drawing = {}): Op[] 
   for (let i = 0, per = Math.max(1, Math.ceil(Math.sqrt(rest.length / 1.6))); i < rest.length; i += per) sets.push(rest.slice(i, i + per))
   const flow = boxes.filter((x) => !loose.includes(x))
   const pos = flow.length ? layoutFlow(flow, wires, d.down, groups.map((g) => g.ids)) : new Map<string, { x: number; y: number }>()
-  if (sets.length) {
+  if (planning && sets.length && !flow.length) for (const [id, p] of layoutPlan(loose)) pos.set(id, p)
+  else if (sets.length) {
     const under = flow.length ? Math.max(...flow.map((x) => pos.get(x.id)!.y + x.h)) + 160 : 0
     for (const [id, p] of layoutBoard(sets)) pos.set(id, { x: p.x, y: p.y + under })
   }
-  const [mx, my] = [Math.min(0, ...[...pos.values()].map((p) => p.x)), Math.min(0, ...[...pos.values()].map((p) => p.y))]
+  // Grow out of what it connects to, or take open space.
+  const kin = o.near ?? d.links.map((l) => (have.has(l.from) && !have.has(l.to) ? l.from : have.has(l.to) && !have.has(l.from) ? l.to : '')).find(Boolean)
+  const part = b.partOf(kin)
+  // A part starts exactly where its card was.
+  const edge = part ? [] : [0]
+  const [mx, my] = [Math.min(...edge, ...[...pos.values()].map((p) => p.x)), Math.min(...edge, ...[...pos.values()].map((p) => p.y))]
   if (boxes.length) {
     const [w, h] = [Math.max(...boxes.map((x) => pos.get(x.id)!.x - mx + x.w)), Math.max(...boxes.map((x) => pos.get(x.id)!.y - my + x.h))]
     const pad = groups.length ? 70 : 0
     const big = boxes.length > 20 ? 72 : 38 // readable when zoomed out to see it all
     const head = o.title ? big + 52 : 0
-    // Grow out of what it connects to, or take open space.
-    const kin = o.near ?? d.links.map((l) => (have.has(l.from) && !have.has(l.to) ? l.from : have.has(l.to) && !have.has(l.from) ? l.to : '')).find(Boolean)
     const [wide, tall] = [w + pad * 2, h + pad * 2 + head]
-    const at = o.mid ? { x: Math.round(o.mid.x - wide / 2), y: Math.round(o.mid.y - tall / 2) } : Number.isFinite(o.x) && Number.isFinite(o.y) ? { x: o.x!, y: o.y! } : b.place({ w: wide, h: tall }, kin)
+    const at = o.mid ? { x: Math.round(o.mid.x - wide / 2), y: Math.round(o.mid.y - tall / 2) } : !part && Number.isFinite(o.x) && Number.isFinite(o.y) ? { x: o.x!, y: o.y! } : b.place({ w: wide, h: tall }, kin)
     if (o.title) ops.push({ op: 'add', item: { id: `${idOf(o.title)}-title`, type: 'text', text: o.title, x: at.x, y: at.y, ...headSize(o.title, big), size: big, auto: true, ...(o.clean && { font: 'clean' }) } })
     for (const g of groups) {
       if (!g.ids.length) continue
@@ -258,6 +266,7 @@ export function drawing(b: Board, text: string | Parsed, o: Drawing = {}): Op[] 
       const p = pos.get(n.id)!
       ops.push({ op: 'add', item: { type: 'shape', shape: 'round', fill: n.style.color ? 'tint' : 'none', ...n.style, ...(o.clean && { clean: true, font: 'clean' as const }), id: n.id, text: n.text, w: n.w, h: n.h, x: at.x + pad + p.x - mx, y: at.y + pad + head + p.y - my } })
     }
+    if (part) for (const o of ops) if (o.op === 'add') o.near = kin
   }
   for (const [n, l] of d.links.entries()) {
     // The way back goes around, or both arrows would be one line with two heads and their words on top of each other.
@@ -270,7 +279,7 @@ export function drawing(b: Board, text: string | Parsed, o: Drawing = {}): Op[] 
 
 /** Where an item that is still being written will stand. */
 export function frameOf(b: Board, i: WriteItem, before: Item[]): Item {
-  const old = i.id ? b.snap.doc.items.find((o) => o.id === i.id) : undefined
+  const old = i.id && !b.waits(i.id) ? b.snap.doc.items.find((o) => o.id === i.id) : undefined
   if (old) return old
   const type = i.html !== undefined ? 'html' : i.big ? 'text' : 'note'
   const size = i.size === undefined || (Array.isArray(i.size) && !(i.size[0] >= 40)) ? {} : sizeOf(i.size)
@@ -282,9 +291,11 @@ export async function write(b: Board, items: WriteItem[], links: string[] | unde
   const wires = arrows(links)
   // Something new goes beside what an arrow ties it to.
   const kin = (id?: string) => wires.flatMap((o) => (o.op === 'arrow' ? [[o.arrow.from, o.arrow.to], [o.arrow.to, o.arrow.from]] : [])).find(([me, other]) => me === id && b.snap.doc.items.some((o) => o.id === other))?.[1] as string | undefined
-  for (const i of items) {
-    const place: Partial<Item> & { near?: string } = { id: i.id, title: i.title, near: i.near ?? kin(i.id), x: i.x, y: i.y, ...sizeOf(i.size) }
-    const exists = i.id && b.snap.doc.items.some((o) => o.id === i.id)
+  for (const given of items) {
+    // A part that is called like its card is new, and is what the card stands for.
+    const i = b.waits(given.id) ? { ...given, near: given.near ?? given.id } : given
+    const place: Partial<Item> & { near?: string } = { id: i.id, title: i.title, near: i.near ?? kin(i.id), ...(!b.partOf(i.near) && { x: i.x, y: i.y }), ...sizeOf(i.size) }
+    const exists = i.id && !b.waits(i.id) && b.snap.doc.items.some((o) => o.id === i.id)
     if (i.html !== undefined) {
       if (exists) {
         ops.push({ op: 'html', id: i.id!, html: i.html })
@@ -429,7 +440,7 @@ async function finish(b: Board, touched: string[], rev: number) {
   // Only when it happens, so it costs nothing otherwise.
   const to = items.length ? b.store.leads(b.project, b.canvas) : {}
   const lost = [...new Set(items.flatMap((i) => linksIn(i, b.snap.html[i.id])).filter((t) => !to[t]))]
-  const state = join(lost.length ? `Links to names nothing has yet: ${lost.slice(0, 6).map((t) => `[[${t}]]`).join(', ')}` : '', trouble, clash.length ? `On top of each other: ${clash.slice(0, 6).join(', ')}${clash.length > 6 ? ` and ${clash.length - 6} more` : ''}` : frames.length && !trouble && b.listeners.size ? 'Checked in the browser: fits, no errors, nothing overlaps.' : '')
+  const state = join(b.swapped.length && b.plans.size ? `The card ${b.swapped.join(', ')} is gone, this stands in its place.` : '', lost.length ? `Links to names nothing has yet: ${lost.slice(0, 6).map((t) => `[[${t}]]`).join(', ')}` : '', trouble, clash.length ? `On top of each other: ${clash.slice(0, 6).join(', ')}${clash.length > 6 ? ` and ${clash.length - 6} more` : ''}` : frames.length && !trouble && b.listeners.size ? 'Checked in the browser: fits, no errors, nothing overlaps.' : '')
   // Shapes from a diagram: names are enough, positions would only cost tokens.
   if (items.length > 6) return join(`ok: ${items.map((i) => i.id).join(', ')}`, state, b.news())
   return join(`ok: ${items.map((i) => `${i.id} @${i.x},${i.y} ${i.w}x${i.h}`).join(', ') || touched.join(', ')}`, state, b.news())

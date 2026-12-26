@@ -18,6 +18,7 @@ import { brainNow } from './brain.tsx'
 import { measure, openSent, ops as sendOps, post, upload, type Where } from './api.ts'
 import { crossfade, bounds, Camera, type Rect } from './camera.ts'
 import { ChatPanel } from './chat.tsx'
+import { planNames, PlanTags } from './chat/plan.tsx'
 import { choosing, WayTags } from './chat/ways.tsx'
 import { FactsPanel } from './facts.tsx'
 import { goVersion, useVersion, Versions } from './versions.tsx'
@@ -1432,7 +1433,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const topics = parts.filter((a) => !a.slide).map((a) => ({ ...a, sections: [] }))
   const quiet = step !== null || planning || !!SHOT || made !== null
   const bare = quiet || !!PACK // nothing to change it with
-  const unnamed = choosing(state)
+  const unnamed = new Set([...choosing(state), ...planNames(state)])
   const cased = planning ? new Set(deck.flatMap((s) => [...s.ids, ...s.more.flatMap((m) => m.ids)])) : null
   /** Marks ride along while what they are pinned to is dragged. */
   const ride = (m: Item): Partial<Item> => {
@@ -1538,6 +1539,10 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                 </div>
               )}
               {tool === 'select' && !moving && <WayTags state={state} onKeep={(chat, way) => void post('chat-keep', { ...where, chat, way })} />}
+              <PlanTags state={state} where={where} quiet={tool !== 'select' || moving} onAdd={async (last, plan) => {
+                const r = await save([{ op: 'add', item: { type: 'shape', shape: last.shape, card: true, dash: 'dashed', fill: last.fill, ...(last.clean && { clean: true, font: last.font }), plan, text: 'New part', w: last.w, h: last.h }, near: last.id }])
+                if (r?.ids?.[0]) setSel([r.ids[0]]), setInside({ id: r.ids[0], mode: 'edit' })
+              }} />
               {hint && <span className="use-hint" style={{ left: over!.x + over!.w / 2, top: over!.y + over!.h }}>{hint}</span>}
               {dots && SIDES.map((s) => { const p = sidePoint(dots, s); return <i key={s} className={`dot at-${s} ${sel.includes(dots.id) ? 'strong' : ''} ${wire?.toSide === s ? 'on' : ''}`} data-dot={s} data-of={dots.id} style={{ left: p.x, top: p.y }} title={wire ? undefined : 'Click for a linked box, or drag to connect'} /> })}
               {lines.length === 1 && !wire && !typing && tool === 'select' && !moving && (() => {
