@@ -33,6 +33,10 @@ export type Item = {
   pts?: number[] // pen strokes: x, y, pressure, measured from the item's corner
   group?: string
   card?: boolean // a shape: the first line of text is a name, the rest explains it. Text or a note that is one link: a picture of what it leads to
+  // Facts, such as status: todo. paint: the fact its color follows. column: a section that stands for one value of a fact.
+  facts?: Record<string, string>
+  paint?: string
+  column?: { board: string; by: string; is: string }
   // Presenting. Only on what names a stop.
   turn?: number // its place, when people changed the order
   skip?: boolean // left out of the talk, or put in when false
@@ -117,6 +121,8 @@ export type Op =
   | { op: 'arrow'; arrow: ArrowStyle & { id?: string; from: End; to: End } }
   | { op: 'set-arrow'; id: string; props: ArrowStyle & { from?: End; to?: End } }
   | { op: 'arrange'; ids: string[]; as: Arrange }
+  | { op: 'group'; ids: string[]; by: string }
+  | { op: 'paint'; ids: string[]; by: string } // by '': the colors stay and follow nothing
   | { op: 'order'; ids: string[]; to: 'front' | 'back' }
   | { op: 'design'; css: string }
 

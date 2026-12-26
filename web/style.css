@@ -265,6 +265,13 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .edge.t { top: calc(-6px * var(--ik)); } .edge.b { bottom: calc(-6px * var(--ik)); }
 .edge.l { left: calc(-6px * var(--ik)); } .edge.r { right: calc(-6px * var(--ik)); }
 
+.facts { position: absolute; left: 16px; right: 16px; bottom: 10px; display: flex; gap: 5px; overflow: hidden; pointer-events: none; font: 500 12.5px/20px 'Onest Variable', sans-serif; color: var(--ink); }
+.facts span { flex: 0 1 auto; min-width: 28px; padding: 0 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 3px; background: color-mix(in oklab, currentColor 9%, transparent); }
+.facts i { font-style: normal; opacity: 0.65; }
+.words.has-facts { padding-bottom: 26px; }
+.words:not(.in-round, .in-rect) .facts { justify-content: center; }
+.on-solid .facts { color: oklch(from var(--c) clamp(0.16, (0.66 - l) * 1000, 0.99) 0 0); }
+.note.has-facts { padding-bottom: 42px; }
 .note { min-height: 110px; padding: 18px; border-radius: 2px; background: color-mix(in oklab, var(--c) 32%, light-dark(#fff, #17191a)); color: var(--ink); line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; }
 /* Notes cast a dotted shadow. */
 .is-note .body::after { content: ''; position: absolute; left: 8px; right: -8px; top: 8px; bottom: -8px; z-index: -1; color: color-mix(in oklab, var(--c) 46%, var(--ink)); background: var(--dot) 0 0 / 4px 4px; opacity: 0.55; }
@@ -386,6 +393,15 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .part-pop h3 { font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--soft); margin-bottom: 4px; }
 .part-pop .row > div { display: flex; gap: 3px; }
 .p-color .row:first-child > div { display: grid; grid-template-columns: repeat(5, 34px); }
+.p-facts { width: 280px; max-width: calc(100vw - 24px); max-height: 46vh; overflow: auto; scrollbar-width: thin; }
+.p-facts h3 { white-space: normal; }
+.fact-rows { display: grid; gap: 5px; }
+.fact-rows > * { display: grid; grid-template-columns: 82px 1fr 32px; gap: 4px; align-items: center; }
+.bar .fact-rows span { padding: 0 0 0 11px; overflow: hidden; text-overflow: ellipsis; }
+.fact-rows input { width: 100%; padding: 5px 10px; }
+.fact-by { display: flex; flex-wrap: wrap; gap: 4px; }
+.bar .fact-by button { min-height: 30px; padding: 0 10px; background: var(--raise); }
+.bar .fact-by [aria-pressed='true'] { background: var(--hot-tint); }
 .shape-grid { display: grid; grid-template-columns: repeat(3, 34px); gap: 3px; }
 .swatch { width: 19px; height: 19px; padding: 0 !important; border-radius: 50%; border: 2px solid var(--c); }
 .swatch.fill-tint { background: color-mix(in oklab, var(--c) 22%, transparent); }
@@ -1070,6 +1086,7 @@ p.trail, .trail summary { display: flex; align-items: center; gap: 7px; min-heig
 @container stage (min-width: 761px) and (max-width: 860px) { .zoom button:nth-child(n+3) { display: none; } }
 @container stage (min-width: 761px) { .shapes, .insert { left: calc(100% + 10px); right: auto; top: 50%; translate: 0 -50%; animation-name: none; } }
 @container stage (max-width: 760px) {
+  .p-facts { max-height: 34vh; }
   .top.left { max-width: calc(100cqw - 120px); }
   .help-button, .zoom button:nth-child(n+3), .draw-hint, .use-hint { display: none; }
   .tools { flex-direction: row; margin: 0; top: auto; bottom: calc(var(--ask, 48px) + 20px); left: 12px; right: 12px; translate: 0; overflow-x: auto; scrollbar-width: none; }

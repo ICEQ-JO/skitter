@@ -13,8 +13,10 @@ DIAGRAMS are the default: flows, architecture, processes, mind maps, and any col
 Collections are cards, "Name | one short line", and need no arrows:
   group Caching (red) {
     Cache-aside | The app checks the cache, then the database
+    Fix login | Fails on Safari {status: todo, owner: Sam}
   }
-Color should mean something. Give each diagram a title: titles and sections are how people find their way. For a broad topic, draw one flow that ties it together, then groups of cards. Arrows can link any item, also videos and frames.
+Facts in {…} can group and color cards: give tasks some.
+Color should mean something. Give each diagram a title: titles and sections are how people find their way. For a broad topic, draw one flow that ties it together, then groups of cards. Arrows can link any item.
 
 FRAMES are for what shapes cannot do: a slide, app screen, chart, illustration, something interactive. Real HTML, CSS and JS, one small thing each. Design for the subject.
 - Use the project's design.css: --bg --fg --muted --line --surface --accent --on-accent --display --body --mono (fonts) --radius. Set the look first with edit(design) if none fits.

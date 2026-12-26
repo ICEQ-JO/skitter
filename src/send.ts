@@ -1,6 +1,7 @@
 // A project, or one canvas of it, in a single file that opens in any browser, and the way back.
 import fs from 'node:fs'
 import path from 'node:path'
+import { goodFacts } from './facts.ts'
 import { keep, MIME } from './files.ts'
 import type { Lives } from './live.ts'
 import { apart, baseOf, slug } from './names.ts'
@@ -64,7 +65,7 @@ const from = (least: number, most: number) => (v: unknown) => typeof v === 'numb
 const of = (...list: readonly unknown[]) => (v: unknown) => list.includes(v)
 const FAR = from(-1e7, 1e7)
 const LINE = { color: of(...COLORS), dash: of('solid', 'dashed', 'dotted'), weight: of(1, 2, 3), clean: yes }
-const ITEM = { ...LINE, id: word, type: of(...TYPES), title: word, text: word, src: word, group: word, x: FAR, y: FAR, w: from(1, 1e6), h: from(1, 1e6), auto: yes, shape: of(...SHAPES), fill: of(...FILLS), font: of('hand', 'clean', 'mono', 'pixel'), size: from(1, 1e5), pts: (v: unknown) => Array.isArray(v) && v.every(Number.isFinite), card: yes, turn: FAR, skip: yes }
+const ITEM = { ...LINE, id: word, type: of(...TYPES), title: word, text: word, src: word, group: word, x: FAR, y: FAR, w: from(1, 1e6), h: from(1, 1e6), auto: yes, shape: of(...SHAPES), fill: of(...FILLS), font: of('hand', 'clean', 'mono', 'pixel'), size: from(1, 1e5), pts: (v: unknown) => Array.isArray(v) && v.every(Number.isFinite), card: yes, turn: FAR, skip: yes, facts: (v: unknown) => goodFacts(v) && Object.values(v).every(word), paint: word, column: (v: unknown) => ['board', 'by', 'is'].every((k) => word((v as Record<string, unknown> | null)?.[k])) }
 const META = { title: word, description: word, image: word, site: word, snap: word, frameable: yes, live: yes, page: yes }
 const SIDE = of('top', 'right', 'bottom', 'left')
 const TIP = of('none', 'arrow', 'dot')

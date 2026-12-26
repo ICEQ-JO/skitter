@@ -7,6 +7,7 @@ export const SIDES: Side[] = ['top', 'right', 'bottom', 'left']
 const DIR: Record<Side, P> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }
 
 export const sidePoint = (r: Rect, s: Side, gap = 0): P => ({ x: r.x + r.w / 2 + DIR[s].x * (r.w / 2 + gap), y: r.y + r.h / 2 + DIR[s].y * (r.h / 2 + gap) })
+export const hits = (a: Rect, b: Rect, pad = 0) => a.x < b.x + b.w + pad && a.x + a.w + pad > b.x && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y
 export const middle = (r: Rect): P => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 })
 
 /** The two sides that face each other best. */
