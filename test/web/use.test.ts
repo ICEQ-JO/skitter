@@ -952,6 +952,7 @@ describe('a person', { concurrency: 4 }, () => {
     await soon(async () => assert.equal(await seen(), 'a,c'))
     await press('Escape')
     await gone('.board.presenting')
+  })
 
   // ---------- who is here ----------
 
