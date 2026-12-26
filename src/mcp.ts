@@ -38,7 +38,7 @@ async function ensure() {
 async function call(name: string, data: object = {}) {
   try {
     await ensure()
-    const r = await fetch(`${API}/agent/${name}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': ME }, body: JSON.stringify(data) })
+    const r = await fetch(`${API}/agent/${name}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': ME, 'x-agent-name': encodeURIComponent(server.server.getClientVersion()?.name ?? '') }, body: JSON.stringify(data) })
     const j = (await r.json()) as { text?: string; image?: string; pictures?: { data: string; mime: string }[]; error?: string }
     if (!r.ok) return { isError: true, content: [{ type: 'text' as const, text: j.error! }] }
     return { content: [...(j.pictures ?? []).map((p) => ({ type: 'image' as const, data: p.data, mimeType: p.mime })), ...(j.image ? [{ type: 'image' as const, data: j.image, mimeType: 'image/jpeg' }] : []), ...(j.text ? [{ type: 'text' as const, text: j.text }] : [])] }

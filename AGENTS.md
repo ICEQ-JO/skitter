@@ -30,6 +30,7 @@ Before you start, read [docs/agents/working.md](docs/agents/working.md). Use the
 | `src/facts.ts`, `src/mermaid.ts` | Facts on cards and their columns, Mermaid in and out |
 | `src/crop.ts`, `src/picture.ts` | A part of the canvas as a picture for people |
 | `src/plan.ts` | Plan first: cards that stand for parts not made yet, and what the agent is told about them |
+| `src/crew.ts`, `web/crew.tsx` | Which agents are here |
 | `src/versions.ts` | Copies of a canvas to try something else in |
 | `src/beats.ts` | Step by step: in which pieces a stop is shown, and in which order |
 | `src/diagram.ts`, `src/areas.ts`, `src/deck.ts`, `src/wiki.ts` | Text to diagram, parts of a canvas, what presenting shows, `[[links]]` |

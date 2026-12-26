@@ -929,6 +929,7 @@ describe('a person', { concurrency: 4 }, () => {
     assert.match(((await none.json()) as { error: string }).error, /nothing here/)
   })
 
+<<<<<<< HEAD
   use('builds a diagram up step by step, in an order you can change', 'steps', [box('a', 0, 0), box('b', 400, 0), box('c', 800, 0), { op: 'arrow', arrow: { id: 'ab', from: 'a', to: 'b' } }, { op: 'arrow', arrow: { id: 'bc', from: 'b', to: 'c' } }], async ({ page, see, gone, says, click, press, count }) => {
     await press('Shift P')
     await see('.board.planning')
@@ -952,6 +953,20 @@ describe('a person', { concurrency: 4 }, () => {
     await soon(async () => assert.equal(await seen(), 'a,c'))
     await press('Escape')
     await gone('.board.presenting')
+=======
+  // ---------- who is here ----------
+
+  use('lists the agents that were here, and goes to what one changed', 'crew', [box('a', 0, 0), box('far', 6000, 4000)], async ({ page, see, says, click, view }) => {
+    const r = await fetch(`http://localhost:${main.port}/api/agent/edit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': 'crew-1', 'x-agent-name': 'codex' }, body: JSON.stringify({ canvas: 'web/crew', changes: [{ id: 'far', text: 'Moved on' }] }) })
+    assert.ok(r.ok, await r.clone().text())
+    await page.reload()
+    await click('.crew > button')
+    await see('.crew li')
+    const row = await page.$$eval('.crew li button', (all) => all.findIndex((b) => b.textContent!.includes('Codex')) + 1)
+    await says(`.crew li:nth-child(${row})`, /Codex.*Web, Crew.*Changed 1 thing/)
+    await click(`.crew li:nth-child(${row}) button`)
+    await soon(async () => { const v = await view(); assert.ok(Math.abs(v.x - 6090) < 400 && Math.abs(v.y - 4045) < 400, JSON.stringify(v)) })
+>>>>>>> who-is-here
   })
 
   // ---------- getting there ----------
