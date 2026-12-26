@@ -14,7 +14,7 @@ import { cast, choices, deck, walk, type Stop } from '../src/deck.ts'
 import { draft, partial } from '../src/draft.ts'
 import { parseDiagram, sizeFor } from '../src/diagram.ts'
 import { idOf, SLUG, slug } from '../src/names.ts'
-import { inside, route, wide } from '../src/geometry.ts'
+import { inside, route, spread, wide } from '../src/geometry.ts'
 import type { Item, ItemType, Op } from '../src/types.ts'
 import { article, fetchPublic, recognise } from '../src/links.ts'
 import { arriving, carried, clean, fill, targets, tellValues } from '../src/live.ts'
@@ -141,6 +141,16 @@ test('arrows meet the outline of what they touch', () => {
   assert.deepEqual(route({ from: 'a', to: 'c', line: 'elbow' }, get)!.pts.map((p) => p.x), [50, 50])
   assert.equal(route({ from: 'a', to: { x: 500, y: 50 }, line: 'straight' }, get)!.b.x, 500)
   assert.equal(route({ from: 'a', to: 'gone' }, get), null)
+})
+
+test('things spread with equal gaps, keeping the outer two and their different sizes', () => {
+  const row = [{ x: 0, y: 0, w: 10, h: 5 }, { x: 50, y: 0, w: 20, h: 5 }, { x: 130, y: 0, w: 30, h: 5 }]
+  assert.deepEqual(spread(row, 'x'), [0, 60, 130])
+  const column = [{ x: 0, y: 10, w: 5, h: 20 }, { x: 0, y: 90, w: 5, h: 10 }, { x: 0, y: 200, w: 5, h: 30 }]
+  assert.deepEqual(spread(column, 'y'), [10, 110, 200])
+  const overlapping = [{ x: 0, y: 0, w: 10, h: 5 }, { x: 2, y: 0, w: 10, h: 5 }, { x: 5, y: 0, w: 10, h: 5 }]
+  assert.deepEqual(spread(overlapping, 'x'), [0, 3, 5])
+  assert.deepEqual(spread(row.slice(0, 2), 'x'), [0, 50])
 })
 
 test('collections become cards in sections, not one block', async () => {

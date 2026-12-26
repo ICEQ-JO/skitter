@@ -3,7 +3,7 @@ import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circ
 import { flushSync } from 'react-dom'
 import { areas, nameOf, spotOf } from '../src/areas.ts'
 import { cast, choices, deck as stopsOf, holds as shows, walk, type At, type Show, type Stop as Shown } from '../src/deck.ts'
-import { inside as holds, route, SIDES, sidePoint, type P } from '../src/geometry.ts'
+import { inside as holds, route, SIDES, sidePoint, spread, type P } from '../src/geometry.ts'
 import { linkName, linksIn, lone, type Ref } from '../src/wiki.ts'
 import { goSpot } from './docs.tsx'
 import { kind as kindOf, PeekCard, setLeads } from './wl.tsx'
@@ -824,10 +824,17 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const b = bounds(list)!
     run({ op: 'arrange', ids: list.map((i) => i.id), as: linked() ? (b.w >= b.h ? 'flow-right' : 'flow-down') : 'grid' })
   }
+  const picked = () => all.filter((i) => sel.includes(i.id))
   const align = (f: (i: Item, b: Rect) => Partial<Item>) => {
-    const list = all.filter((i) => sel.includes(i.id))
+    const list = picked()
     const b = bounds(list)!
     run(...list.map((i): Op => ({ op: 'set', id: i.id, props: f(i, b) })))
+  }
+  const even = (axis: 'x' | 'y') => {
+    const list = picked()
+    if (list.length < 3) return
+    const at = spread(list, axis)
+    run(...list.map((i, n): Op => ({ op: 'set', id: i.id, props: { [axis]: at[n] } })))
   }
   const setLook = (p: Look) => {
     const kinds = sel.length ? chosenKinds : new Set([toolKind ?? 'shape'])
@@ -1161,9 +1168,13 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       { name: 'Group', keys: keys('Ctrl G'), line: true, run: group },
       { name: 'Tidy up', run: tidy },
       { name: 'Align left', run: () => align((_, b) => ({ x: b.x })) },
-      { name: 'Align middle', run: () => align((i, b) => ({ y: Math.round(b.y + (b.h - i.h) / 2) })) },
       { name: 'Align center', run: () => align((i, b) => ({ x: Math.round(b.x + (b.w - i.w) / 2) })) },
+      { name: 'Align right', run: () => align((i, b) => ({ x: Math.round(b.x + b.w - i.w) })) },
       { name: 'Align top', run: () => align((_, b) => ({ y: b.y })) },
+      { name: 'Align middle', run: () => align((i, b) => ({ y: Math.round(b.y + (b.h - i.h) / 2) })) },
+      { name: 'Align bottom', run: () => align((i, b) => ({ y: Math.round(b.y + b.h - i.h) })) },
+      { name: 'Space evenly across', off: picked().length < 3, run: () => even('x') },
+      { name: 'Space evenly down', off: picked().length < 3, run: () => even('y') },
     ] : []),
     ...(all.some((i) => i.group && sel.includes(i.id)) ? [{ name: 'Ungroup', keys: keys('Ctrl Shift G'), run: ungroup }] : []),
     { name: 'Delete', keys: 'Del', line: true, run: () => remove() },
