@@ -6,6 +6,7 @@ What people will notice in each version. The newest is first.
 
 - Align right and bottom, and space things evenly, from the menu of what is selected.
 - Round charts fill the space they are given, and can be read from a distance.
+- Paste a Mermaid flowchart and it becomes shapes and arrows you can move. **Copy as Mermaid**, in the menu of selected shapes, writes it back for a README.
 
 ## 0.8.1, 26 December 2026
 

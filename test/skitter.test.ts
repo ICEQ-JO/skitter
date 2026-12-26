@@ -6,13 +6,14 @@ import path from 'node:path'
 import test from 'node:test'
 import { outside } from '../web/cull.ts'
 import { parseHash } from '../web/hash.ts'
-import { diagram, edit, pictureOf, read, see, write, linkOp } from '../src/agent.ts'
+import { diagram, edit, paste, pictureOf, read, see, write, linkOp } from '../src/agent.ts'
 import { areas, heading, reading } from '../src/areas.ts'
 import { pack, safe, unpack, wrap } from '../src/send.ts'
 import { paces } from '../web/pace.ts'
 import { cast, choices, deck, walk, type Stop } from '../src/deck.ts'
 import { draft, partial } from '../src/draft.ts'
 import { parseDiagram, sizeFor } from '../src/diagram.ts'
+import { fromMermaid, mermaidKind, toMermaid } from '../src/mermaid.ts'
 import { idOf, SLUG, slug } from '../src/names.ts'
 import { inside, route, spread, wide } from '../src/geometry.ts'
 import type { Item, ItemType, Op } from '../src/types.ts'
@@ -1227,4 +1228,104 @@ test('an agent is not told again about a problem it has fixed', async () => {
   await write(b, [{ id: 'tall', html: '<p>hi', size: [300, 200] }], undefined, false)
   b.problems.set('tall', 'frame says: content is 68px taller than the 300x200 frame')
   assert.doesNotMatch(await edit(b, [{ id: 'tall', h: 300 }]), /68px/)
+})
+
+/** What a canvas shows, by the words on things rather than their ids. */
+const pictured = (items: Item[], arrows: import('../src/types.ts').Arrow[]) => {
+  const word = (id: unknown) => ((i) => i.text ?? i.title)(items.find((i) => i.id === id)!)
+  return {
+    boxes: items.filter((i) => i.type === 'shape').map((i) => [i.text, i.shape, !!i.card]).sort(),
+    arrows: arrows.map((a) => [word(a.from), word(a.to), a.label ?? '', a.start ?? 'none', a.end ?? 'arrow', a.dash ?? 'solid', a.weight ?? 2]).sort(),
+    sections: items.filter((s) => s.type === 'section').map((s) => [s.title, items.filter((i) => i.type === 'shape' && inside(s, i)).map((i) => i.text).sort()]),
+  }
+}
+
+test('the flowchart in the architecture page comes in whole, as one step', () => {
+  const text = fs.readFileSync(path.join(import.meta.dirname, '../docs/architecture.md'), 'utf8').match(/```mermaid\n[\s\S]*?\n```/)![0]
+  assert.equal(mermaidKind(text), 'flowchart')
+  const b = board()
+  const { ids, box } = paste(b, text, { x: 1000, y: 500 })
+  const { items, arrows } = b.snap.doc
+  assert.deepEqual(items.map((i) => `${i.text} (${i.shape})`), ['You (round)', 'Page, web/ (rect)', 'Agent in the chat (rect)', 'MCP server, src/mcp.ts (rect)', 'Claude Code, Codex, Cursor... (rect)', 'Server, src/server.ts (rect)', 'Open canvas, src/store.ts (rect)', 'Plain files (cylinder)'])
+  assert.equal(arrows.length, 7)
+  assert.deepEqual(arrows.filter((a) => a.start === 'arrow').map((a) => [a.from, a.to]), [['page-web', 'server-src-server-ts']])
+  assert.equal(ids.length, 15)
+  assert.ok(Math.abs(box!.x + box!.w / 2 - 1000) < 2 && Math.abs(box!.y + box!.h / 2 - 500) < 2)
+  assert.deepEqual([...new Set(b.side.log.map((e) => e.by))], ['user'])
+  b.undo()
+  assert.equal(b.snap.doc.items.length + b.snap.doc.arrows.length, 0)
+})
+
+test('mermaid shapes, lines, chains, labels and subgraphs are read', () => {
+  const d = fromMermaid(`---
+title: Orders
+---
+%% a comment
+graph TD;
+  a[Box] --> b(Round) --> c([Stadium]) ;
+  d[[Sub]] --- e[(Data)] -.-> f((Circle)) ==> g{Choice}
+  g <--> h{{Hex}} -->|yes| i & j --> k
+  k -- "say (this)" --> a
+  subgraph one [First: part]
+    direction LR
+    l["a &amp; b<br/>**bold** #quot;x#quot;"]:::loud
+    subgraph two
+      m[الخادم] -. maybe .-> n[服务器]
+    end
+  end
+  classDef loud fill:#f00,stroke:#333;
+  style a fill:#bbf
+  linkStyle 0 stroke:#f00
+  click a "https://example.com/a;b" "Tip"
+  l --> two`)
+  const text = (id: string) => d.nodes.find((n) => n.id === id)?.text ?? d.groups.find((g) => g.id === id)!.title
+  assert.equal(d.down, true)
+  assert.equal(d.title, 'Orders')
+  assert.deepEqual(d.nodes.map((n) => n.style.shape), ['rect', 'round', 'round', 'rect', 'cylinder', 'ellipse', 'diamond', 'hexagon', 'rect', 'rect', 'rect', 'rect', 'rect', 'rect'])
+  assert.equal(d.nodes[11].text, 'a & b\nbold "x"')
+  assert.deepEqual(d.links.map((l) => `${text(l.from)}>${text(l.to)}${l.label ? `:${l.label}` : ''}${l.dash ? ' dashed' : ''}${l.weight ? ' thick' : ''}${l.start ? ' both' : ''}${l.end ? ` ${l.end}` : ''}`), [
+    'Box>Round', 'Round>Stadium', 'Sub>Data none', 'Data>Circle dashed', 'Circle>Choice thick', 'Choice>Hex both', 'Hex>i:yes', 'Hex>j:yes', 'i>k', 'j>k', 'k>Box:say (this)', 'الخادم>服务器:maybe dashed', 'a & b\nbold "x">two',
+  ])
+  assert.deepEqual(d.groups.map((g) => [g.title, g.ids.map(text)]), [['First: part', ['a & b\nbold "x"']], ['two', ['الخادم', '服务器']]])
+  for (const way of ['LR', 'RL']) assert.equal(fromMermaid(`flowchart ${way}\n a`).down, false)
+  for (const way of ['TB', 'BT']) assert.equal(fromMermaid(`flowchart ${way}\n a`).down, true)
+  // Labels stay words, never markup.
+  assert.equal(fromMermaid('flowchart LR\n a["<img src=x onerror=alert(1)>List#lt;T#gt;"]').nodes[0].text, 'List<T>')
+})
+
+test('a pasted flowchart takes over nothing that is there, and a broken one changes nothing', async () => {
+  const b = board()
+  await diagram(b, 'server: Old server\ndb: Old data\nserver > db')
+  const before = structuredClone(b.snap.doc)
+  paste(b, 'flowchart LR\n  server[Server] --> db[DB]\n  subgraph server2 [Server]\n    x[A very long name that goes on and on and on] --> y[A very long name that goes on and on and on]\n  end\n  x --> x', { x: 0, y: 0 })
+  assert.deepEqual(b.snap.doc.items.filter((i) => before.items.some((o) => o.id === i.id)), before.items)
+  assert.equal(b.snap.doc.arrows.length, 3)
+  for (const a of b.snap.doc.arrows) assert.ok([a.from, a.to].every((e) => b.snap.doc.items.some((i) => i.id === e)))
+  const now = JSON.stringify(b.snap.doc)
+  for (const bad of ['flowchart LR\n a[open --> b', 'flowchart LR\n a -->', 'flowchart LR\n subgraph s\n a', 'flowchart LR', 'graph theory is fun'])
+    assert.throws(() => paste(b, bad, { x: 0, y: 0 }), Oops, bad)
+  assert.equal(JSON.stringify(b.snap.doc), now)
+  assert.equal(mermaidKind('sequenceDiagram\n  A->>B: hi'), 'other')
+  assert.equal(mermaidKind('```mermaid\n%% note\nclassDiagram\n  A <|-- B\n```'), 'other')
+  for (const words of ['timeline', 'graph', 'pie is good', 'A graph of sales', 'journey to the west\nchapter one', 'flowcharts help']) assert.equal(mermaidKind(words), null)
+})
+
+test('copy as Mermaid and paste gives the same boxes, arrows and sections', () => {
+  const b = board()
+  paste(b, `flowchart LR
+  subgraph s [Back "end"]
+    a("say #quot;hi#quot; #35;1 [x] (y) {z} a|b <b> &amp;amp; **no** \\n fa:fa-car") -->|"a|b"| b[(Data)]
+  end
+  a --- c{Why?}:::x
+  c o--o d((Round)) -.-> e{{Six}}:::cloud
+  e ==> f[Two<br/>lines]:::card
+  f --x s
+  d <--> a
+  g[" "] === a`, { x: 0, y: 0 })
+  const { items, arrows } = b.snap.doc
+  const text = toMermaid(items, arrows)
+  assert.match(text, /^```mermaid\nflowchart LR\n  subgraph s1\["Back #quot;end#quot;"\]/)
+  const c = board()
+  paste(c, text, { x: 0, y: 0 })
+  assert.deepEqual(pictured(c.snap.doc.items, c.snap.doc.arrows), pictured(items, arrows))
 })

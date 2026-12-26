@@ -90,6 +90,8 @@ app > hit
 hit > db: no (dashed red)
 ```
 
+Paste a Mermaid flowchart on the canvas and it becomes shapes and arrows too. To take one out, select shapes and choose **Copy as Mermaid** in their menu; colors and places are not kept.
+
 ## A canvas that runs
 
 Arrows between frames carry values. Ask for something you can try, such as "teach me photosynthesis", and the agent draws controls, a model and readouts, joined by arrows. Move a slider and everything after it follows.

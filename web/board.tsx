@@ -5,6 +5,7 @@ import { areas, nameOf, spotOf } from '../src/areas.ts'
 import { cast, choices, deck as stopsOf, holds as shows, walk, type At, type Show, type Stop as Shown } from '../src/deck.ts'
 import { inside as holds, route, SIDES, sidePoint, spread, type P } from '../src/geometry.ts'
 import { linkName, linksIn, lone, type Ref } from '../src/wiki.ts'
+import { mermaidKind, toMermaid } from '../src/mermaid.ts'
 import { goSpot } from './docs.tsx'
 import { kind as kindOf, PeekCard, setLeads } from './wl.tsx'
 import { arriving, carried } from '../src/live.ts'
@@ -798,8 +799,25 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     if (clip && (e.clipboardData?.types.includes('application/x-skitter') || (text && text === clip.text.trim()))) return e.preventDefault(), pasteClip()
     if (!text) return
     e.preventDefault()
+    const mermaid = mermaidKind(text)
     if (/^https?:\/\/\S+$/i.test(text) || /^<iframe[^>]+src=/i.test(text)) addLink(text)
-    else run({ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', text, auto: true, w: text.length > 12000 ? 1200 : text.length > 4000 ? 800 : text.length > 300 ? 480 : 260, ...middle({ w: 260, h: 180 }) } })
+    else if (mermaid) void pasteMermaid(text, mermaid)
+    else pasteNote(text)
+  }
+  const pasteNote = (text: string) => run({ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', text, auto: true, w: text.length > 12000 ? 1200 : text.length > 4000 ? 800 : text.length > 300 ? 480 : 260, ...middle({ w: 260, h: 180 }) } })
+  /** A flowchart comes in as shapes and arrows. What cannot is kept as a note, with a word about why. */
+  const pasteMermaid = async (text: string, kind: 'flowchart' | 'other') => {
+    const keep = (why: string) => (pasteNote(text), say(`${why} Kept as a note.`))
+    if (kind === 'other') return keep('Only flowcharts can be turned into shapes.')
+    const r = await post<{ ids: string[]; box: Rect }>('mermaid', { ...where, text, at: middle({ w: 0, h: 0 }) }, keep)
+    if (!r) return
+    setSel(r.ids)
+    const v = cam.view()
+    if (r.box.w > v.w || r.box.h > v.h) cam.fly(r.box, 56, 1)
+  }
+  const copyMermaid = () => {
+    const text = toMermaid(all.filter((i) => sel.includes(i.id) || (i.type === 'shape' && all.some((s) => s.type === 'section' && sel.includes(s.id) && holds(s, i)))), doc!.arrows)
+    navigator.clipboard.writeText(text).then(() => say('Copied as Mermaid.'), () => say('Could not copy it.'))
   }
   useEffect(() => {
     const on = (e: ClipboardEvent) => clipRef.current(e)
@@ -1162,6 +1180,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     { name: 'Cut', keys: keys('Ctrl X'), line: true, run: () => copy(true) },
     { name: 'Copy', keys: keys('Ctrl C'), run: () => copy() },
     { name: 'Duplicate', keys: keys('Ctrl D'), run: () => duplicate() },
+    ...(all.some((i) => sel.includes(i.id) && (i.type === 'shape' || i.type === 'section')) ? [{ name: 'Copy as Mermaid', run: copyMermaid }] : []),
     { name: 'Bring to front', keys: ']', line: true, run: () => run({ op: 'order', ids: sel, to: 'front' }) },
     { name: 'Send to back', keys: '[', run: () => run({ op: 'order', ids: sel, to: 'back' }) },
     ...(sel.length > 1 ? [
