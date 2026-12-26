@@ -9,7 +9,8 @@ import { eachText } from './html.ts'
 import { linkName, type Place, type Ref } from './wiki.ts'
 import { PRESETS } from './design.ts'
 import { arrange } from './diagram.ts'
-import { inside, route } from './geometry.ts'
+import { cardsIn, factful, goodFacts, group, inColumn, merge, MOST, paint, sayFacts, settle, tellCounts } from './facts.ts'
+import { hits, inside, route } from './geometry.ts'
 import { baseOf, idOf, SLUG, versionOf } from './names.ts'
 import { clean, empty, tellValues, type Lives } from './live.ts'
 import { loose } from './types.ts'
@@ -43,9 +44,6 @@ const DEFAULT: Record<string, { w: number; h: number }> = {
   html: SIZES.page, note: { w: 260, h: 180 }, text: { w: 520, h: 80 }, image: { w: 640, h: 420 }, video: { w: 960, h: 540 }, audio: { w: 420, h: 64 },
   pdf: { w: 720, h: 940 }, docx: { w: 820, h: 940 }, file: { w: 320, h: 110 }, youtube: { w: 960, h: 540 }, x: { w: 520, h: 420 }, linkedin: { w: 504, h: 680 }, embed: { w: 960, h: 600 }, web: { w: 420, h: 330 },
 }
-
-const hits = (a: Item, b: { x: number; y: number; w: number; h: number }, pad = 0) =>
-  a.x < b.x + b.w + pad && a.x + a.w + pad > b.x && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y
 
 /** The nearest open place, spiralling out from where it was asked for. */
 function clear(doc: Doc, item: Item) {
@@ -544,6 +542,7 @@ export class Board {
   private check(p: Partial<Item>) {
     for (const k of ['x', 'y', 'w', 'h'] as const) if (p[k] !== undefined && !Number.isFinite(p[k])) this.fail(`${k} must be a number`)
     for (const k of ['title', 'text', 'src'] as const) if (p[k] !== undefined && p[k] !== null && typeof p[k] !== 'string') this.fail(`${k} must be text`)
+    if (p.facts && (!goodFacts(p.facts) || Object.keys(p.facts).length > MOST)) this.fail(`facts look like {"status": "todo"}: up to ${MOST}, names of letters, values up to 80 characters`)
   }
 
   /** Apply a list of changes. All or nothing. Returns the ids that were touched. */
@@ -596,13 +595,18 @@ export class Board {
           const { id: _, type: __, ...p } = o.props as Partial<Item>
           this.check(p)
           const was = { ...item }
-          Object.assign(item, p)
+          const { facts, ...plain } = p
+          Object.assign(item, plain)
+          if (facts) merge(item, facts)
+          else if ('facts' in p) delete item.facts
+          // A color picked by hand stays.
+          if (p.color && p.color !== was.color) delete item.paint
           for (const k of Object.keys(item) as (keyof Item)[]) if (item[k] === undefined || item[k] === null) delete item[k]
           item.w = Math.max(4, item.w)
           item.h = Math.max(4, item.h)
           const moved = was.x !== item.x || was.y !== item.y
           const sized = was.w !== item.w || was.h !== item.h
-          const parts = [moved && `moved to ${item.x},${item.y}`, sized && `resized to ${item.w}x${item.h}`, was.title !== item.title && `title "${item.title}"`, was.text !== item.text && `text ${JSON.stringify(item.text)}`, was.color !== item.color && `color ${item.color}`, was.shape !== item.shape && `shape ${item.shape}`].filter(Boolean)
+          const parts = [moved && `moved to ${item.x},${item.y}`, sized && `resized to ${item.w}x${item.h}`, was.title !== item.title && `title "${item.title}"`, was.text !== item.text && `text ${JSON.stringify(item.text)}`, was.color !== item.color && `color ${item.color}`, was.shape !== item.shape && `shape ${item.shape}`, JSON.stringify(was.facts) !== JSON.stringify(item.facts) && `facts ${sayFacts(item.facts ?? {})}`].filter(Boolean)
           if (parts.length || JSON.stringify(was) !== JSON.stringify(item)) log.push({ id: o.id, text: item.type === 'mark' ? `~ ${markLine(doc, item)}` : `~ ${o.id}: ${parts.join(', ') || 'settings'}`, content: was.text !== item.text })
           break
         }
@@ -667,6 +671,26 @@ export class Board {
           }
           break
         }
+        case 'group': {
+          const by = String(o.by).trim().toLowerCase()
+          for (const id of o.ids) this.need(doc, id)
+          const got = group(doc, o.ids, by, { name: (w) => { const id = fresh(w); used.add(id); return id }, spot: (size, d) => this.spot(d, { ...size, type: 'section' } as Item, undefined, []) })
+          if (!got) this.fail(`No card here has a fact called "${by}". ${tellCounts(cardsIn(doc, o.ids)) ? `Facts: ${tellCounts(cardsIn(doc, o.ids))}` : 'Give them facts first'}`)
+          for (const id of got.gone) log.push({ id, text: `- ${id}: empty after grouping`, content: true })
+          for (const c of got.cols) log.push({ id: c.id, text: `+ ${c.id} (section "${c.title}"): ${got.cards.get(c)!.length} cards by ${by}` })
+          used.clear()
+          break
+        }
+        case 'paint': {
+          const by = String(o.by).trim().toLowerCase()
+          for (const id of o.ids) this.need(doc, id)
+          const list = cardsIn(doc, o.ids)
+          if (by && !list.some((i) => i.facts?.[by])) this.fail(`No card here has a fact called "${by}". ${tellCounts(list) ? `Facts: ${tellCounts(list)}` : 'Give them facts first'}`)
+          if (by) paint(doc, o.ids, by)
+          else for (const i of list) delete i.paint
+          log.push({ id: list[0]?.id ?? o.ids[0], text: by ? `~ ${list.length} cards colored by ${by}` : `~ ${list.length} cards: colors follow nothing` })
+          break
+        }
         case 'order': {
           const some = doc.items.filter((i) => o.ids.includes(i.id))
           const rest = doc.items.filter((i) => !o.ids.includes(i.id))
@@ -679,6 +703,7 @@ export class Board {
           log.push({ id: 'design', text: '~ design changed', content: true })
       }
     }
+    for (const i of settle(before.doc, doc, (w) => { const id = fresh(w); used.add(id); return id })) log.push({ id: i.id, text: `~ ${i.id}: facts ${sayFacts(i.facts ?? {})}`, content: true })
     if (by === 'agent') this.guard(log.filter((l) => l.content).map((l) => l.id))
     for (const id of tether(before.doc, doc)) log.push({ id, text: `- ${id}` })
     if (!log.length) return []
@@ -815,6 +840,7 @@ export class Board {
     const doc = structuredClone(before.doc)
     const grown = list.map((m) => this.fit(doc, m.id, m.h, m.w))
     if (!grown.some(Boolean)) return
+    settle(before.doc, doc, (want) => want)
     if (grown.includes('pushed')) tether(before.doc, doc, false)
     this.snap = { ...before, doc }
     this.save()
@@ -838,7 +864,9 @@ export class Board {
     h = Math.max(me.type === 'html' ? 80 : 20, Math.min(me.type === 'html' ? 12000 : 100_000, Math.round(h)))
     if (Math.abs(me.h - h) < 3) return
     const clear = doc.items.filter((o) => o !== me && !hits(me, o)).map((o) => o.id)
+    const housed = inColumn(doc, me)
     me.h = h
+    if (housed) return 'grown' // its column makes room
     // What was below stays below, also when what stood above it has just been pushed past it.
     const was = new Map(doc.items.map((o) => [o, o.y]))
     const queue = [me]
@@ -931,7 +959,7 @@ export class Board {
     const items = d.items.filter((i) => i.type !== 'mark')
     if (items.length > 60) return this.overview(items)
     const line = (i: Item) =>
-      `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}`
+      `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.facts ? ` ${sayFacts(i.facts)}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}`
     return [
       `${this.name}: ${items.length} items`,
       ...items.map(line),
@@ -948,6 +976,7 @@ export class Board {
     const at = (i: { x: number; y: number; w: number; h: number }) => `@${i.x},${i.y} ${i.w}x${i.h}`
     return [
       `${this.name}: ${items.length} items, ${this.snap.doc.arrows.length} arrows. This is a map of it. read(ids: ["a-section-id"]) lists what is inside: ids, sizes and arrows.`,
+      ...(tellCounts(items) ? [`facts on cards: ${tellCounts(items)}`] : []),
       ...areas(items).flatMap((a) => [
         `# ${a.name || 'Other'}${a.id ? ` (${a.id})` : ''} ${at(a)}`,
         ...a.sections.map((s) => `  ${s.id} "${s.title}" ${at(s)}: ${names(items.filter((i) => i !== s && i.type !== 'section' && inside(s, i)))}`),
@@ -964,7 +993,7 @@ export class Board {
     const mine = d.items.filter((i) => i !== s && i.type !== 'mark' && inside(s, i))
     const ids = new Set(mine.map((i) => i.id))
     return [
-      ...mine.map((i) => `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h} ${JSON.stringify((i.text || i.title || '').slice(0, 200))}`),
+      ...mine.map((i) => `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h} ${JSON.stringify((i.text || i.title || '').slice(0, 200))}${i.facts ? ` ${sayFacts(i.facts)}` : ''}`),
       `arrows: ${d.arrows.filter((a) => ids.has(a.from as string) || ids.has(a.to as string)).map((a) => `${arrowName(a)}${a.label ? `: ${a.label}` : ''}`).join('; ') || 'none'}`,
     ].join('\n')
   }

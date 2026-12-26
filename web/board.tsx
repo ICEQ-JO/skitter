@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Copy, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, Shapes, SquareRoundCorner, StickyNote, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink } from 'lucide-react'
+import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Copy, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, Shapes, SquareRoundCorner, StickyNote, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { areas, nameOf, spotOf } from '../src/areas.ts'
 import { cast, choices, deck as stopsOf, holds as shows, walk, type At, type Show, type Stop as Shown } from '../src/deck.ts'
+import { cardsIn, counts, factful } from '../src/facts.ts'
 import { inside as holds, route, SIDES, sidePoint, spread, type P } from '../src/geometry.ts'
 import { linkName, linksIn, lone, type Ref } from '../src/wiki.ts'
 import { mermaidKind, toMermaid } from '../src/mermaid.ts'
@@ -18,6 +19,7 @@ import { measure, openSent, ops as sendOps, post, upload, type Where } from './a
 import { crossfade, bounds, Camera, type Rect } from './camera.ts'
 import { ChatPanel } from './chat.tsx'
 import { choosing, WayTags } from './chat/ways.tsx'
+import { FactsPanel } from './facts.tsx'
 import { goVersion, useVersion, Versions } from './versions.tsx'
 import { baseOf } from '../src/names.ts'
 import { brush, brushes, KNOWS, only } from './brush.ts'
@@ -1171,6 +1173,13 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   }
   const undo = () => post('undo', where)
   const redo = () => post('redo', where)
+  /** The cards meant by what is selected: themselves, or what is in a selected section. */
+  const cards = doc ? cardsIn(doc, sel) : []
+  const facts = [...counts(cards.length > 1 ? cards : all.filter(factful)).keys()]
+  const byFact: Action[] = facts.flatMap((by) => {
+    const ids = (cards.length > 1 ? cards : all.filter((i) => factful(i) && i.facts)).map((i) => i.id)
+    return ids.length > 1 ? [{ name: `Put cards in columns by ${by}`, run: () => run({ op: 'group', ids, by }) }, { name: `Color cards by ${by}`, run: () => run({ op: 'paint', ids, by }) }] : []
+  })
   const selection: Action[] = [
     { name: 'Edit text', keys: one?.type === 'html' ? undefined : 'Enter', off: !one || !EDITS.has(one.type), run: () => one && enter(one, 'edit') },
     { name: 'Ask the agent about this', keys: '/', run: ask },
@@ -1567,6 +1576,12 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                     {one?.type === 'web' && one.meta && <button onClick={() => { const page = !isPage(one); if (page) wake(one.id); else leave(); run({ op: 'set', id: one.id, props: { meta: { ...one.meta, live: false, page }, ...(page ? { w: 1200, h: 760 } : { w: 420, h: 330 }) } }) }}><Eye />{isPage(one) ? 'Card' : opens({ ...one, meta: { ...one.meta, page: true } }) ? 'Live page' : 'Whole page'}</button>}
                     {one?.type === 'web' && <button onClick={async () => { setBusy('Reading the page…'); const r = await post<{ ids: string[] }>('reader', { ...where, id: one.id }); setBusy(''); if (r) setSel(r.ids) }}><BookOpen />Reader</button>}
                     {!one && lines.length === 1 && sel.length === 1 && <button onClick={() => setInside({ id: sel[0], mode: 'edit' })}><Type />Label</button>}
+                    {!!cards.length && !typing && (
+                      <div className="part">
+                        <button aria-expanded={part === 'facts'} onClick={() => setPart(part === 'facts' ? null : 'facts')}><Tag />Facts</button>
+                        {part === 'facts' && <div className="popover part-pop p-facts"><FactsPanel key={sel.join()} picked={cards} all={all} run={run} /></div>}
+                      </div>
+                    )}
                     {chosen.length > 1 && <><button onClick={tidy}><LayoutGrid />Tidy up</button><button className="icon" title="Group" aria-label="Group" onClick={group}><Group /></button></>}
                     {one && !!tiesOf(one.id).length && <button data-tip="Links" data-key="B" aria-label="Links" aria-pressed={linksOn} onClick={() => setLinksOn(!linksOn)}><Waypoints />{tiesOf(one.id).length}</button>}
                     {!!chosen.length && <button onClick={ask}><MessageSquare />Ask</button>}
@@ -1651,6 +1666,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       {dialog === 'commands' && (
         <Palette onClose={() => setDialog(null)} more={elsewhere} actions={[
           ...(sel.length ? selection.map((a) => ({ ...a, group: 'Selection' })) : []),
+          ...byFact.map((a) => ({ ...a, group: 'Cards' })),
           ...tools.map(([t, name, k, , sh]) => ({ name, keys: k, group: 'Draw', run: () => choose(t, sh) })),
           ...SHAPE_ICONS.filter(([k]) => !['round', 'diamond', 'ellipse'].includes(k)).map(([k, name]) => ({ name, group: 'Draw', run: () => choose('shape', k) })),
           { name: 'Insert a link or file', keys: 'I', group: 'Draw', run: () => setPop('insert') },

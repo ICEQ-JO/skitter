@@ -511,6 +511,28 @@ describe('a person', { concurrency: 4 }, () => {
     await me.says('.toast', /renamed or moved to the trash/)
   })
 
+  const card = (id: string, y: number, status: string) => box(id, 0, y, { card: true, text: `${id}\nWords`, w: 270, facts: { status } })
+  use('puts cards in columns by a fact, and a card dropped in another column takes it', 'facts', [card('one', 0, 'todo'), card('two', 140, 'done')], async ({ see, click, press, page, at, drag, count }) => {
+    await click('[data-id="one"]')
+    await press('Control a')
+    const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`).click()
+    await button('Facts')
+    await page.type('[aria-label="Name of the fact"]', 'owner')
+    await page.type('[aria-label="What it is"]', 'Sam')
+    await press('Enter')
+    await soon(() => assert.deepEqual([one('facts', 'one').facts, one('facts', 'two').facts], [{ status: 'todo', owner: 'Sam' }, { status: 'done', owner: 'Sam' }]))
+    await page.locator('[aria-label="Group by"] button').click()
+    await see('[data-id="done"]')
+    await press('Escape')
+    await press('Escape')
+    await press('Shift 1')
+    assert.equal(await count('.facts'), 2)
+    await drag(await at('[data-id="one"]', 40, 20), await at('[data-id="done"]'))
+    await soon(() => assert.equal(one('facts', 'one').facts!.status, 'done'))
+    await press('Control z')
+    await soon(() => assert.equal(one('facts', 'one').facts!.status, 'todo'))
+  })
+
   it('says when Skitter stopped, and goes on when it is back', { timeout: 45_000 * slow }, async () => {
     let server = await start()
     const dir = path.join(server.dir, 'web/gone')

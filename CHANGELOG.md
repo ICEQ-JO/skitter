@@ -4,6 +4,8 @@ What people will notice in each version. The newest is first.
 
 ## Next
 
+- **Cards know their facts.** Give a card a status, an owner or anything else, with **Facts** in the bar above what is selected. Then put cards in columns, or color them, by any of these. Drop a card in another column and its fact changes.
+- Agents change many cards with one short line, so grouping or coloring 64 cards takes about 8 seconds. They also hear when a section is left empty.
 - Align right and bottom, and space things evenly, from the menu of what is selected.
 - Round charts fill the space they are given, and can be read from a distance.
 - Paste a Mermaid flowchart and it becomes shapes and arrows you can move. **Copy as Mermaid**, in the menu of selected shapes, writes it back for a README.

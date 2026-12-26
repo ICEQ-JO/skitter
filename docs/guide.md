@@ -92,6 +92,17 @@ hit > db: no (dashed red)
 
 Paste a Mermaid flowchart on the canvas and it becomes shapes and arrows too. To take one out, select shapes and choose **Copy as Mermaid** in their menu; colors and places are not kept.
 
+## Cards that know their facts
+
+A card can hold small facts, such as `status: todo` and `owner: Sam`. Select one card or many, or a section with cards in it, and press **Facts** in the bar above them. Agents write facts in braces: `Fix login | Fails on Safari {status: todo, owner: Sam}`.
+
+From two cards on, you can:
+
+- **Put them in columns** by any fact. Drag a card to another column and its fact changes. Change the fact and the card moves. Give a column a new name and its cards follow.
+- **Color them** by any fact. The colors follow when a fact changes. A color you pick yourself stays.
+
+One undo takes back a whole regroup. The sections the cards came from go when nothing is left in them, and each card keeps the name of its old one as a fact, so you can group by `section` to go back.
+
 ## A canvas that runs
 
 Arrows between frames carry values. Ask for something you can try, such as "teach me photosynthesis", and the agent draws controls, a model and readouts, joined by arrows. Move a slider and everything after it follows.

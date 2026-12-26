@@ -1,9 +1,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { heading } from './areas.ts'
 import { deck, holds } from './deck.ts'
 import { PRESETS } from './design.ts'
 import { cardSize, headSize, layoutBoard, layoutFlow, parseDiagram, sizeFor, type Parsed } from './diagram.ts'
+import { factful } from './facts.ts'
 import { fromMermaid } from './mermaid.ts'
 import { keep, pictureType, textOf, toPdf, typeOf } from './files.ts'
 import { bounds, inside, type P, type Rect } from './geometry.ts'
@@ -216,7 +218,7 @@ export function drawing(b: Board, text: string | Parsed, o: Drawing = {}): Op[] 
   const fresh = d.nodes.filter((n) => !have.has(n.id))
   const ops: Op[] = []
   for (const n of d.nodes) if (have.has(n.id) && n.explicit) ops.push({ op: 'set', id: n.id, props: { ...(['shape', 'text', 'note'].includes(have.get(n.id)!.type) ? { text: n.text } : { title: n.text }), ...n.style } })
-  const boxes = fresh.map((n) => ({ ...n, ...(n.style.card ? cardSize(n.text) : sizeFor(n.text, n.style.size, n.style.shape)) }))
+  const boxes = fresh.map((n) => ({ ...n, ...(n.style.card ? cardSize(n.text, n.style.facts) : sizeFor(n.text, n.style.size, n.style.shape, n.style.facts)) }))
   const groups = d.groups.map((g) => ({ ...g, ids: g.ids.filter((id) => boxes.some((x) => x.id === id)) }))
   // Things without arrows are a collection, not a flow. They go on a board below any flow.
   // An arrow to a whole group pulls on its first box, for the layout.
@@ -311,18 +313,35 @@ export async function write(b: Board, items: WriteItem[], links: string[] | unde
   return finish(b, touched, rev)
 }
 
-export type Change = { id: string; find?: string; replace?: string; delete?: boolean; title?: string; text?: string; color?: string; fill?: Item['fill']; shape?: Item['shape']; x?: number; y?: number; w?: number; h?: number }
+export type Change = { id: string | string[]; facts?: Record<string, string | null>; find?: string; replace?: string; delete?: boolean; title?: string; text?: string; color?: string; fill?: Item['fill']; shape?: Item['shape']; x?: number; y?: number; w?: number; h?: number }
 
-export async function edit(b: Board, changes: Change[] = [], links?: string[], arrange?: { ids: string[]; as: Arrange }, design?: string, note: { remember?: string; forget?: string; talk?: string[] } = {}) {
+/** One change for many things: a list of ids, "section/*" for what is in it, or "status=todo" for every card with that fact. */
+function each(b: Board, { id, ...c }: Change): (Omit<Change, 'id'> & { id: string })[] {
+  const { items } = b.snap.doc
+  const names = (Array.isArray(id) ? id : [id]).flatMap((one) => {
+    if (items.some((i) => i.id === one) || one.includes('>')) return [one]
+    const [, k, v] = one.match(/^([^=]+)=(.+)$/) ?? []
+    const s = one.endsWith('/*') ? b.need(b.snap.doc, one.slice(0, -2)) : undefined
+    if (!k && !s) return [one]
+    const some = items.filter((i) => (s ? i !== s && i.type !== 'mark' && inside(s, i) : i.facts?.[k.trim().toLowerCase()]?.toLowerCase() === v.trim().toLowerCase()))
+    if (!some.length) throw new Oops(s ? `Nothing is in "${s.id}"` : `No card has ${one}`)
+    return some.map((i) => i.id)
+  })
+  if (names.length > 1 && (c.find !== undefined || c.x !== undefined || c.y !== undefined)) throw new Oops('find, x and y are for one thing at a time')
+  return [...new Set(names)].map((n) => ({ ...c, id: n }))
+}
+
+export async function edit(b: Board, changes: Change[] = [], links?: string[], arrange?: { ids: string[]; as: Arrange }, design?: string, note: { remember?: string; forget?: string; talk?: string[]; cards?: { ids?: string[]; group?: string; color?: string } } = {}) {
   const memorize = noting(b, note) // refuses now, writes once everything else is in
   const ops: Op[] = []
-  if ((note.forget || note.remember) && !changes.length && !links?.length && !arrange && design === undefined && !note.talk) return memorize(), join('ok', b.news())
+  if ((note.forget || note.remember) && !changes.length && !links?.length && !arrange && design === undefined && !note.talk && !note.cards) return memorize(), join('ok', b.news())
   if (design !== undefined) {
     const css = PRESETS[Object.keys(PRESETS).find((k) => k.toLowerCase() === design.trim().toLowerCase()) ?? ''] ?? design
     if (!css.includes('{')) throw new Oops(`design is CSS text, or a preset: ${Object.keys(PRESETS).join(', ')}`)
     ops.push({ op: 'design', css })
   }
-  for (const { id, find, replace, delete: del, ...props } of changes) {
+  const one = changes.flatMap((c) => each(b, c))
+  for (const { id, find, replace, delete: del, ...props } of one) {
     const arrow = id.includes('>') ? b.snap.doc.arrows.find((a) => arrowName(a).replace(/\s/g, '') === id.replace(/\s/g, '')) : undefined
     if (id.includes('>') && !arrow) throw new Oops(`no arrow "${id}"`)
     if (arrow && !del) ops.push({ op: 'set-arrow', id: arrow.id, props: { ...(props.text !== undefined && { label: props.text }), ...(props.color && { color: props.color }) } })
@@ -337,16 +356,32 @@ export async function edit(b: Board, changes: Change[] = [], links?: string[], a
       const box = b.snap.doc.items.find((i) => i.id === id)
       if (box?.type === 'section' && props.w === undefined && props.h === undefined) {
         const [dx, dy] = [(props.x ?? box.x) - box.x, (props.y ?? box.y) - box.y]
-        if (dx || dy) for (const i of b.snap.doc.items) if (i !== box && inside(box, i) && !changes.some((c) => c.id === i.id && (c.x !== undefined || c.y !== undefined || c.delete))) ops.push({ op: 'set', id: i.id, props: { x: i.x + dx, y: i.y + dy } })
+        if (dx || dy) for (const i of b.snap.doc.items) if (i !== box && inside(box, i) && !one.some((c) => c.id === i.id && (c.x !== undefined || c.y !== undefined || c.delete))) ops.push({ op: 'set', id: i.id, props: { x: i.x + dx, y: i.y + dy } })
       }
-      if (Object.keys(props).length) ops.push({ op: 'set', id, props: { ...props, ...(props.h !== undefined && b.snap.doc.items.find((i) => i.id === id)?.type !== 'note' && { auto: false }) } })
+      if (Object.keys(props).length) ops.push({ op: 'set', id, props: { ...props, ...(props.h !== undefined && b.snap.doc.items.find((i) => i.id === id)?.type !== 'note' && { auto: false }) } as Partial<Item> })
     }
   }
   if (arrange) ops.push({ op: 'arrange', ...arrange })
+  if (note.cards) {
+    const { ids = b.snap.doc.items.filter((i) => factful(i) && i.facts).map((i) => i.id), group, color } = note.cards
+    if (!ids.length) throw new Oops('No card on this canvas has facts yet. Give some with facts: {"status": "todo"}')
+    // Colors first: sections named in ids may go when the cards are grouped.
+    if (color !== undefined) ops.push({ op: 'paint', ids, by: color })
+    if (group) ops.push({ op: 'group', ids, by: group })
+  }
   const rev = b.side.rev
+  const full = (items: Item[]) => items.filter((s) => s.type === 'section' && items.some((i) => i !== s && i.type !== 'mark' && inside(s, i))).map((s) => s.id)
+  // Headings too, when what they were about has gone.
+  const about = (items: Item[]) => items.filter((h) => heading(h) && items.some((i) => !heading(i) && i.type !== 'mark' && i.y >= h.y && i.y - h.y - h.h < 320 && i.x < h.x + Math.max(h.w, 400) && i.x + i.w > h.x)).map((h) => h.id)
+  const was = [...full(b.snap.doc.items), ...about(b.snap.doc.items)]
   const touched = b.apply([...ops, ...arrows(links)], 'agent')
-  if (!note.talk) return memorize(), finish(b, touched, rev)
-  const said = touched.length ? await finish(b, touched, rev) : ''
+  const now = b.snap.doc.items
+  const held = [...full(now), ...about(now)]
+  const empty = was.filter((id) => !held.includes(id) && now.some((s) => s.id === id && !s.column))
+  const by = note.cards?.group
+  const more = join(by ? `In columns by ${by}: ${now.filter((s) => s.column?.by === by.trim().toLowerCase()).map((s) => `${s.id} (${now.filter((i) => factful(i) && inside(s, i)).length})`).join(', ')}` : '', empty.length ? `Nothing is left in or under ${empty.join(', ')}. Delete what is not needed.` : '')
+  if (!note.talk) return memorize(), join(await finish(b, touched, rev), more)
+  const said = touched.length ? join(await finish(b, touched, rev), more) : ''
   const plan = talk(b, note.talk)
   memorize()
   return join(said, plan)

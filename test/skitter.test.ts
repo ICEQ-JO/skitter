@@ -11,6 +11,7 @@ import { areas, heading, reading } from '../src/areas.ts'
 import { pack, safe, unpack, wrap } from '../src/send.ts'
 import { paces } from '../web/pace.ts'
 import { cast, choices, deck, walk, type Stop } from '../src/deck.ts'
+import { takeFacts } from '../src/facts.ts'
 import { draft, partial } from '../src/draft.ts'
 import { parseDiagram, sizeFor } from '../src/diagram.ts'
 import { fromMermaid, mermaidKind, toMermaid } from '../src/mermaid.ts'
@@ -1285,6 +1286,104 @@ test('an agent is not told again about a problem it has fixed', async () => {
   await write(b, [{ id: 'tall', html: '<p>hi', size: [300, 200] }], undefined, false)
   b.problems.set('tall', 'frame says: content is 68px taller than the 300x200 frame')
   assert.doesNotMatch(await edit(b, [{ id: 'tall', h: 300 }]), /68px/)
+})
+
+// ---------- facts on cards ----------
+
+const PLAN = `group Login {
+  Fix login | Fails on Safari {status: todo, owner: Sam}
+  Reset mail | Never arrives {status: doing, owner: Lina}
+}
+group Shop {
+  Basket | Keep it a week {status: todo, owner: Lina}
+  Refunds | From the order page {status: done, owner: Sam}
+}`
+const planned = async () => {
+  const b = board()
+  await diagram(b, PLAN)
+  return { b, at: (id: string) => b.need(b.snap.doc, id), column: (is: string) => b.snap.doc.items.find((i) => i.column?.is === is)! }
+}
+
+test('facts are read from braces, and other words in braces stay words', () => {
+  assert.deepEqual(takeFacts('Fix login | On Safari {status: todo, owner: Sam, due: 2027-01-31} (blue)'), { line: 'Fix login | On Safari (blue)', facts: { status: 'todo', owner: 'Sam', due: '2027-01-31' } })
+  assert.deepEqual(takeFacts('Rate is {rate} now'), { line: 'Rate is {rate} now' })
+  assert.deepEqual(takeFacts('A {b} c {d}'), { line: 'A {b} c {d}' })
+  assert.deepEqual(takeFacts('مهمة {الحالة: جديد، صاحبها: سام}').facts, { الحالة: 'جديد', صاحبها: 'سام' })
+  const n = parseDiagram('group A {\n  One | two {status: todo}\n}\nx: Box {owner: Sam} (blue)\nx > y')
+  assert.deepEqual(n.nodes.map((i) => [i.text, i.style.facts, i.style.color]), [['One\ntwo', { status: 'todo' }, undefined], ['Box', { owner: 'Sam' }, 'blue'], ['y', undefined, undefined]])
+})
+
+test('cards go into columns by a fact, and one undo takes it all back', async () => {
+  const { b, at, column } = await planned()
+  const before = structuredClone(b.snap.doc)
+  const said = await edit(b, [], undefined, undefined, undefined, { cards: { group: 'status', color: 'status' } })
+  assert.match(said, /In columns by status: todo \(2\), doing \(1\), done \(1\)/)
+  assert.deepEqual(b.snap.doc.items.filter((i) => i.type === 'section').map((s) => s.title), ['todo', 'doing', 'done']) // the empty ones went
+  for (const [id, is] of [['fix-login', 'todo'], ['basket', 'todo'], ['reset-mail', 'doing'], ['refunds', 'done']]) assert.ok(inside(column(is), at(id)), id)
+  assert.equal(at('basket').facts!.section, 'Shop') // where it was is not lost
+  assert.equal(at('refunds').color, 'green')
+  b.undo()
+  assert.deepEqual(b.snap.doc, before)
+})
+
+test('a card dropped in a column takes its fact, and one whose fact changes goes there', async () => {
+  const { b, at, column } = await planned()
+  await edit(b, [], undefined, undefined, undefined, { cards: { group: 'status', color: 'status' } })
+  const done = column('done')
+  b.apply([{ op: 'set', id: 'fix-login', props: { x: done.x + 30, y: done.y + 200 } }], 'user')
+  assert.equal(at('fix-login').facts!.status, 'done')
+  assert.equal(at('fix-login').color, 'green')
+  assert.ok(inside(column('done'), at('fix-login')) && at('fix-login').y > at('refunds').y)
+  await edit(b, [{ id: 'fix-login', facts: { status: 'doing' } }])
+  assert.ok(inside(column('doing'), at('fix-login')))
+  await edit(b, [{ id: 'basket', facts: { status: 'blocked' } }]) // no such column yet
+  assert.ok(inside(column('blocked'), at('basket')))
+  b.apply([{ op: 'set', id: column('done').id, props: { title: 'Shipped' } }], 'user')
+  assert.equal(at('refunds').facts!.status, 'Shipped')
+  const out = at('basket')
+  b.apply([{ op: 'set', id: 'basket', props: { x: out.x, y: out.y + 3000 } }], 'user') // out of the board: it keeps what it knows
+  assert.equal(at('basket').facts!.status, 'blocked')
+})
+
+test('columns make room for a card that grows, and none covers what a deleted one leaves', async () => {
+  const { b, at, column } = await planned()
+  await edit(b, [], undefined, undefined, undefined, { cards: { group: 'status' } })
+  b.measure('fix-login', 900)
+  assert.ok(at('basket').y >= at('fix-login').y + 900 && inside(column('todo'), at('basket')))
+  b.apply([{ op: 'del', ids: [column('doing').id] }], 'user')
+  assert.equal(at('reset-mail').facts!.status, 'doing')
+  b.apply([{ op: 'set', id: 'basket', props: { facts: { status: 'done' } } }], 'user')
+  assert.deepEqual(b.snap.doc.items.filter((s) => s.column && inside(s, at('reset-mail'))).map((s) => s.id), [])
+  assert.deepEqual(covering(b), [])
+})
+const covering = (b: ReturnType<typeof board>) => b.snap.doc.items.filter((i) => i.type === 'shape').flatMap((a, n, all) => all.slice(n + 1).filter((o) => a.x < o.x + o.w && o.x < a.x + a.w && a.y < o.y + o.h && o.y < a.y + a.h).map((o) => `${a.id} covers ${o.id}`))
+
+test('one change can name many things, and says when it leaves a section empty', async () => {
+  const { b, at } = await planned()
+  await edit(b, [{ id: 'login/*', color: 'green' }, { id: ['basket', 'refunds'], color: 'blue' }])
+  assert.deepEqual(['fix-login', 'reset-mail', 'basket', 'refunds'].map((id) => at(id).color), ['green', 'green', 'blue', 'blue'])
+  await edit(b, [{ id: 'owner=sam', facts: { owner: 'Noor' } }])
+  assert.deepEqual(['fix-login', 'refunds', 'basket'].map((id) => at(id).facts!.owner), ['Noor', 'Noor', 'Lina'])
+  const was = structuredClone(b.snap.doc)
+  await assert.rejects(edit(b, [{ id: ['basket', 'nope'], color: 'red' }]), /nope/)
+  await assert.rejects(edit(b, [{ id: 'status=gone', color: 'red' }]), /No card has status=gone/)
+  await assert.rejects(edit(b, [{ id: 'login/*', x: 5 }]), /one thing at a time/)
+  assert.deepEqual(b.snap.doc, was)
+  assert.match(await edit(b, [{ id: 'login/*', delete: true }]), /Nothing is left in or under login\. /)
+  await assert.rejects(edit(b, [], undefined, undefined, undefined, { cards: { group: 'team' } }), /No card here has a fact called "team"/)
+  await diagram(b, 'group Bugs {\n  Crash | On start {status: todo}\n}', { title: 'Later' })
+  assert.match(await edit(b, [{ id: ['crash', 'bugs'], delete: true }]), /or under later-title\. /)
+})
+
+test('facts travel in a sent canvas, and bad ones do not', async () => {
+  const { b } = await planned()
+  await edit(b, [], undefined, undefined, undefined, { cards: { group: 'status', color: 'owner' } })
+  const i = b.snap.doc.items.find((o) => o.id === 'fix-login')!
+  assert.deepEqual(safe(i, new Map()), i)
+  const col = b.snap.doc.items.find((o) => o.column)!
+  assert.deepEqual(safe(col, new Map())!.column, col.column)
+  for (const facts of [{ status: 5 }, { '<b>': 'x' }, ['a'], 'x']) assert.equal(safe({ ...i, facts } as unknown as Item, new Map())?.facts, undefined)
+  for (const column of ['x', { by: 3 }, { board: 'a', by: {}, is: 'x' }]) assert.equal(safe({ ...col, column } as unknown as Item, new Map())?.column, undefined)
 })
 
 /** What a canvas shows, by the words on things rather than their ids. */
