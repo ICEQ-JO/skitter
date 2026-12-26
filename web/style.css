@@ -1240,6 +1240,14 @@ p.trail, .trail summary { display: flex; align-items: center; gap: 7px; min-heig
 .wl { position: relative; } .wl:has(> .kind), :is(.note, .text, .label) .wl { padding-left: 1.05em; } .wl > .kind { position: absolute; left: 0; top: 0.24em; width: 0.82em; height: 0.82em; color: inherit; opacity: 0.8; }
 .links-to { width: 320px; white-space: normal; line-height: 1.4; }
 .note.links-to { width: auto; }
+.window { font: 420 15px/1.4 'Onest Variable', sans-serif; letter-spacing: normal; white-space: normal; background: var(--panel); color: var(--ink); border-radius: var(--r); box-shadow: 0 0 0 1px var(--line), 0 6px 0 -3px var(--raise); overflow: hidden; min-height: 60px; }
+.window .pane { position: relative; overflow: hidden; background: var(--canvas); pointer-events: none; }
+.window .there { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.window footer { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-top: 1px solid var(--line); }
+.window footer svg { flex: none; width: 17px; color: var(--soft); }
+.window footer b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 580; }
+.window footer span { color: var(--soft); white-space: nowrap; }
+.note.links-to.views { padding: 0; }
 .linkcard { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--panel); color: var(--ink); border-radius: var(--r); box-shadow: 0 0 0 1px var(--line), 0 6px 0 -3px var(--raise); font: 420 15px/1.4 'Onest Variable', sans-serif; letter-spacing: normal; text-align: left; }
 .linkcard header, .peek header { display: flex; align-items: center; gap: 8px; } .linkcard header b { flex: 1; min-width: 0; font-size: 19px; line-height: 1.25; font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .linkcard header .kind { width: 20px; height: 20px; }

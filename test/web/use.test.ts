@@ -998,6 +998,29 @@ describe('a person', { concurrency: 4 }, () => {
     await gone('.ask-sheet')
   }, { width: 390, height: 780 })
 
+  // ---------- a part of another canvas ----------
+
+  const link = (id: string, text: string, y: number): Op => ({ op: 'add', item: { id, type: 'text', title: '', text, card: true, x: 0, y, w: 320, h: 120 } })
+  use('shows a section of another canvas live, also when both show each other', 'window', [{ op: 'add', item: { id: 'here', type: 'section', title: 'Here', x: 0, y: 0, w: 900, h: 700 } }, box('a', 60, 60), link('to-two', '[[window-2#There]]', 260)], async ({ page, see, says, click, count }) => {
+    await post('create', { project: 'web', canvas: 'window-2' })
+    const two = (...ops: Op[]) => post('ops', { project: 'web', canvas: 'window-2', ops })
+    await two({ op: 'add', item: { id: 'there', type: 'section', title: 'There', x: 0, y: 0, w: 900, h: 700 } }, box('b', 60, 60), { op: 'add', item: { id: 'to-one', type: 'text', title: '', text: '[[window#Here]]', card: true, view: true, x: 60, y: 260, w: 700, h: 300 } })
+    await page.reload()
+    await click('[data-id="to-two"]')
+    await (await page.waitForSelector('button ::-p-text(Show live)'))!.click()
+    await soon(() => assert.equal(one('window', 'to-two').view, true))
+    await see('[data-id="to-two"] .window .pane .is-shape')
+    await says('.window .is-shape .label', 'b')
+    // The window in the window is a card, so this ends.
+    assert.equal(await count('.window .window'), 0)
+    assert.equal(await count('.window .linkcard'), 1)
+    assert.equal(await count('[data-id="b"]'), 0)
+    await two({ op: 'set', id: 'b', props: { text: 'Changed' } })
+    await says('.window .is-shape .label', 'Changed')
+    // It takes the height of what it shows.
+    await soon(() => assert.ok(one('window', 'to-two').h > 500, String(one('window', 'to-two').h)))
+  })
+
   // ---------- getting there ----------
 
   use('gets home from an address that makes no sense', '', [], async ({ page, see }) => {

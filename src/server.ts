@@ -13,6 +13,7 @@ import { keep, MIME, pictureType } from './files.ts'
 import { arriving } from './live.ts'
 import { baseOf } from './names.ts'
 import { FRAME_CSP, page } from './page.ts'
+import { view } from './window.ts'
 import * as crew from './crew.ts'
 import { openObsidian } from './obsidian.ts'
 import { facts, pack, unpack, wrap } from './send.ts'
@@ -114,6 +115,10 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       const from = { project: q.get('project') ?? '', canvas: q.get('canvas') ?? '' }
       if (a === 'picks') return json(picks(store.all(from), store.links(from), { project: q.get('project')!, canvas: q.get('canvas')! }, q.get('q') ?? '', q.get('not') || undefined))
       if (a === 'address') return json({ link: address(store.get(q.get('project')!, q.get('canvas')!), q.get('id') ?? '', store.all(from), store.links(from).go) })
+      if (a === 'view') {
+        const is = view(store, from, q.get('to') ?? '')
+        return json(is && is.tag === q.get('tag') ? { view: null, same: true } : { view: is })
+      }
       if (a === 'peek') {
         const is = peek(store.resolve(q.get('project')!, q.get('canvas')!, q.get('to') ?? ''), store.all(from), store.links(from))
         // Words say what a note is. Anything else is easier to recognise as a picture.

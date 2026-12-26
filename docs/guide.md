@@ -124,6 +124,8 @@ A heading or note that is only a link becomes a card, with a small picture of wh
 
 Inside a sentence, a small icon says what a link leads to: a canvas, a note, a frame and so on. Rest the pointer on a link to see what is there before you go. A dashed grey link leads to something that is not made yet. Click it, and a note with that name appears beside it.
 
+A link to a section can show the section itself. Put the link in a note or text of its own, select its card and press **Show live**. When the original changes, so does what you see here. It is to look at: a click leads to the original, and that is where you change it. Press **Live** to go back to a small card.
+
 A link never changes where it leads by itself:
 
 - Rename something and every link to it follows, on every canvas. Links that show their own words keep them. Links inside uploaded files are the exception: Skitter never changes your files, so those stay as written.
