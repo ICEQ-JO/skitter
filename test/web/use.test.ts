@@ -299,6 +299,45 @@ describe('a person', { concurrency: 4 }, () => {
     assert.deepEqual(place(one('slide', 'out')), [540, 100, 180, 90])
   })
 
+  use('makes a real shape or arrow of a rough one when you hold still, and undo gives the pen line back', 'rough', [box('one', 0, 0), box('two', 0, 300)], async ({ page, see, gone, at, press, pick }) => {
+    const [a, b] = [await at('[data-id=one]'), await at('[data-id=two]')]
+    const kinds = () => saved('rough').items.map((i) => i.shape ?? i.type).slice(2)
+    const draw = async (...way: [number, number][]) => {
+      await page.mouse.move(...way[0])
+      await page.mouse.down()
+      for (const [x, y] of way.slice(1)) await page.mouse.move(x, y, { steps: 12 })
+    }
+    await pick('p', 'pen')
+    const [x, y] = [a.x + 200, a.y]
+    await draw([x, y], [x + 150, y + 4], [x + 146, y + 90], [x + 3, y + 86], [x + 2, y + 6])
+    await see('.marquee.shape')
+    await gone('.live-ink')
+    // Going on after all: it is a pen line again.
+    await page.mouse.move(x + 60, y + 40, { steps: 4 })
+    await see('.live-ink')
+    await gone('.marquee.shape')
+    await page.mouse.move(x + 2, y + 6, { steps: 4 })
+    await page.mouse.up()
+    await soon(() => assert.deepEqual(kinds(), ['ink']))
+    await press('Control z')
+    await soon(() => assert.deepEqual(kinds(), []))
+
+    await draw([x, y], [x + 150, y + 4], [x + 146, y + 90], [x + 3, y + 86], [x + 2, y + 6])
+    await see('.marquee.shape')
+    await page.mouse.up()
+    await soon(() => assert.deepEqual(kinds(), ['round']))
+    await gone('.marquee')
+    await press('Control z')
+    await soon(() => assert.deepEqual(kinds(), ['ink']))
+    await press('Control z')
+    await soon(() => assert.deepEqual(kinds(), []))
+
+    await draw([a.x, a.y], [b.x, b.y], [b.x - 16, b.y - 22], [b.x, b.y], [b.x + 16, b.y - 22])
+    await gone('.live-ink')
+    await page.mouse.up()
+    await soon(() => assert.deepEqual(saved('rough').arrows.map((r) => [r.from, r.to, r.end]), [['one', 'two', 'arrow']]))
+    assert.deepEqual(kinds(), [])
+  })
   use('draws with the pen, and rubs it out', 'pen', [box('one', 0, 0), box('two', 0, 300)], async ({ page, see, gone, at, drag, pick }) => {
     const [a, b] = [await at('[data-id=one]', 300, 20), await at('[data-id=one]', 420, 90)]
     await pick('p', 'pen')

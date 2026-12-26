@@ -1555,7 +1555,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               {aim && tool === 'mark' && !box && <div className="aim" style={{ left: aim.x, top: aim.y, width: aim.w, height: aim.h }}>{aim.el && <span>{aim.quote || aim.el}</span>}</div>}
               {draft && <MarkCard key={draft.id ?? `${draft.x},${draft.y}`} draft={draft} cam={cam} n={markNo(draft.id ?? nextMark())} chat={info.chat} onSave={saveMark} onSend={sendMark} onRemove={() => (setDraft(null), run({ op: 'del', ids: [draft.id!] }))} onClose={() => setDraft(null)} />}
               {guides.map((g, n) => <i key={n} className="guide" style={{ left: g.x, top: g.y, width: g.w || undefined, height: g.h || undefined }} data-v={g.w === 0 || undefined} />)}
-              {box && <div className={`marquee ${box.tool ?? ''} ${box.tool === 'shape' ? kind : ''}`} style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
+              {box && <div className={`marquee ${box.tool ?? ''} ${box.tool === 'shape' ? (box.kind ?? kind) : ''}`} style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
               {around && !typing && tool === 'select' && !wire && (
                 <div className={`frame ${chosen.length > 1 ? 'many' : ''}`} style={{ left: around.x, top: around.y, width: around.w, height: around.h }}>
                   {!moving && HANDLES.filter((h) => h.length === 2 || (chosen.length === 1 && !RATIO.has(chosen[0].type))).map((h) => <i key={h} data-handle={h} className={h.length === 2 ? 'corner' : 'side'} />)}
