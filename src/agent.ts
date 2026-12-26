@@ -108,6 +108,15 @@ export async function addLink(b: Board, input: string, at: Partial<Item>) {
   return ids
 }
 
+/** Titles and pictures for the links that came in a file. One after the other, and not without end: anyone can write a file. */
+export async function nameLinks(b: Board) {
+  for (const i of b.snap.doc.items.filter((i) => /^https?:/.test(i.src ?? '')).slice(0, 60)) try {
+    // They keep the size they came with.
+    const { w: _, h: __, ...props } = await linkDetails({ ...i, title: '', meta: i.meta?.page ? i.meta : undefined })
+    b.fill(i.id, { ...props, ...(props.meta && { meta: { ...b.need(b.snap.doc, i.id).meta, ...props.meta } }) })
+  } catch {}
+}
+
 export async function fileOp(b: Board, name: string, data: Buffer, more: Partial<Item> & { near?: string; free?: boolean } = {}): Promise<Op> {
   const { near, free, ...props } = more
   const item = { title: name, ...Object.fromEntries(Object.entries(props).filter(([, v]) => v !== undefined)) }

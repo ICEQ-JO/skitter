@@ -198,6 +198,14 @@ Press Send on a canvas, or on a project for all of its chapters. You get one HTM
 - YouTube plays on its own page, a Word file is a download, and websites and posts need the internet.
 - To change it, drop the file on the first page of Skitter. It becomes a new project of your own. Frames in it run sealed off, as they always do.
 
+### From Obsidian
+
+Drop a `.canvas` file on Skitter, or press Open a file on the first page. It becomes a new project, and your Obsidian file stays as it is.
+
+- Short cards become boxes. Cards with headings, lists or a lot of text become pages that scroll, as they do in Obsidian.
+- Groups become sections. Links, colors and arrows come along. Only pages of text do not show their color.
+- A card that shows a file from your vault becomes a dashed box with its name, because the file itself is not in the canvas. Skitter tells you which ones. Drop those files on the canvas to add them.
+
 ### A picture of it
 
 Select things, open their menu and choose **Copy as picture** or **Save as picture**. In the menu of the canvas itself you get all of it. The picture is twice the size, so it stays sharp, and has nothing of Skitter in it: no marks, no handles. **See-through instead** leaves out the color behind it. A very large canvas comes out smaller, so it can still be opened.

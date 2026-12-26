@@ -13,6 +13,7 @@ import { keep, MIME, pictureType } from './files.ts'
 import { arriving } from './live.ts'
 import { baseOf } from './names.ts'
 import { FRAME_CSP, page } from './page.ts'
+import { openObsidian } from './obsidian.ts'
 import { facts, pack, unpack, wrap } from './send.ts'
 import { takePicture } from './picture.ts'
 import { closeBrowser } from './shot.ts'
@@ -155,7 +156,13 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       return json({ ids: board.apply([await agent.fileOp(board, q.get('name') || 'file', data, { x: n('x'), y: n('y'), w: n('w'), h: n('h'), free: true })], 'user') })
     }
 
-    if (a === 'open') return json(unpack(store, (await body(req, 400e6)).toString()))
+    if (a === 'open') {
+      const text = (await body(req, 400e6)).toString()
+      if (!/\.canvas$/i.test(q.get('name') ?? '')) return json(unpack(store, text))
+      const got = openObsidian(store, text, q.get('name')!)
+      void agent.nameLinks(store.get(got.project, got.canvas))
+      return json(got)
+    }
     if (a === 'chat-picture') return json({ name: chat.addPicture(store.get(q.get('project')!, q.get('canvas')!), String(req.headers['content-type']), await body(req, 10e6)) })
 
     let d: any
