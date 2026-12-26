@@ -29,6 +29,8 @@ type Live = { talk: Talk; how: string; at: number; idle?: NodeJS.Timeout; steeri
 
 const live = new Map<string, Live>()
 const turns = new Map<string, Turn>()
+/** Agents of the chat with a turn that runs. */
+export const working = () => [...turns].map(([id, t]) => ({ id, name: brains().find((b) => b.id === t.chat.brain)?.name ?? 'An agent', project: t.board.project, canvas: t.board.canvas, at: t.t0 }))
 const REST = 4 * 60_000
 const RESTING = 3 // each takes a few hundred MB
 const UNDOS = 8 // every change on the canvas is also made in each of these
