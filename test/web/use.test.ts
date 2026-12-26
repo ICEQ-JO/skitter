@@ -678,9 +678,13 @@ describe('a person', { concurrency: 4 }, () => {
       await f.$eval(el, (e) => getSelection()!.selectAllChildren(e))
       await page.keyboard.type(text)
     }
+    const copy = () => page.$eval('[data-frame=card][data-current]', (f) => (f as HTMLIFrameElement).src)
+    const was = await copy()
     await type('h1', 'New title')
     await press('Enter')
     await soon(() => assert.equal(file('text', 'card.html'), '<h1>New title</h1><p>Old words</p>'))
+    // The old copy says the same words, and goes a moment later. Typing in it then would be lost.
+    await soon(async () => assert.notEqual(await copy(), was))
     await soon(async () => assert.equal(await (await inside('card')).$eval('h1', (e) => e.textContent), 'New title'))
     // A click elsewhere saves too.
     await type('p', 'New words')
