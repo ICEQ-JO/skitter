@@ -830,6 +830,52 @@ describe('a person', { concurrency: 4 }, () => {
     await gone('.away')
   }, { width: 390, height: 780 })
 
+  // ---------- pictures to send ----------
+
+  const png = (b: Buffer) => { assert.equal(b.subarray(1, 4).toString(), 'PNG'); return [b.readUInt32BE(16), b.readUInt32BE(20)] }
+  use('copies what is selected as a picture', 'picture', [box('a', 0, 0), box('b', 400, 0), box('far', 0, 900)], async ({ page, context, click, at, see }) => {
+    await context.overridePermissions(`http://localhost:${main.port}`, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write'])
+    const menu = async (name: string) => {
+      const all = await page.$$('.menu button')
+      for (const b of all) if ((await b.evaluate((e) => e.textContent))?.startsWith(name)) return b.click()
+      assert.fail(`no "${name}" in the menu`)
+    }
+    await click('[data-id="a"]')
+    await page.keyboard.down('Shift')
+    await click('[data-id="b"]')
+    await page.keyboard.up('Shift')
+    const p = await at('[data-id="a"]')
+    await page.mouse.click(p.x, p.y, { button: 'right' })
+    await see('.menu')
+    await menu('Copy as picture')
+    const size = await soon(() => page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read()
+      const img = await createImageBitmap(await item.getType('image/png'))
+      return [img.width, img.height]
+    }), 15_000)
+    // Both boxes, some room around them, at twice the size. Not the one further down.
+    assert.deepEqual(size, [(580 + 64) * 2, (90 + 64) * 2])
+  })
+  use('takes a picture of everything, see-through or not, and says when there is nothing', 'whole', [box('a', 0, 0)], async () => {
+    const get = (q: string) => fetch(`http://localhost:${main.port}/api/picture?project=web&canvas=whole&${q}`)
+    const [solid, clear] = await Promise.all(['', 'clear=1'].map(async (q) => Buffer.from(await (await get(q)).arrayBuffer())))
+    assert.deepEqual([png(solid), png(clear)], [[488, 308], [488, 308]])
+    // The first point of the picture, read by the browser: canvas color, or nothing.
+    const alpha = (b: Buffer) => browser.newPage().then(async (p) => {
+      const a = await p.evaluate(async (d) => {
+        const img = await createImageBitmap(await (await fetch(d)).blob())
+        const c = new OffscreenCanvas(1, 1).getContext('2d')!
+        c.drawImage(img, 0, 0)
+        return c.getImageData(0, 0, 1, 1).data[3]
+      }, `data:image/png;base64,${b.toString('base64')}`)
+      await p.close()
+      return a
+    })
+    assert.deepEqual([await alpha(solid), await alpha(clear)], [255, 0])
+    const none = await get('ids=nope')
+    assert.match(((await none.json()) as { error: string }).error, /nothing here/)
+  })
+
   // ---------- getting there ----------
 
   use('gets home from an address that makes no sense', '', [], async ({ page, see }) => {

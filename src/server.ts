@@ -14,6 +14,7 @@ import { arriving } from './live.ts'
 import { baseOf } from './names.ts'
 import { FRAME_CSP, page } from './page.ts'
 import { facts, pack, unpack, wrap } from './send.ts'
+import { takePicture } from './picture.ts'
 import { closeBrowser } from './shot.ts'
 import { agentOf, Oops, Store } from './store.ts'
 import { SHAPES, type Item, type Op } from './types.ts'
@@ -55,7 +56,8 @@ async function body(req: http.IncomingMessage, limit: number) {
   return Buffer.concat(parts)
 }
 
-const server = http.createServer(async (req, res) => {
+// Which things a picture is of stands in its address, and that can be a long list.
+const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res) => {
   const json = (data: unknown, code = 200) => {
     res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' })
     res.end(JSON.stringify(data))
@@ -122,6 +124,11 @@ const server = http.createServer(async (req, res) => {
         const name = `${baseOf(canvas ?? project)}.html`
         res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="canvas.html"; filename*=UTF-8''${encodeURIComponent(name)}` })
         return res.end(wrap(viewer, p))
+      }
+      if (a === 'picture') {
+        const png = await takePicture(store.get(q.get('project')!, q.get('canvas')!), (q.get('ids') ?? '').split(',').filter(Boolean), { dark: q.has('dark'), clear: q.has('clear') }, BASE)
+        res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' })
+        return res.end(png)
       }
       if (a === 'events') {
         const board = store.get(q.get('project')!, q.get('canvas')!)

@@ -18,6 +18,7 @@ import { brainNow } from './brain.tsx'
 import { measure, openSent, ops as sendOps, post, upload, type Where } from './api.ts'
 import { crossfade, bounds, Camera, type Rect } from './camera.ts'
 import { ChatPanel } from './chat.tsx'
+import { cropped } from '../src/crop.ts'
 import { planNames, PlanTags } from './chat/plan.tsx'
 import { choosing, WayTags } from './chat/ways.tsx'
 import { FactsPanel } from './facts.tsx'
@@ -46,7 +47,7 @@ import { MapPanel, placeAt, Signs, type Saved } from './places.tsx'
 import { ArrowLabel, ArrowView, inkPath } from './shapes.tsx'
 import { Edges, Navigator, step as stepHunt, type Hunt, type Stop } from './nav.tsx'
 import { setWheelZooms, wheelTo, wheelZooms } from './wheel.ts'
-import { cameFrom, flipTheme, keys, pretty, SHOT, type Say } from './util.ts'
+import { cameFrom, flipTheme, isDark, keys, PICTURE, pretty, SHOT, type Say } from './util.ts'
 
 type Pick = { id: string; el: string; text: string }
 type Clip = { where: Where; items: Item[]; arrows: Arrow[]; html: Record<string, string>; text: string }
@@ -128,7 +129,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       setSel((s) => (s.every((id) => all.has(id)) ? s : s.filter((id) => all.has(id))))
     },
   })
-  const doc = state?.doc
+  const doc = useMemo(() => (PICTURE && state ? cropped(state.doc, PICTURE.ids) : state?.doc), [state?.doc])
   const planning = plan !== null
   const live = useRef({ sel, inside, follow, step, at, tool, planning })
   live.current = { sel, inside, follow, step, at, tool, planning }
@@ -393,7 +394,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const moment = sessionStorage.getItem('skitter-at')
     sessionStorage.removeItem(goKey)
     sessionStorage.removeItem('skitter-at')
-    if (goal && moment) wake(goal), goSpot(goal, moment)
+    if (PICTURE) cam.fly(PICTURE.at, 0, 8, true)
+    else if (goal && moment) wake(goal), goSpot(goal, moment)
     if (goal && !SHOT && find(goal)) {
       const area = parts.find((a) => a.id === goal)
       cam.k = 0.4
@@ -404,7 +406,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     else if (r) cam.fly(r, SHOT ? 24 : 56, SHOT ? 2 : 1, true)
     else (cam.x = 0), (cam.y = 0), (cam.k = 1), cam.apply()
     const el = stage.current!
-    const ro = new ResizeObserver(() => (cam.measure(), cam.apply(), redraw((x) => x + 1)))
+    const ro = new ResizeObserver(() => (cam.measure(), PICTURE ? cam.fly(PICTURE.at, 0, 8, true) : cam.apply(), redraw((x) => x + 1)))
     ro.observe(el)
     const turn = wheelTo(cam)
     const wheel = (e: WheelEvent) => {
@@ -822,6 +824,24 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const text = toMermaid(all.filter((i) => sel.includes(i.id) || (i.type === 'shape' && all.some((s) => s.type === 'section' && sel.includes(s.id) && holds(s, i)))), doc!.arrows)
     navigator.clipboard.writeText(text).then(() => say('Copied as Mermaid.'), () => say('Could not copy it.'))
   }
+  /** A picture of what is selected, or of everything. clear: with nothing behind it. */
+  const asPicture = async (how: 'copy' | 'save', clear = false) => {
+    const ids = sel.join()
+    const q = new URLSearchParams({ project: where.project, canvas: where.canvas, ids, ...(isDark() && { dark: '1' }), ...(clear && { clear: '1' }) })
+    say('Taking the picture')
+    const png = fetch(`/api/picture?${q}`).then(async (r) => (r.ok ? r.blob() : Promise.reject(new Error((await r.json()).error))))
+    // Safari only lets a page copy right after a click, so it gets the promise and not the picture.
+    const done = how === 'copy' ? Promise.all([png, navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])])
+      : png.then((blob) => {
+          const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${one ? nameOf(one).replace(/[^\p{L}\p{N}\p{M} _-]+/gu, '').trim().slice(0, 60) || home : home}.png` })
+          a.click()
+          setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+        })
+    await done.then(
+      () => say(how === 'copy' ? 'Copied. Paste it in a message or document.' : 'Saved as a picture.', clear ? undefined : { name: 'See-through instead', run: () => void asPicture(how, true) }),
+      async (e) => say(await png.then(() => (how === 'copy' ? 'This browser does not let Skitter copy pictures. Save it instead.' : 'Could not save it.'), () => String(e.message))),
+    )
+  }
   useEffect(() => {
     const on = (e: ClipboardEvent) => clipRef.current(e)
     for (const t of ['copy', 'cut', 'paste'] as const) addEventListener(t, on)
@@ -1191,6 +1211,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     { name: 'Copy', keys: keys('Ctrl C'), run: () => copy() },
     { name: 'Duplicate', keys: keys('Ctrl D'), run: () => duplicate() },
     ...(all.some((i) => sel.includes(i.id) && (i.type === 'shape' || i.type === 'section')) ? [{ name: 'Copy as Mermaid', run: copyMermaid }] : []),
+    { name: 'Copy as picture', run: () => void asPicture('copy') },
+    { name: 'Save as picture', run: () => void asPicture('save') },
     { name: 'Bring to front', keys: ']', line: true, run: () => run({ op: 'order', ids: sel, to: 'front' }) },
     { name: 'Send to back', keys: '[', run: () => run({ op: 'order', ids: sel, to: 'back' }) },
     ...(sel.length > 1 ? [
@@ -1224,6 +1246,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     { name: 'Actual size', keys: 'Shift 0', run: () => cam.zoom(1 / cam.k) },
     { name: 'Present', keys: 'Shift P', off: !whole.length, run: present },
     { name: 'Send', off: !all.length, run: () => setDialog('send') },
+    ...(sel.length || PACK ? [] : [{ name: 'Copy the canvas as a picture', off: !all.length, run: () => void asPicture('copy') }, { name: 'Save the canvas as a picture', off: !all.length, run: () => void asPicture('save') }]),
     { name: 'Watch it being made', off: all.length < 2, run: () => watch() },
   ]
   const tools: [Tool, string, string, ReactNode, ShapeKind?][] = [

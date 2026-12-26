@@ -198,6 +198,12 @@ Press Send on a canvas, or on a project for all of its chapters. You get one HTM
 - YouTube plays on its own page, a Word file is a download, and websites and posts need the internet.
 - To change it, drop the file on the first page of Skitter. It becomes a new project of your own. Frames in it run sealed off, as they always do.
 
+### A picture of it
+
+Select things, open their menu and choose **Copy as picture** or **Save as picture**. In the menu of the canvas itself you get all of it. The picture is twice the size, so it stays sharp, and has nothing of Skitter in it: no marks, no handles. **See-through instead** leaves out the color behind it. A very large canvas comes out smaller, so it can still be opened.
+
+In the browser this needs Chrome, Chromium or Edge on your computer. The desktop app needs nothing.
+
 ### Finding your way
 
 Big headings and sections become a map of the canvas by themselves. Zoom out and their names stay readable.
