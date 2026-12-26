@@ -207,6 +207,28 @@ describe('the chat', () => {
     await idle()
   })
 
+  step('shows a plan first, takes a new card, and makes the parts on Go', async () => {
+    await click('[aria-label="New thread"]')
+    await click('[aria-label="Plan first"]')
+    await write('parts Uno Dos Tres')
+    await page.waitForSelector('.plan-tag')
+    assert.equal((await page.$$('.plan-n')).length, 3)
+    await click('.plan-add')
+    await soon(async () => assert.equal((await page.$$('.plan-n')).length, 4))
+    await page.waitForSelector('[contenteditable], .item textarea')
+    await page.keyboard.press('Escape')
+    await click('.plan-row .solid')
+    await soon(() => assert.ok(texts().includes('made Uno')))
+    await click('[aria-label="Stop"]')
+    await idle()
+    await says('.plan-row b', /left/)
+    await click('.plan-tag button:last-child')
+    await idle()
+    await soon(() => assert.deepEqual(['Uno', 'Dos', 'Tres', 'New part'].filter((t) => texts().includes(`made ${t}`)).length, 4))
+    await page.waitForSelector('.plan-row', { hidden: true })
+    assert.equal((await page.$$('.plan-n')).length, 0)
+  })
+
   step('undoes what an older reply drew, and keeps the newer', async () => {
     await click('[aria-label="New thread"]')
     await write('draw alpha')

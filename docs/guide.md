@@ -20,6 +20,7 @@ Pick who answers next to the message box: [Claude Code](https://claude.com/claud
 - **Try something else from here** opens a copy of the canvas, with a chat that remembers everything up to that point. **Edit** and **Try again** do the same, and start from the canvas as it was at that message. The original is never touched.
 - The copies stand as tabs above the canvas. Click one to look, click its name again to rename it. **Use this one** puts it in the place of the original, and **Go back to the original** undoes that. The `×` deletes a copy.
 - **Undo what this drew** takes back one reply, also an older one. What you and others did since stays. It works for the last eight replies that drew something, until Skitter restarts.
+- **Plan first** shows the parts of something big as numbered cards before anything is made. Rename, move, delete or add cards: their order on the canvas is the order they are made in. Press **Go**, above the cards or in the chat, and each finished part takes the place of its card. If you stop halfway, the other cards stay and **Go on** makes the rest.
 - **Try 3 ways** asks three agents at once. Their drawings stand side by side, each with a name that says how it differs. **Keep** the one you like, and bring the others back if you change your mind. Or ask for a mix. Three agents also use three times the tokens.
 
 #### Showing it a picture

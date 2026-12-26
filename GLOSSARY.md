@@ -8,6 +8,8 @@ One word for each thing, in the code, the app, the docs and issues. If the right
 
 **Way**: one of two or three drawings made side by side for the same message, to keep one of.
 
+**Plan**: numbered cards that stand for parts not made yet. **Go** makes them, one after the other.
+
 **Project**: a folder of canvases that share a look and a memory. Not "workspace".
 
 **Book**: a project seen as canvases in an order. Each of them is a **chapter**. Not "playlist" or "collection".

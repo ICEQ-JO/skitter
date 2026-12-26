@@ -12,6 +12,8 @@ const chat = await import('../src/chat.ts')
 const versions = await import('../src/versions.ts')
 const { diagram } = await import('../src/agent.ts')
 const { agentOf, Store } = await import('../src/store.ts')
+const { planned } = await import('../src/plan.ts')
+const { hits } = await import('../src/geometry.ts')
 type Board = InstanceType<typeof Store>['names'] extends never ? never : ReturnType<InstanceType<typeof Store>['get']>
 
 // The part of the server that a drawing agent needs.
@@ -300,4 +302,103 @@ test('pictures stay inside the canvas folder and go with the thread', async () =
   assert.ok(told.includes(`Pictures with this message: \\"${name}\\"`))
   chat.remove(b, r.chat, port)
   assert.ok(!fs.existsSync(chat.picture(b, name)))
+})
+
+// ---------- plan first ----------
+
+const plan = async (b: Board, words: string, id?: string) => {
+  const r = chat.ask(b, { text: words, chat: id, plan: true }, port)
+  await idle(b, r.chat)
+  return { id: r.chat, msg: thread(b, r.chat).msgs.at(-1)!.id }
+}
+const left = (b: Board, msg: string) => planned(b.snap.doc.items, msg).map((i) => i.text!.split('\n')[0])
+const made = (b: Board) => b.snap.doc.items.filter((i) => i.text?.startsWith('made ')).toSorted((x, y) => x.x - y.x).map((i) => i.text!.slice(5))
+const clean = (b: Board) => {
+  const all = b.snap.doc.items
+  for (const [n, i] of all.entries()) for (const o of all.slice(n + 1)) assert.ok(!hits(i, o), `${i.id} is on top of ${o.id}`)
+}
+
+test('a plan is a row of cards, and Go puts a part where each card was', async () => {
+  const b = canvas()
+  const { id, msg } = await plan(b, 'parts One Two Three Four Five')
+  assert.deepEqual(left(b, msg), ['One', 'Two', 'Three', 'Four', 'Five'])
+  const was = b.snap.doc.items.find((i) => i.plan)!
+  chat.ask(b, { chat: id, go: msg }, port)
+  await idle(b, id)
+  assert.deepEqual(left(b, msg), [])
+  assert.equal(made(b).length, 5)
+  const one = b.snap.doc.items.find((i) => i.text === 'made One')!
+  assert.deepEqual([one.x, one.y], [was.x, was.y])
+  assert.equal(thread(b, id).msgs.at(-2)!.text, 'Go')
+  clean(b)
+  assert.throws(() => chat.ask(b, { chat: id, go: msg }, port), /no cards left/)
+})
+
+test('Go makes the plan as the user left it: renamed, moved, deleted and added cards', async () => {
+  const b = canvas()
+  const { id, msg } = await plan(b, 'parts One Two Three')
+  const [one, two, three] = planned(b.snap.doc.items, msg)
+  b.apply([{ op: 'del', ids: [two.id] }, { op: 'set', id: one.id, props: { text: 'Uno\nFirst', x: three.x + 600 } }, { op: 'add', item: { type: 'shape', card: true, plan: msg, text: 'Extra', w: 200, h: 80 }, near: three.id }], 'user')
+  assert.deepEqual(left(b, msg), ['Three', 'Extra', 'Uno'])
+  chat.ask(b, { chat: id, go: msg }, port)
+  await idle(b, id)
+  assert.deepEqual(made(b), ['Three', 'Extra', 'Uno'])
+  clean(b)
+})
+
+test('stopped halfway, the other cards stay and Go on makes them', async () => {
+  const b = canvas()
+  const { id, msg } = await plan(b, 'parts A1 B2 C3 D4')
+  chat.ask(b, { chat: id, go: msg }, port)
+  await until(() => made(b).length, 'a first part')
+  assert.throws(() => chat.ask(b, { chat: id, go: msg }, port), /until the agent is done/)
+  chat.stop(b, id, port)
+  await idle(b, id)
+  const rest = left(b, msg)
+  assert.ok(rest.length > 0 && rest.length < 4)
+  assert.equal(made(b).length + rest.length, 4)
+  chat.ask(b, { chat: id, go: msg }, port)
+  await idle(b, id)
+  assert.equal(thread(b, id).msgs.at(-2)!.text, 'Go on')
+  assert.deepEqual(made(b), ['A1', 'B2', 'C3', 'D4'])
+  clean(b)
+})
+
+test('what one agent makes takes back to the cards, and normal messages carry nothing about plans', async () => {
+  const b = canvas()
+  const { id, msg } = await plan(b, 'parts One Two')
+  chat.ask(b, { chat: id, go: msg }, port)
+  await idle(b, id)
+  chat.takeBack(b, thread(b, id).msgs.at(-1)!.id)
+  assert.deepEqual(left(b, msg), ['One', 'Two'])
+  assert.deepEqual(made(b), [])
+  // Another way from the plan has its own cards.
+  const v = chat.fork(b, { chat: id, msg }, port)
+  assert.deepEqual(left(store.get('p', v.canvas), msg), ['One', 'Two'])
+})
+
+test('a part can be several things, and everything makes room', () => {
+  const b = canvas()
+  b.apply([1, 2, 3].map((n) => ({ op: 'add' as const, item: { type: 'shape' as const, id: `c${n}`, card: true, plan: 'm', text: `C${n}`, x: (n - 1) * 240, y: n === 3 ? 0 : 0, w: 200, h: 80 } })), 'user')
+  b.plans.set('me', 'm')
+  agentOf.run('me', () => {
+    b.news()
+    b.apply([{ op: 'add', item: { type: 'html', id: 'c1', w: 800, h: 500 }, html: 'x', near: 'c1' }, { op: 'add', item: { type: 'note', text: 'more' }, near: 'c1' }], 'agent')
+    b.apply([{ op: 'add', item: { type: 'note', id: 'later', text: 'later' }, near: 'c1' }], 'agent')
+  })
+  const at = (id: string) => b.snap.doc.items.find((i) => i.id === id)!
+  assert.equal(at('c1'), undefined)
+  assert.deepEqual([at('c1-2').x, at('c1-2').y, at('later').x], [0, 0, 0])
+  assert.ok(at('c2').x >= 880 && at('c3').x - at('c2').x === 240)
+  clean(b)
+})
+
+test('several parts in one go stand side by side, each where its card was', () => {
+  const b = canvas()
+  b.apply([1, 2, 3, 4, 5].map((n) => ({ op: 'add' as const, item: { type: 'shape' as const, id: `d${n}`, card: true, plan: 'm', text: `D${n}`, x: ((n - 1) % 4) * 240, y: n > 4 ? 120 : 0, w: 200, h: 80 } })), 'user')
+  b.plans.set('me', 'm')
+  agentOf.run('me', () => (b.news(), b.apply([1, 2, 5].map((n) => ({ op: 'add' as const, item: { type: 'html' as const, id: `f${n}`, w: 800, h: 500 }, html: 'x', near: `d${n}` })), 'agent')))
+  const at = (id: string) => { const i = b.snap.doc.items.find((x) => x.id === id)!; return [i.x, i.y] }
+  assert.deepEqual([at('f1'), at('f2'), at('d3'), at('f5')], [[0, 0], [880, 0], [1760, 0], [0, 580]])
+  clean(b)
 })

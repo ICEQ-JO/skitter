@@ -10,8 +10,9 @@ import { linkName, type Place, type Ref } from './wiki.ts'
 import { PRESETS } from './design.ts'
 import { arrange } from './diagram.ts'
 import { cardsIn, factful, goodFacts, group, inColumn, merge, MOST, paint, sayFacts, settle, tellCounts } from './facts.ts'
-import { hits, inside, route } from './geometry.ts'
+import { bounds, hits, inside, route, type Rect } from './geometry.ts'
 import { baseOf, idOf, SLUG, versionOf } from './names.ts'
+import { makeRoom } from './plan.ts'
 import { clean, empty, tellValues, type Lives } from './live.ts'
 import { loose } from './types.ts'
 import type { Arrow, ArrowStyle, By, Chat, Doc, Draft, End, Entry, Item, Op, Push, State, Sketch, Tree, Version } from './types.ts'
@@ -294,6 +295,14 @@ export class Board {
   private by = new Map<string, string>()
   /** Everything an agent made that works beside others on the same question. */
   made = new Map<string, Set<string>>()
+  /** Agents with a plan: the one they are making, or '' while they draw one. */
+  plans = new Map<string, string>()
+  /** Cards that the last change put a part in the place of. */
+  swapped: string[] = []
+  /** What took the place of a card, by plan and card. */
+  private parts = new Map<string, Map<string, { was: Rect; ids: string[] }>>()
+  /** The same, for the change that is being made. */
+  private making = new Map<string, { plan: string; card: string; was: Rect; ids: string[] }>()
 
   constructor(store: Store, project: string, canvas: string) {
     this.store = store
@@ -550,6 +559,8 @@ export class Board {
     this.alive()
     const me = by === 'agent' && agentOf.getStore()
     if (me) this.outside(ops, me)
+    this.swapped = []
+    const [parts, swapped, aside] = [(this.making = new Map()), [] as string[], new Set<string>()]
     const before = this.snap
     const doc = structuredClone(before.doc)
     const html = { ...before.html }
@@ -574,6 +585,7 @@ export class Board {
           const size = Object.hasOwn(DEFAULT, o.item.type) ? DEFAULT[o.item.type] : this.fail(`unknown type "${o.item.type}"`)
           this.check(o.item)
           if (o.html !== undefined && typeof o.html !== 'string') this.fail('html must be text')
+          const part = this.partOf(o.near, doc)
           const given = Object.fromEntries(Object.entries(o.item).filter(([, v]) => v !== undefined)) as Partial<Item>
           const item = { title: '', x: 0, y: 0, ...size, ...given, id: fresh(o.item.id || o.item.title || o.item.type) } as Item
           if (given.x === undefined || given.y === undefined) Object.assign(item, this.spot(doc, item, o.near, batch, o.html && LIVE.test(o.html) ? WIRED : GAP))
@@ -585,6 +597,19 @@ export class Board {
           else doc.items.push(item)
           used.add(item.id)
           batch.push(item)
+          if (part) {
+            // It takes the place of its card, and the cards that wait make room.
+            const mine = [...(parts.get(part.card)?.ids ?? []), item.id]
+            parts.set(part.card, { ...part, ids: mine })
+            if (doc.items.some((i) => i.id === part.card)) {
+              doc.items = doc.items.filter((i) => i.id !== part.card)
+              doc.arrows = doc.arrows.filter((a) => a.from !== part.card && a.to !== part.card)
+              swapped.push(part.card)
+              log.push({ id: part.card, text: `- ${part.card}: made`, content: true })
+            }
+            const box = bounds(doc.items.filter((i) => mine.includes(i.id)))!
+            for (const [id, to] of makeRoom(doc.items.filter((i) => i.plan === part.plan), part.was, box, GAP)) Object.assign(this.need(doc, id), to), aside.add(id)
+          }
           if (item.type === 'html') (html[item.id] = o.html ?? ''), reborn.push(item.id)
           log.push({ id: item.id, text: item.type === 'mark' ? `+ ${markLine(doc, item)}` : `+ ${item.id} (${item.shape ?? item.type}${item.title || item.text ? ` ${JSON.stringify((item.title || item.text)!.slice(0, 80))}` : ''}) at ${item.x},${item.y} ${item.w}x${item.h}${item.type === 'ink' ? over(doc, item) : ''}` })
           break
@@ -704,6 +729,7 @@ export class Board {
       }
     }
     for (const i of settle(before.doc, doc, (w) => { const id = fresh(w); used.add(id); return id })) log.push({ id: i.id, text: `~ ${i.id}: facts ${sayFacts(i.facts ?? {})}`, content: true })
+    for (const i of doc.items) if (aside.has(i.id)) log.push({ id: i.id, text: `~ ${i.id}: moved to ${i.x},${i.y}` })
     if (by === 'agent') this.guard(log.filter((l) => l.content).map((l) => l.id))
     for (const id of tether(before.doc, doc)) log.push({ id, text: `- ${id}` })
     if (!log.length) return []
@@ -715,14 +741,35 @@ export class Board {
     if (design !== undefined) this.store.setDesign(this.project, design, this)
     this.commit(before, by, log)
     this.told()
-    return [...new Set(log.map((l) => l.id))]
+    this.swapped = swapped
+    for (const { plan, card, was, ids } of parts.values()) {
+      const got = this.parts.get(plan) ?? this.parts.set(plan, new Map()).get(plan)!
+      got.set(card, { was, ids: [...(got.get(card)?.ids ?? []), ...ids] })
+    }
+    return [...new Set(log.map((l) => l.id))].filter((id) => !aside.has(id) && !parts.has(id))
+  }
+
+  /** The card a new thing is made for, when an agent is making a plan. What already stands for that card counts too. */
+  partOf(near: string | undefined, doc = this.snap.doc) {
+    const plan = this.plans.get(agentOf.getStore() ?? '')
+    if (!near || !plan) return
+    const card = doc.items.find((i) => i.id === near && i.plan === plan)
+    if (card) return { plan, card: near, was: { x: card.x, y: card.y, w: card.w, h: card.h } }
+    const got = [...this.making, ...(this.parts.get(plan) ?? [])].find(([id, p]) => id === near || p.ids.includes(near))
+    return got && { plan, card: got[0], was: got[1].was }
+  }
+
+  /** Whether this is a card of the plan that this agent is making. */
+  waits(id: string | undefined) {
+    const plan = this.plans.get(agentOf.getStore() ?? '')
+    return !!plan && !!id && this.snap.doc.items.some((i) => i.id === id && i.plan === plan)
   }
 
   /** The place and size a new item would get, without making it. */
   guess(item: Partial<Item> & Pick<Item, 'id' | 'type'>, near: string | undefined, before: Item[], html = ''): Item {
     const full = { title: '', x: 0, y: 0, ...DEFAULT[item.type], ...item } as Item
     const doc = { ...this.snap.doc, items: [...this.snap.doc.items, ...before] }
-    return item.x === undefined ? { ...full, ...this.spot(doc, full, doc.items.some((o) => o.id === near) ? near : undefined, before, LIVE.test(html) ? WIRED : GAP) } : full
+    return item.x === undefined ? { ...full, ...this.spot(doc, full, doc.items.some((o) => o.id === near) || this.partOf(near) ? near : undefined, before, LIVE.test(html) ? WIRED : GAP) } : full
   }
   /** Shown while it is being written. Nothing is saved. */
   pushDraft(draft: Draft) {
@@ -790,6 +837,12 @@ export class Board {
   /** New things go beside what they relate to, or where there is room in reading order. */
   private spot(doc: Doc, item: Item, near: string | undefined, batch: Item[], gap = GAP) {
     const small = item.type === 'note' || item.type === 'text'
+    const part = this.partOf(near, doc)
+    if (part) {
+      // Where its card is. The other cards make room, so they are not in the way.
+      const others = doc.items.filter((i) => i.plan !== part.plan && i.type !== 'mark' && !(i.type === 'section' && inside(i, part.was)))
+      return past({ ...doc, items: others }, { x: part.was.x, y: part.was.y }, item, gap, true)
+    }
     if (near) {
       const it = this.need(doc, near)
       const holds = (s: Item) => s.type === 'section' && s !== it && it.x >= s.x && it.y >= s.y && it.x + it.w <= s.x + s.w && it.y + it.h <= s.y + s.h
