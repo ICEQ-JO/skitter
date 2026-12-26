@@ -2,9 +2,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { isBeats } from './beats.ts'
+import { goodFacts } from './facts.ts'
 import { keep, MIME } from './files.ts'
 import type { Lives } from './live.ts'
-import { apart, slug } from './names.ts'
+import { apart, baseOf, slug } from './names.ts'
 import { Oops, Store } from './store.ts'
 import { COLORS, FILLS, SHAPES, TYPES, type Arrow, type Item, type Op, type Tree } from './types.ts'
 import type { Ref } from './wiki.ts'
@@ -18,7 +19,7 @@ const NET = new Set(['youtube', 'x', 'linkedin', 'embed', 'web'])
 
 const ROOM = 280e6 // of files. They grow by a third on the way, and what is sent has to open again
 /** A file with far more than anyone draws would keep Skitter busy for minutes. */
-function fits(sheets: Sheet[]) {
+export function fits(sheets: { items: unknown[]; arrows: unknown[] }[]) {
   if (sheets.length > 500 || sheets.reduce((n, s) => n + s.items.length + s.arrows.length, 0) > 50_000) throw new Oops('That is too much for one file. 500 canvases, and 50,000 things and arrows, fit.')
 }
 
@@ -26,13 +27,14 @@ function fits(sheets: Sheet[]) {
 export function pack(store: Store, project: string, canvas: string | undefined, frame: Pack['frame']): Pack {
   const tree = store.tree().find((t) => t.project === project)
   if (!tree) throw new Oops(`no project "${project}"`)
+  // A version goes as a canvas of its own, under the name of the one it was copied from.
   const names = (canvas ? [canvas] : tree.canvases.filter((c) => c.count && !c.broken).map((c) => c.name))
   if (!names.length) throw new Oops('There is nothing to send yet.')
-  const inside = (r: Ref | null) => (r && r.project === project && names.includes(r.canvas) ? r : null)
+  const inside = (r: Ref | null) => (r && r.project === project && names.includes(r.canvas) ? { ...r, canvas: baseOf(r.canvas) } : null)
   const sheets = names.map((name): Sheet => {
     const b = store.get(project, name)
     const items = b.snap.doc.items.filter((i) => i.type !== 'mark')
-    return { name, items, arrows: b.snap.doc.arrows, html: b.snap.html, lives: Object.fromEntries(Object.entries(b.lives).filter(([id]) => b.snap.html[id] !== undefined)), leads: Object.fromEntries(Object.entries(store.leads(project, name)).map(([k, r]) => [k, inside(r)])) }
+    return { name: baseOf(name), items, arrows: b.snap.doc.arrows, html: b.snap.html, lives: Object.fromEntries(Object.entries(b.lives).filter(([id]) => b.snap.html[id] !== undefined)), leads: Object.fromEntries(Object.entries(store.leads(project, name)).map(([k, r]) => [k, inside(r)])) }
   })
   fits(sheets)
   const files: Pack['files'] = {}
@@ -44,8 +46,9 @@ export function pack(store: Store, project: string, canvas: string | undefined, 
   }
   for (const { src, f } of used) files[src] = { type: MIME[path.extname(f).toLowerCase()] ?? 'application/octet-stream', data: fs.readFileSync(f).toString('base64') }
   // What was last said to an agent is not for others.
-  const canvases = tree.canvases.filter((c) => names.includes(c.name)).map((c) => ({ ...c, last: '', busy: false, marks: 0 }))
-  return { skitter: 1, project, tree: { ...tree, canvases }, design: store.design(project), sheets, files, frame }
+  const cards = canvas && canvas !== baseOf(canvas) ? [{ ...store.sketch(project, canvas), name: baseOf(canvas) }] : tree.canvases.filter((c) => names.includes(c.name))
+  const canvases = cards.map((c) => ({ ...c, last: '', busy: false, marks: 0 }))
+  return { skitter: 1, project, tree: { ...tree, canvases }, design: store.design(project, canvas), sheets, files, frame }
 }
 
 /** The viewer with a pack in it. */
@@ -63,7 +66,7 @@ const from = (least: number, most: number) => (v: unknown) => typeof v === 'numb
 const of = (...list: readonly unknown[]) => (v: unknown) => list.includes(v)
 const FAR = from(-1e7, 1e7)
 const LINE = { color: of(...COLORS), dash: of('solid', 'dashed', 'dotted'), weight: of(1, 2, 3), clean: yes }
-const ITEM = { ...LINE, id: word, type: of(...TYPES), title: word, text: word, src: word, group: word, x: FAR, y: FAR, w: from(1, 1e6), h: from(1, 1e6), auto: yes, shape: of(...SHAPES), fill: of(...FILLS), font: of('hand', 'clean', 'mono', 'pixel'), size: from(1, 1e5), pts: (v: unknown) => Array.isArray(v) && v.every(Number.isFinite), card: yes, turn: FAR, skip: yes, beats: isBeats }
+const ITEM = { ...LINE, id: word, type: of(...TYPES), title: word, text: word, src: word, group: word, x: FAR, y: FAR, w: from(1, 1e6), h: from(1, 1e6), auto: yes, shape: of(...SHAPES), fill: of(...FILLS), font: of('hand', 'clean', 'mono', 'pixel'), size: from(1, 1e5), pts: (v: unknown) => Array.isArray(v) && v.every(Number.isFinite), card: yes, turn: FAR, skip: yes, beats: isBeats, facts: (v: unknown) => goodFacts(v) && Object.values(v).every(word), paint: word, column: (v: unknown) => ['board', 'by', 'is'].every((k) => word((v as Record<string, unknown> | null)?.[k])) }
 const META = { title: word, description: word, image: word, site: word, snap: word, frameable: yes, live: yes, page: yes }
 const SIDE = of('top', 'right', 'bottom', 'left')
 const TIP = of('none', 'arrow', 'dot')
@@ -98,6 +101,11 @@ export function unpack(store: Store, text: string): { project: string; canvas: s
     throw new Oops('That is not a canvas sent from Skitter.')
   }
   if (at < 0 || p?.skitter !== 1 || !Array.isArray(p.sheets) || !p.sheets.length) throw new Oops('That is not a canvas sent from Skitter.')
+  return settle(store, p)
+}
+
+/** What came in a file, as a new project. All of it is checked on the way. */
+export function settle(store: Store, p: Pack): { project: string; canvas: string } {
   if (p.sheets.every((s) => Array.isArray(s?.items) && Array.isArray(s.arrows))) fits(p.sheets)
   // It is made out of sight and moved in when it is whole. So a stop halfway leaves nothing, its links cannot lead to things that are here, and there is no step to undo.
   const dir = fs.mkdtempSync(path.join(store.dir, '.opening-'))

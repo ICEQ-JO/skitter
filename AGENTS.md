@@ -26,11 +26,17 @@ Before you start, read [docs/agents/working.md](docs/agents/working.md). Use the
 | `src/server.ts` | HTTP and live updates |
 | `src/store.ts` | Canvases, history, search |
 | `src/agent.ts`, `src/mcp.ts`, `src/guide.ts` | What agents can do, their tools, and what they are told |
-| `src/chat.ts`, `src/brains.ts` | The chat, and running Claude Code, Codex and OpenCode |
+| `src/chat.ts`, `src/talk*.ts`, `src/brains.ts` | The chat, keeping an agent open, and finding Claude Code, Codex and OpenCode |
+| `src/facts.ts`, `src/mermaid.ts` | Facts on cards and their columns, Mermaid in and out |
+| `src/crop.ts`, `src/picture.ts` | A part of the canvas as a picture for people |
+| `src/plan.ts` | Plan first: cards that stand for parts not made yet, and what the agent is told about them |
+| `src/versions.ts` | Copies of a canvas to try something else in |
+| `src/beats.ts` | Step by step: in which pieces a stop is shown, and in which order |
 | `src/diagram.ts`, `src/areas.ts`, `src/deck.ts`, `src/wiki.ts` | Text to diagram, parts of a canvas, what presenting shows, `[[links]]` |
+| `src/send.ts`, `src/obsidian.ts` | A canvas as one file and back, and canvases from Obsidian |
 | `src/frame.js`, `src/links.ts`, `src/files.ts`, `src/shot.ts` | Inside frames, web links, documents, screenshots |
-| `web/board.tsx`, `web/home.tsx` | The canvas and the home page |
-| `web/pointer.ts` | The tools you draw and drag with |
+| `web/board.tsx`, `web/home.tsx`, `web/chat/` | The canvas, the home page and the chat |
+| `web/pointer.ts` | The tools you draw and drag with. `src/rough.ts` sees what a rough stroke was meant to be |
 | `web/updates.ts` | What an open canvas hears from the server, and whether it is still there |
 | `desktop/`, `site/`, `test/` | The app, the landing page, the tests |
 

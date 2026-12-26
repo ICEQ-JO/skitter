@@ -1,16 +1,21 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { layoutPlan } from './plan.ts'
+import { heading } from './areas.ts'
 import { builds, deck, holds, inStop } from './deck.ts'
 import { beatsOf, pieces } from './beats.ts'
 import { PRESETS } from './design.ts'
-import { cardSize, headSize, layoutBoard, layoutFlow, parseDiagram, sizeFor } from './diagram.ts'
+import { cardSize, headSize, layoutBoard, layoutFlow, parseDiagram, sizeFor, type Parsed } from './diagram.ts'
+import { factful } from './facts.ts'
+import { fromMermaid } from './mermaid.ts'
 import { keep, pictureType, textOf, toPdf, typeOf } from './files.ts'
+import { bounds, inside, type P, type Rect } from './geometry.ts'
 import { tellValues } from './live.ts'
 import { idOf } from './names.ts'
 import { article, download, nameOf, preview, recognise, CARD, PAGE } from './links.ts'
 import { picture, shoot } from './shot.ts'
-import { arrowName, Oops, SIZES, type Board, type Store } from './store.ts'
+import { agentOf, arrowName, Oops, SIZES, type Board, type Store } from './store.ts'
 import { linkName, linksIn } from './wiki.ts'
 import type { Arrange, Item, Op } from './types.ts'
 
@@ -104,6 +109,15 @@ export async function addLink(b: Board, input: string, at: Partial<Item>) {
   return ids
 }
 
+/** Titles and pictures for the links that came in a file. One after the other, and not without end: anyone can write a file. */
+export async function nameLinks(b: Board) {
+  for (const i of b.snap.doc.items.filter((i) => /^https?:/.test(i.src ?? '')).slice(0, 60)) try {
+    // They keep the size they came with.
+    const { w: _, h: __, ...props } = await linkDetails({ ...i, title: '', meta: i.meta?.page ? i.meta : undefined })
+    b.fill(i.id, { ...props, ...(props.meta && { meta: { ...b.need(b.snap.doc, i.id).meta, ...props.meta } }) })
+  } catch {}
+}
+
 export async function fileOp(b: Board, name: string, data: Buffer, more: Partial<Item> & { near?: string; free?: boolean } = {}): Promise<Op> {
   const { near, free, ...props } = more
   const item = { title: name, ...Object.fromEntries(Object.entries(props).filter(([, v]) => v !== undefined)) }
@@ -128,7 +142,7 @@ export async function read(b: Board, ids?: string[]) {
   const back = b.store.backlinks(b.project, b.canvas)
   for (const id of ids) {
     if (id === 'design') {
-      out.push(`design.css\n${b.store.design(b.project)}`)
+      out.push(`design.css\n${b.store.design(b.project, b.canvas)}`)
       continue
     }
     const i = b.need(b.snap.doc, id)
@@ -161,31 +175,47 @@ function arrows(list: string[] = []): Op[] {
     return links.map((arrow): Op => ({ op: 'arrow', arrow }))
   })
 }
-const parsed = (text: string) => {
+const parsed = <T extends Parsed = Parsed>(text: string, read = parseDiagram as (text: string) => T): T => {
   try {
-    return parseDiagram(text)
+    return read(text)
   } catch (e) {
     throw new Oops((e as Error).message)
   }
 }
 
 /** Text in, native shapes out. Names that already exist are updated or linked to, never duplicated or moved. */
-type Drawing = { title?: string; near?: string; clean?: boolean; line?: 'curve' | 'straight' | 'elbow' }
+type Drawing = { title?: string; near?: string; x?: number; y?: number; clean?: boolean; line?: 'curve' | 'straight' | 'elbow'; mid?: P }
 export async function diagram(b: Board, text: string, o: Drawing = {}) {
   const ops = drawing(b, text, o)
   const rev = b.side.rev
   return finish(b, b.apply(ops, 'agent'), rev)
 }
 
-export function drawing(b: Board, text: string, o: Drawing = {}): Op[] {
-  const d = parsed(text)
+const around = (l: { from: string; to: string }, get: (id: string) => Rect | undefined) => {
+  const [a, z] = [get(l.from), get(l.to)]
+  if (!a || !z) return {}
+  const s = Math.max(z.x - a.x - a.w, a.x - z.x - z.w) >= Math.max(z.y - a.y - a.h, a.y - z.y - z.h) ? 'bottom' : 'right'
+  return { fromSide: s, toSide: s } as const
+}
+
+/** A Mermaid flowchart a person pasted, around the spot they are looking at. One step to undo. */
+export function paste(b: Board, text: string, mid: P) {
+  const { items, arrows } = b.snap.doc
+  const d = parsed(text, (t) => fromMermaid(t, new Set([...items, ...arrows].map((i) => i.id))))
+  const ids = b.apply(drawing(b, d, { mid, title: d.title }), 'user')
+  return { ids, box: bounds(b.snap.doc.items.filter((i) => ids.includes(i.id))) }
+}
+
+export function drawing(b: Board, text: string | Parsed, o: Drawing = {}): Op[] {
+  const d = typeof text === 'string' ? parsed(text) : text
   if (!d.nodes.length) throw new Oops('The diagram is empty.')
   const have = new Map(b.snap.doc.items.map((i) => [i.id, i]))
-  // A new card never takes over something that already has its name.
+  // A new card never takes over something that already has its name, and neither does one of several directions.
+  const me = agentOf.getStore()
   const renamed = new Map<string, string>()
   const used = new Set([...have.keys(), ...d.nodes.map((n) => n.id)])
   for (const n of d.nodes) {
-    if (!n.style.card || !have.has(n.id) || have.get(n.id)!.card) continue
+    if (!have.has(n.id) || !(n.explicit && me && b.fenced(me, n.id)) && (!n.style.card || have.get(n.id)!.card) && !b.waits(n.id)) continue
     let k = 2
     while (used.has(`${n.id}-${k}`)) k++
     renamed.set(n.id, `${n.id}-${k}`)
@@ -197,12 +227,18 @@ export function drawing(b: Board, text: string, o: Drawing = {}): Op[] {
     for (const g of d.groups) g.ids = g.ids.map(to)
   }
   const fresh = d.nodes.filter((n) => !have.has(n.id))
+  // Cards of a plan look like something that is still to come.
+  const planning = !!me && b.plans.get(me) === ''
+  if (planning) for (const n of fresh) if (n.style.card) n.style.dash ??= 'dashed'
   const ops: Op[] = []
   for (const n of d.nodes) if (have.has(n.id) && n.explicit) ops.push({ op: 'set', id: n.id, props: { ...(['shape', 'text', 'note'].includes(have.get(n.id)!.type) ? { text: n.text } : { title: n.text }), ...n.style } })
-  const boxes = fresh.map((n) => ({ ...n, ...(n.style.card ? cardSize(n.text) : sizeFor(n.text, n.style.size, n.style.shape)) }))
+  const boxes = fresh.map((n) => ({ ...n, ...(n.style.card ? cardSize(n.text, n.style.facts) : sizeFor(n.text, n.style.size, n.style.shape, n.style.facts)) }))
   const groups = d.groups.map((g) => ({ ...g, ids: g.ids.filter((id) => boxes.some((x) => x.id === id)) }))
   // Things without arrows are a collection, not a flow. They go on a board below any flow.
-  const linked = new Set(d.links.flatMap((l) => [l.from, l.to]))
+  // An arrow to a whole group pulls on its first box, for the layout.
+  const first = (id: string) => d.groups.find((g) => g.id === id)?.ids[0] ?? id
+  const wires = d.links.map((l) => ({ ...l, from: first(l.from), to: first(l.to) }))
+  const linked = new Set(wires.flatMap((l) => [l.from, l.to]))
   const flowing = new Set(groups.filter((g) => g.ids.some((id) => linked.has(id))).flatMap((g) => g.ids))
   const loose = boxes.filter((x) => !linked.has(x.id) && !flowing.has(x.id))
   const inGroup = new Set(groups.flatMap((g) => g.ids))
@@ -210,39 +246,50 @@ export function drawing(b: Board, text: string, o: Drawing = {}): Op[] {
   const rest = loose.filter((x) => !inGroup.has(x.id))
   for (let i = 0, per = Math.max(1, Math.ceil(Math.sqrt(rest.length / 1.6))); i < rest.length; i += per) sets.push(rest.slice(i, i + per))
   const flow = boxes.filter((x) => !loose.includes(x))
-  const pos = flow.length ? layoutFlow(flow, d.links, d.down, groups.map((g) => g.ids)) : new Map<string, { x: number; y: number }>()
-  if (sets.length) {
+  const pos = flow.length ? layoutFlow(flow, wires, d.down, groups.map((g) => g.ids)) : new Map<string, { x: number; y: number }>()
+  if (planning && sets.length && !flow.length) for (const [id, p] of layoutPlan(loose)) pos.set(id, p)
+  else if (sets.length) {
     const under = flow.length ? Math.max(...flow.map((x) => pos.get(x.id)!.y + x.h)) + 160 : 0
     for (const [id, p] of layoutBoard(sets)) pos.set(id, { x: p.x, y: p.y + under })
   }
-  const [mx, my] = [Math.min(0, ...[...pos.values()].map((p) => p.x)), Math.min(0, ...[...pos.values()].map((p) => p.y))]
+  // Grow out of what it connects to, or take open space.
+  const kin = o.near ?? d.links.map((l) => (have.has(l.from) && !have.has(l.to) ? l.from : have.has(l.to) && !have.has(l.from) ? l.to : '')).find(Boolean)
+  const part = b.partOf(kin)
+  // A part starts exactly where its card was.
+  const edge = part ? [] : [0]
+  const [mx, my] = [Math.min(...edge, ...[...pos.values()].map((p) => p.x)), Math.min(...edge, ...[...pos.values()].map((p) => p.y))]
   if (boxes.length) {
     const [w, h] = [Math.max(...boxes.map((x) => pos.get(x.id)!.x - mx + x.w)), Math.max(...boxes.map((x) => pos.get(x.id)!.y - my + x.h))]
     const pad = groups.length ? 70 : 0
     const big = boxes.length > 20 ? 72 : 38 // readable when zoomed out to see it all
     const head = o.title ? big + 52 : 0
-    // Grow out of what it connects to, or take open space.
-    const kin = o.near ?? d.links.map((l) => (have.has(l.from) && !have.has(l.to) ? l.from : have.has(l.to) && !have.has(l.from) ? l.to : '')).find(Boolean)
-    const at = b.place({ w: w + pad * 2, h: h + pad * 2 + head }, kin)
+    const [wide, tall] = [w + pad * 2, h + pad * 2 + head]
+    const at = o.mid ? { x: Math.round(o.mid.x - wide / 2), y: Math.round(o.mid.y - tall / 2) } : !part && Number.isFinite(o.x) && Number.isFinite(o.y) ? { x: o.x!, y: o.y! } : b.place({ w: wide, h: tall }, kin)
     if (o.title) ops.push({ op: 'add', item: { id: `${idOf(o.title)}-title`, type: 'text', text: o.title, x: at.x, y: at.y, ...headSize(o.title, big), size: big, auto: true, ...(o.clean && { font: 'clean' }) } })
     for (const g of groups) {
       if (!g.ids.length) continue
       const inside = boxes.filter((x) => g.ids.includes(x.id)).map((x) => ({ ...pos.get(x.id)!, w: x.w, h: x.h }))
       const [x, y] = [Math.min(...inside.map((i) => i.x)), Math.min(...inside.map((i) => i.y))]
-      ops.push({ op: 'add', item: { type: 'section', id: idOf(g.title), title: g.title, color: g.color, x: at.x + pad + x - mx - 30, y: at.y + pad + head + y - my - 34, w: Math.max(...inside.map((i) => i.x + i.w)) - x + 60, h: Math.max(...inside.map((i) => i.y + i.h)) - y + 64 } })
+      ops.push({ op: 'add', item: { type: 'section', id: g.id ?? idOf(g.title), title: g.title, color: g.color, x: at.x + pad + x - mx - 30, y: at.y + pad + head + y - my - 34, w: Math.max(...inside.map((i) => i.x + i.w)) - x + 60, h: Math.max(...inside.map((i) => i.y + i.h)) - y + 64 } })
     }
     for (const n of boxes) {
       const p = pos.get(n.id)!
       ops.push({ op: 'add', item: { type: 'shape', shape: 'round', fill: n.style.color ? 'tint' : 'none', ...n.style, ...(o.clean && { clean: true, font: 'clean' as const }), id: n.id, text: n.text, w: n.w, h: n.h, x: at.x + pad + p.x - mx, y: at.y + pad + head + p.y - my } })
     }
+    if (part) for (const o of ops) if (o.op === 'add') o.near = kin
   }
-  for (const l of d.links) ops.push({ op: 'arrow', arrow: { line: o.line ?? 'curve', ...(o.clean && { clean: true }), ...l } })
+  for (const [n, l] of d.links.entries()) {
+    // The way back goes around, or both arrows would be one line with two heads and their words on top of each other.
+    const back = [...b.snap.doc.arrows, ...d.links.slice(0, n)].some((a) => a.from === l.to && a.to === l.from) && l.from !== l.to
+    const side = back ? around(l, (id) => (pos.has(id) ? { ...pos.get(id)!, ...boxes.find((x) => x.id === id)! } : have.get(id))) : {}
+    ops.push({ op: 'arrow', arrow: { line: o.line ?? 'curve', ...(o.clean && { clean: true }), ...side, ...l } })
+  }
   return ops
 }
 
 /** Where an item that is still being written will stand. */
 export function frameOf(b: Board, i: WriteItem, before: Item[]): Item {
-  const old = i.id ? b.snap.doc.items.find((o) => o.id === i.id) : undefined
+  const old = i.id && !b.waits(i.id) ? b.snap.doc.items.find((o) => o.id === i.id) : undefined
   if (old) return old
   const type = i.html !== undefined ? 'html' : i.big ? 'text' : 'note'
   const size = i.size === undefined || (Array.isArray(i.size) && !(i.size[0] >= 40)) ? {} : sizeOf(i.size)
@@ -254,9 +301,11 @@ export async function write(b: Board, items: WriteItem[], links: string[] | unde
   const wires = arrows(links)
   // Something new goes beside what an arrow ties it to.
   const kin = (id?: string) => wires.flatMap((o) => (o.op === 'arrow' ? [[o.arrow.from, o.arrow.to], [o.arrow.to, o.arrow.from]] : [])).find(([me, other]) => me === id && b.snap.doc.items.some((o) => o.id === other))?.[1] as string | undefined
-  for (const i of items) {
-    const place: Partial<Item> & { near?: string } = { id: i.id, title: i.title, near: i.near ?? kin(i.id), x: i.x, y: i.y, ...sizeOf(i.size) }
-    const exists = i.id && b.snap.doc.items.some((o) => o.id === i.id)
+  for (const given of items) {
+    // A part that is called like its card is new, and is what the card stands for.
+    const i = b.waits(given.id) ? { ...given, near: given.near ?? given.id } : given
+    const place: Partial<Item> & { near?: string } = { id: i.id, title: i.title, near: i.near ?? kin(i.id), ...(!b.partOf(i.near) && { x: i.x, y: i.y }), ...sizeOf(i.size) }
+    const exists = i.id && !b.waits(i.id) && b.snap.doc.items.some((o) => o.id === i.id)
     if (i.html !== undefined) {
       if (exists) {
         ops.push({ op: 'html', id: i.id!, html: i.html })
@@ -268,10 +317,8 @@ export async function write(b: Board, items: WriteItem[], links: string[] | unde
       }
     } else if (exists) throw new Oops(`"${i.id}" already exists. Use edit to change it`)
     else if (i.url) ops.push(await anyLink(b, i.url, place))
-    else if (i.file && pictureOf(b, i.file)) {
-      const { near, ...item } = place
-      ops.push({ op: 'add', item: { ...item, title: i.title ?? i.file, type: 'image', src: i.file }, near })
-    } else if (i.file) {
+    else if (i.file && pictureOf(b, i.file)) ops.push(await fileOp(b, `${i.title ?? 'picture'}${path.extname(i.file)}`, fs.readFileSync(chatFile(b, i.file)), place))
+    else if (i.file) {
       if (!localFiles) throw new Oops('files from this computer can only be added by the user in this chat. Ask them to drop it on the canvas')
       const file = path.resolve(i.file.replace(/^~(?=\/)/, os.homedir()))
       if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new Oops(`no file at ${file}`)
@@ -287,36 +334,75 @@ export async function write(b: Board, items: WriteItem[], links: string[] | unde
   return finish(b, touched, rev)
 }
 
-export type Change = { id: string; find?: string; replace?: string; delete?: boolean; title?: string; text?: string; color?: string; fill?: Item['fill']; shape?: Item['shape']; x?: number; y?: number; w?: number; h?: number }
+export type Change = { id: string | string[]; facts?: Record<string, string | null>; find?: string; replace?: string; delete?: boolean; title?: string; text?: string; color?: string; fill?: Item['fill']; shape?: Item['shape']; x?: number; y?: number; w?: number; h?: number }
 
-export async function edit(b: Board, changes: Change[] = [], links?: string[], arrange?: { ids: string[]; as: Arrange }, design?: string, note: { remember?: string; forget?: string; talk?: string[]; steps?: string[] } = {}) {
+/** One change for many things: a list of ids, "section/*" for what is in it, or "status=todo" for every card with that fact. */
+function each(b: Board, { id, ...c }: Change): (Omit<Change, 'id'> & { id: string })[] {
+  const { items } = b.snap.doc
+  const names = (Array.isArray(id) ? id : [id]).flatMap((one) => {
+    if (items.some((i) => i.id === one) || one.includes('>')) return [one]
+    const [, k, v] = one.match(/^([^=]+)=(.+)$/) ?? []
+    const s = one.endsWith('/*') ? b.need(b.snap.doc, one.slice(0, -2)) : undefined
+    if (!k && !s) return [one]
+    const some = items.filter((i) => (s ? i !== s && i.type !== 'mark' && inside(s, i) : i.facts?.[k.trim().toLowerCase()]?.toLowerCase() === v.trim().toLowerCase()))
+    if (!some.length) throw new Oops(s ? `Nothing is in "${s.id}"` : `No card has ${one}`)
+    return some.map((i) => i.id)
+  })
+  if (names.length > 1 && (c.find !== undefined || c.x !== undefined || c.y !== undefined)) throw new Oops('find, x and y are for one thing at a time')
+  return [...new Set(names)].map((n) => ({ ...c, id: n }))
+}
+
+export async function edit(b: Board, changes: Change[] = [], links?: string[], arrange?: { ids: string[]; as: Arrange }, design?: string, note: { remember?: string; forget?: string; talk?: string[]; steps?: string[]; cards?: { ids?: string[]; group?: string; color?: string } } = {}) {
   const memorize = noting(b, note) // refuses now, writes once everything else is in
   const ops: Op[] = []
-  if ((note.forget || note.remember) && !changes.length && !links?.length && !arrange && design === undefined && !note.talk && !note.steps) return memorize(), join('ok', b.news())
+  if ((note.forget || note.remember) && !changes.length && !links?.length && !arrange && design === undefined && !note.talk && !note.steps && !note.cards) return memorize(), join('ok', b.news())
   if (design !== undefined) {
     const css = PRESETS[Object.keys(PRESETS).find((k) => k.toLowerCase() === design.trim().toLowerCase()) ?? ''] ?? design
     if (!css.includes('{')) throw new Oops(`design is CSS text, or a preset: ${Object.keys(PRESETS).join(', ')}`)
     ops.push({ op: 'design', css })
   }
-  for (const { id, find, replace, delete: del, ...props } of changes) {
+  const one = changes.flatMap((c) => each(b, c))
+  for (const { id, find, replace, delete: del, ...props } of one) {
     const arrow = id.includes('>') ? b.snap.doc.arrows.find((a) => arrowName(a).replace(/\s/g, '') === id.replace(/\s/g, '')) : undefined
     if (id.includes('>') && !arrow) throw new Oops(`no arrow "${id}"`)
     if (arrow && !del) ops.push({ op: 'set-arrow', id: arrow.id, props: { ...(props.text !== undefined && { label: props.text }), ...(props.color && { color: props.color }) } })
     else if (del) ops.push({ op: 'del', ids: [arrow?.id ?? id] })
     else if (id === 'design' && find !== undefined) {
-      const css = b.store.design(b.project)
+      const css = b.store.design(b.project, b.canvas)
       if (css.split(find).length !== 2) throw new Oops(`"${find.slice(0, 60)}" must appear exactly once in design.css`)
       ops.push({ op: 'design', css: css.replace(find, () => replace ?? '') })
     } else {
       if (find !== undefined) ops.push({ op: 'replace', id, find, replace: replace ?? '' })
-      if (Object.keys(props).length) ops.push({ op: 'set', id, props: { ...props, ...(props.h !== undefined && b.snap.doc.items.find((i) => i.id === id)?.type !== 'note' && { auto: false }) } })
+      // A section takes what is in it along, as it does under a person's hand. With a new size as well, only its edges change.
+      const box = b.snap.doc.items.find((i) => i.id === id)
+      if (box?.type === 'section' && props.w === undefined && props.h === undefined) {
+        const [dx, dy] = [(props.x ?? box.x) - box.x, (props.y ?? box.y) - box.y]
+        if (dx || dy) for (const i of b.snap.doc.items) if (i !== box && inside(box, i) && !one.some((c) => c.id === i.id && (c.x !== undefined || c.y !== undefined || c.delete))) ops.push({ op: 'set', id: i.id, props: { x: i.x + dx, y: i.y + dy } })
+      }
+      if (Object.keys(props).length) ops.push({ op: 'set', id, props: { ...props, ...(props.h !== undefined && b.snap.doc.items.find((i) => i.id === id)?.type !== 'note' && { auto: false }) } as Partial<Item> })
     }
   }
   if (arrange) ops.push({ op: 'arrange', ...arrange })
+  if (note.cards) {
+    const { ids = b.snap.doc.items.filter((i) => factful(i) && i.facts).map((i) => i.id), group, color } = note.cards
+    if (!ids.length) throw new Oops('No card on this canvas has facts yet. Give some with facts: {"status": "todo"}')
+    // Colors first: sections named in ids may go when the cards are grouped.
+    if (color !== undefined) ops.push({ op: 'paint', ids, by: color })
+    if (group) ops.push({ op: 'group', ids, by: group })
+  }
   const rev = b.side.rev
+  const full = (items: Item[]) => items.filter((s) => s.type === 'section' && items.some((i) => i !== s && i.type !== 'mark' && inside(s, i))).map((s) => s.id)
+  // Headings too, when what they were about has gone.
+  const about = (items: Item[]) => items.filter((h) => heading(h) && items.some((i) => !heading(i) && i.type !== 'mark' && i.y >= h.y && i.y - h.y - h.h < 320 && i.x < h.x + Math.max(h.w, 400) && i.x + i.w > h.x)).map((h) => h.id)
+  const was = [...full(b.snap.doc.items), ...about(b.snap.doc.items)]
   const touched = b.apply([...ops, ...arrows(links)], 'agent')
-  if (!note.talk && !note.steps) return memorize(), finish(b, touched, rev)
-  const said = touched.length ? await finish(b, touched, rev) : ''
+  const now = b.snap.doc.items
+  const held = [...full(now), ...about(now)]
+  const empty = was.filter((id) => !held.includes(id) && now.some((s) => s.id === id && !s.column))
+  const by = note.cards?.group
+  const more = join(by ? `In columns by ${by}: ${now.filter((s) => s.column?.by === by.trim().toLowerCase()).map((s) => `${s.id} (${now.filter((i) => factful(i) && inside(s, i)).length})`).join(', ')}` : '', empty.length ? `Nothing is left in or under ${empty.join(', ')}. Delete what is not needed.` : '')
+  if (!note.talk && !note.steps) return memorize(), join(await finish(b, touched, rev), more)
+  const said = touched.length ? join(await finish(b, touched, rev), more) : ''
   const plan = join(note.talk ? talk(b, note.talk) : '', note.steps ? steps(b, note.steps) : '')
   memorize()
   return join(said, plan)
@@ -326,14 +412,16 @@ export async function edit(b: Board, changes: Change[] = [], links?: string[], a
 function talk(b: Board, ids: string[]) {
   const stops = deck(b.snap.doc.items, b.snap.doc.arrows)
   const set = (id: string, turn?: number, skip?: boolean): Op => ({ op: 'set', id, props: { turn, skip } })
-  const chosen = [...new Set(ids.map((id) => {
+  const asked = ids.map((id) => {
     b.need(b.snap.doc, id)
     return stops.find((s) => s.id === id) ?? stops.find((s) => holds(s, [id])) ?? (() => { throw new Oops(`"${id}" cannot be presented by itself`) })()
-  }))]
+  })
+  const chosen = [...new Set(asked)]
   b.apply(chosen.length ? stops.map((s) => (chosen.includes(s) ? set(s.id, chosen.indexOf(s) + 1, false) : set(s.id, undefined, true))) : stops.map((s) => set(s.id)), 'agent')
   const now = deck(b.snap.doc.items, b.snap.doc.arrows).filter((s) => !s.out)
   const under = [...new Set(ids)].flatMap((id) => { const s = now.find((s) => s.slide && s.more.some((m) => m.id === id || m.ids.includes(id))); return s ? [`${id} is beside ${s.id}: press down there to see it`] : [] })
-  return join(`The talk: ${now.map((s, n) => `${n + 1} ${s.id}`).join(', ')}`, ...under)
+  const same = chosen.flatMap((s) => { const all = [...new Set(ids.filter((_, n) => asked[n] === s))]; return all.length > 1 && !under.some((u) => all.some((id) => u.startsWith(`${id} `))) ? [`${all.join(' and ')} are one stop: an arrow or a section joins them`] : [] })
+  return join(`The talk: ${now.map((s, n) => `${n + 1} ${s.id}`).join(', ')}`, ...under, ...same)
 }
 
 /** Which stops build up. "flow", "flow: a, b c" for an order of its own, or "flow: off". */
@@ -378,20 +466,23 @@ async function finish(b: Board, touched: string[], rev: number) {
   if (frames.length && b.listeners.size) await sleep(1300)
   const items = touched.map((id) => b.snap.doc.items.find((i) => i.id === id)).filter((i) => !!i)
   const clash = b.clashes(touched)
+  // With no page open, what was said about the frame before this change is old.
+  if (!b.listeners.size) for (const id of frames) b.problems.delete(id)
   const trouble = b.report(frames)
   // Only when it happens, so it costs nothing otherwise.
   const to = items.length ? b.store.leads(b.project, b.canvas) : {}
   const lost = [...new Set(items.flatMap((i) => linksIn(i, b.snap.html[i.id])).filter((t) => !to[t]))]
-  const state = join(lost.length ? `Links to names nothing has yet: ${lost.slice(0, 6).map((t) => `[[${t}]]`).join(', ')}` : '', trouble, clash.length ? `On top of each other: ${clash.slice(0, 6).join(', ')}${clash.length > 6 ? ` and ${clash.length - 6} more` : ''}` : frames.length && !trouble && b.listeners.size ? 'Checked in the browser: fits, no errors, nothing overlaps.' : '')
+  const state = join(b.swapped.length && b.plans.size ? `The card ${b.swapped.join(', ')} is gone, this stands in its place.` : '', lost.length ? `Links to names nothing has yet: ${lost.slice(0, 6).map((t) => `[[${t}]]`).join(', ')}` : '', trouble, clash.length ? `On top of each other: ${clash.slice(0, 6).join(', ')}${clash.length > 6 ? ` and ${clash.length - 6} more` : ''}` : frames.length && !trouble && b.listeners.size ? 'Checked in the browser: fits, no errors, nothing overlaps.' : '')
   // Shapes from a diagram: names are enough, positions would only cost tokens.
   if (items.length > 6) return join(`ok: ${items.map((i) => i.id).join(', ')}`, state, b.news())
   return join(`ok: ${items.map((i) => `${i.id} @${i.x},${i.y} ${i.w}x${i.h}`).join(', ') || touched.join(', ')}`, state, b.news())
 }
 
-/** A picture the user gave in the chat. It has a name in the project, and no place on the canvas. */
+const chatFile = (b: Board, name: string) => path.join(b.dir, '.chat', name)
+/** A picture the user gave in the chat. It has a name there, and no place on the canvas. */
 export function pictureOf(b: Board, name: string) {
   if (name !== path.basename(name) || b.snap.doc.items.some((i) => i.id === name)) return null
-  const f = path.join(b.store.assets(b.project), name)
+  const f = chatFile(b, name)
   const data = /\.(png|jpe?g|webp)$/i.test(name) && fs.existsSync(f) ? fs.readFileSync(f) : null
   const mime = data && pictureType(data)
   return mime ? { data: data.toString('base64'), mime } : null
@@ -402,9 +493,9 @@ export async function see(b: Board, ids: string[] | undefined, base: string) {
   if (given.length) return { pictures: given, text: join(given.length < ids!.length ? 'Only the pictures. Call see again for what is on the canvas.' : '', b.news()) }
   const items = ids?.map((id) => b.need(b.snap.doc, id))
   const one = items?.length === 1 ? items[0] : undefined
-  const shot: { data: string; errors: string[]; over?: number } =
+  const shot: { data: string; errors: string[]; over?: number; wide?: number } =
     one?.type === 'html'
       ? await shoot(`${base}/frame/${b.name}/${one.id}`, one.w, one.h)
       : await shoot(`${base}/?shot=${encodeURIComponent(ids?.join(',') || 'all')}#${b.name}`, 1400, 900, 1200)
-  return { image: shot.data, text: join(one?.type === 'html' && shot.over! > 6 ? `The content is ${shot.over}px taller than the frame, so the bottom is cut off.` : '', shot.errors.length ? `Script errors: ${shot.errors.join('; ')}` : '', b.news()) }
+  return { image: shot.data, text: join(one?.type === 'html' && shot.over! > 6 ? `The content is ${shot.over}px taller than the frame, so the bottom is cut off.` : '', one?.type === 'html' && shot.wide! > 6 ? `The content is ${shot.wide}px wider than the frame.` : '', shot.errors.length ? `Script errors: ${shot.errors.join('; ')}` : '', b.news()) }
 }

@@ -1,7 +1,9 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ExternalLink, FileText, Play } from 'lucide-react'
 import type { Item } from '../src/types.ts'
+import { FACTS } from '../src/diagram.ts'
 import { measure, post, type Where } from './api.ts'
+import { Facts } from './facts.tsx'
 import { fill } from '../src/live.ts'
 import { Ink, Shape } from './shapes.tsx'
 import { framePage, PACK } from './sent.ts'
@@ -34,7 +36,7 @@ function Frame({ item, where, v, held, away }: { item: Item; where: Where; v: st
 }
 
 /** A frame while an agent writes it. The page inside swaps in what there is so far. */
-export function Sketch({ item, html, code, project }: { item: Item; html: string; code: boolean; project: string }) {
+export function Sketch({ item, html, code, where: { project, canvas } }: { item: Item; html: string; code: boolean; where: Where }) {
   const ref = useRef<HTMLIFrameElement>(null)
   const [on, setOn] = useState(false)
   useEffect(() => {
@@ -46,7 +48,7 @@ export function Sketch({ item, html, code, project }: { item: Item; html: string
   return (
     <div className={`item is-html sketch ${html ? '' : 'blank'} ${code ? 'code' : ''}`} style={{ left: item.x, top: item.y, width: item.w, height: item.h }}>
       <div className="tag">{item.title || item.id}{code && ', making it work'}</div>
-      <div className="body"><iframe ref={ref} src={`/draft/${project}`} title={item.title || 'Being drawn'} sandbox="allow-scripts" tabIndex={-1} /></div>
+      <div className="body"><iframe ref={ref} src={`/draft/${project}/${canvas}`} title={item.title || 'Being drawn'} sandbox="allow-scripts" tabIndex={-1} /></div>
     </div>
   )
 }
@@ -155,7 +157,7 @@ function Words({ item, where, got, editing, onDone }: { item: Item; where: Where
   const { ref, text, key } = useTyping<HTMLDivElement>(item.text ?? '', editing, onDone)
   const shape = item.type === 'shape'
   const grow = 1 / (PAD[item.shape ?? ''] ?? 1)
-  const extra = item.shape === 'person' ? 110 : item.shape === 'cylinder' ? 44 : 20
+  const extra = (item.shape === 'person' ? 110 : item.shape === 'cylinder' ? 44 : 20) + (item.facts ? FACTS : 0)
   useEffect(() => {
     const el = ref.current!
     const ro = new ResizeObserver(() => {
@@ -184,7 +186,7 @@ function Words({ item, where, got, editing, onDone }: { item: Item; where: Where
   const box = (
     <div
       // A fresh element per text keeps React and contentEditable from fighting. While typing it stays.
-      key={key} ref={ref} dir="auto" className={`${shape ? 'label' : item.type} ${item.card && shape ? 'card' : ''} ${to ? 'links-to' : ''} ${font}`} style={{ fontSize: size }} role={editing ? 'textbox' : undefined} aria-label={editing ? 'Text' : undefined}
+      key={key} ref={ref} dir="auto" className={`${shape ? 'label' : item.type} ${item.facts && !shape ? 'has-facts' : ''} ${item.card && shape ? 'card' : ''} ${to ? 'links-to' : ''} ${font}`} style={{ fontSize: size }} role={editing ? 'textbox' : undefined} aria-label={editing ? 'Text' : undefined}
       contentEditable={editing ? 'plaintext-only' : undefined} suppressContentEditableWarning spellCheck={editing}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return // Enter and Escape belong to the keyboard that is still making a word
@@ -197,8 +199,9 @@ function Words({ item, where, got, editing, onDone }: { item: Item; where: Where
       {to ? <LinkCard to={to} where={where} h={item.type === 'text' ? item.h : item.h - 36} /> : item.card && shape && !editing && item.text?.includes('\n') ? <><b>{show(item.text.slice(0, item.text.indexOf('\n')))}</b><span>{show(item.text.slice(item.text.indexOf('\n') + 1))}</span></> : show(text)}
     </div>
   )
+  const facts = item.facts && <Facts of={item.facts} />
   const list = editing && <Suggest field={ref} keys={suggest} where={where} id={item.id} />
-  return shape ? <><Shape i={item} /><div className={`words in-${item.shape ?? 'round'} ${item.fill === 'solid' ? 'on-solid' : ''}`}>{box}</div>{list}</> : <>{box}{list}</>
+  return shape ? <><Shape i={item} /><div className={`words in-${item.shape ?? 'round'} ${item.fill === 'solid' ? 'on-solid' : ''} ${facts ? 'has-facts' : ''}`}>{box}{facts}</div>{list}</> : <>{box}{facts}{list}</>
 }
 
 /** Its thumbnail until clicked. A link can ask for a moment, so the player starts there. */

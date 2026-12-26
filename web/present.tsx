@@ -62,7 +62,7 @@ export function Presenting({ deck, at, from, typed, lent, veil, onKey, onGo, onS
   useEffect(() => void (list && all.current?.querySelector('.now')?.scrollIntoView({ block: 'nearest' })), [list, at.n])
   return (
     <>
-      {headed(seen) && !veil && <div className="caption">{seen.topic && <small>{seen.topic}</small>}{seen.named && <b>{s.name}</b>}</div>}
+      {seen && headed(seen) && !veil && <div className="caption">{seen.topic && <small>{seen.topic}</small>}{seen.named && <b>{s.name}</b>}</div>}
       {veil && <div className="curtain" onClick={() => onKey('ArrowLeft')}>{veil === 'end' && <><b>The end</b><p>Esc goes back to the canvas</p></>}</div>}
       {list && (
         <ol className="ui overview" ref={all}>

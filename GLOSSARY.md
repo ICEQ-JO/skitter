@@ -4,6 +4,12 @@ One word for each thing, in the code, the app, the docs and issues. If the right
 
 **Canvas**: one endless page of items and arrows. Written `project/canvas`, such as `biology/photosynthesis`. In code, `Board` is a canvas that is open. Not "file", "document" or "whiteboard".
 
+**Version**: a copy of a canvas to try something else in, with its own chat. A tab above the canvas. Written `project/canvas~2` in code. Not "fork" or "branch" in anything people read.
+
+**Way**: one of two or three drawings made side by side for the same message, to keep one of.
+
+**Plan**: numbered cards that stand for parts not made yet. **Go** makes them, one after the other.
+
 **Project**: a folder of canvases that share a look and a memory. Not "workspace".
 
 **Book**: a project seen as canvases in an order. Each of them is a **chapter**. Not "playlist" or "collection".
@@ -18,9 +24,13 @@ One word for each thing, in the code, the app, the docs and issues. If the right
 
 **Value**: a named number, word or choice that a frame sends along its arrows, such as `light` 70. Not "variable" or "state".
 
+**Fact**: a small named thing a card knows, such as `status: todo`. Shown under its text. Not "property", "field" or "tag".
+
+**Column**: a section that stands for one fact. A card dropped in it takes the fact.
+
 **Section**: a named area. What is inside moves with it, and it is one stop when you present, unless the canvas has slides.
 
-**Talk**: what is shown when you present, made of **stops**: a slide, a section, a diagram or a frame. Not "slideshow" or "deck", which is only in code.
+**Talk**: what is shown when you present, made of **stops**: a slide, a section, a diagram or a frame. Not "slideshow" or "deck", which is only in code. A stop can build up in **steps**, each with the next key.
 
 **Part**: a piece of a canvas people can jump to. Big headings and sections become parts by themselves.
 

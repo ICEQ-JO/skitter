@@ -4,6 +4,26 @@ What people will notice in each version. The newest is first.
 
 ## Next
 
+- **Step by step.** When you present, a diagram can build itself up: first what starts it, then each arrow with what it leads to. Press the steps button on a stop to turn it on and to change the order. Agents can set it too, and a sent file does the same.
+- **Draw it rough, get it clean.** With the pen, draw a box, circle, diamond, arrow or line and hold still at the end. It becomes the real thing, and an arrow is tied to what it starts and ends on. One undo gives your pen line back.
+- **Open an Obsidian canvas.** Drop a `.canvas` file and get its cards, groups, links, colors and arrows, each in its place. Your Obsidian file is only read.
+- **Copy as picture** and **Save as picture**, in the menu of what is selected, or of the canvas for all of it. Sharp, in the colors you see, and see-through if you like.
+- **Plan first.** Ask for something big and see its parts as numbered cards before anything is made. Rename, move, delete or add cards, then press **Go**. Each finished part takes the place of its card. Stop when you like, and **Go on** picks up from there.
+- **Cards know their facts.** Give a card a status, an owner or anything else, with **Facts** in the bar above what is selected. Then put cards in columns, or color them, by any of these. Drop a card in another column and its fact changes.
+- Agents change many cards with one short line, so grouping or coloring 64 cards takes about 8 seconds. They also hear when a section is left empty.
+- Align right and bottom, and space things evenly, from the menu of what is selected.
+- Round charts fill the space they are given, and can be read from a distance.
+- Paste a Mermaid flowchart and it becomes shapes and arrows you can move. **Copy as Mermaid**, in the menu of selected shapes, writes it back for a README.
+- New things use the width: what an agent adds goes beside what is there, then on a new row, so a canvas grows about as wide as a screen instead of into one tall column.
+- A frame that grows a lot no longer covers what is further down.
+
+## 0.8.1, 26 December 2026
+
+- OpenCode in the chat: the list shows only models that can draw, says which are free, and is complete each time. OpenCode's own free models only work inside OpenCode, so they are greyed out. When your usual model is one of those, Default is too.
+- When the service behind a model has a problem, the chat says so and what to do.
+
+## 0.8.0, 26 December 2026
+
 - Send a canvas, or a whole project, as one file. Whoever gets it opens it in any browser: they can look around, use the frames and present it, with nothing to install. Your chats, notes and marks stay with you.
 - Drop a file like that on the first page of Skitter, or press Open a file, to get your own copy to change. Up to 280 MB of pictures, videos and documents fit in one.
 - A project is a book: put its canvases in order as chapters, go from one to the next, and present all of them as one talk.
@@ -13,6 +33,19 @@ What people will notice in each version. The newest is first.
 - Watch it being made: see a canvas come together, thing by thing.
 - Canvases full of moving frames take much less power. Small ones draw less often, tiny ones rest, and what you look at or use runs at full speed. In the desktop app, frames nobody has looked at for a while leave memory and come back as you return. Ctrl K, then "Let every frame run at full speed", turns it off.
 - An empty canvas uses no power when nobody is moving: the dunes lie down after 12 seconds.
+- Agents can say where a diagram goes, and a section they move takes what is in it along. An arrow back goes around instead of over the first one.
+- Long section names use two lines instead of being cut off.
+- After a click on a slide, the arrow keys and Esc keep working.
+- On a touch screen, one finger moves the canvas. It moves a thing only when that is selected first.
+- The chat is new. The agent stays open between messages, so it answers sooner.
+- Write while the agent works: your message waits in line, or `Ctrl+Enter` lets the agent hear it right away and change course. What waits can be changed, removed or sent at once.
+- Try something else from any reply: you get a copy of the canvas with its own chat, as a tab above the canvas. The original stays as it was. Use the one you like, and go back if you change your mind. Editing a message works the same way.
+- Undo what any of the last eight replies drew, not only the last one. What came after stays.
+- Try 2 or 3 ways: several agents draw side by side in one reply, each with a name that says how it differs. Keep one, ask for a mix, or bring the others back.
+- OpenCode's free models do not work in the chat, and it now says why instead of blaming your usage limit.
+- Choose how hard the agent thinks, and see when its memory is almost full.
+- Each step of a reply leads to its place on the canvas. Threads can be searched and renamed, and a deleted one can be brought back for a moment.
+- What you were writing is still there after a reload.
 
 ## 0.7.0, 25 December 2026
 

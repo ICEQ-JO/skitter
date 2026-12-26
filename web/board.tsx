@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Copy, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, Shapes, SquareRoundCorner, StickyNote, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink } from 'lucide-react'
+import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Copy, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, Shapes, SquareRoundCorner, StickyNote, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { areas, nameOf, spotOf } from '../src/areas.ts'
 import { beatsOf, pieces, withInner } from '../src/beats.ts'
 import { builds, cast, choices, deck as stopsOf, holds as shows, inStop, seenAt, walk, type At, type Show, type Stop as Shown } from '../src/deck.ts'
-import { inside as holds, route, SIDES, sidePoint, type P } from '../src/geometry.ts'
+import { cardsIn, counts, factful } from '../src/facts.ts'
+import { inside as holds, route, SIDES, sidePoint, spread, type P } from '../src/geometry.ts'
 import { linkName, linksIn, lone, type Ref } from '../src/wiki.ts'
+import { mermaidKind, toMermaid } from '../src/mermaid.ts'
 import { goSpot } from './docs.tsx'
 import { kind as kindOf, PeekCard, setLeads } from './wl.tsx'
 import { arriving, carried } from '../src/live.ts'
@@ -17,6 +19,12 @@ import { brainNow } from './brain.tsx'
 import { measure, openSent, ops as sendOps, post, upload, type Where } from './api.ts'
 import { crossfade, bounds, Camera, type Rect } from './camera.ts'
 import { ChatPanel } from './chat.tsx'
+import { cropped } from '../src/crop.ts'
+import { planNames, PlanTags } from './chat/plan.tsx'
+import { choosing, WayTags } from './chat/ways.tsx'
+import { FactsPanel } from './facts.tsx'
+import { goVersion, useVersion, Versions } from './versions.tsx'
+import { baseOf } from '../src/names.ts'
 import { brush, brushes, KNOWS, only } from './brush.ts'
 import { Cull } from './cull.ts'
 import { Pace } from './pace.ts'
@@ -33,13 +41,14 @@ import { Update } from './update.tsx'
 import { useUpdates } from './updates.ts'
 import { CodePanel, NotesPanel, Help, InsertMenu, lookOf, LookPanel, Menu, Palette, SHAPE_ICONS, StyleBar, type Action, type Look } from './panels.tsx'
 import { drags, hit, RATIO, usePointer, type Drag, type Tool } from './pointer.ts'
-import { usePictures } from './pictures.tsx'
+import { addPicture } from './chat/pics.ts'
+import { draftKey } from './chat/store.ts'
 import { headed, Pieces, Planner, Presenting, Route, Steps, type Veil } from './present.tsx'
 import { MapPanel, placeAt, Signs, type Saved } from './places.tsx'
 import { ArrowLabel, ArrowView, inkPath } from './shapes.tsx'
 import { Edges, Navigator, step as stepHunt, type Hunt, type Stop } from './nav.tsx'
 import { setWheelZooms, wheelTo, wheelZooms } from './wheel.ts'
-import { cameFrom, flipTheme, keys, pretty, SHOT, type Say } from './util.ts'
+import { cameFrom, flipTheme, isDark, keys, PICTURE, pretty, SHOT, type Say } from './util.ts'
 
 type Pick = { id: string; el: string; text: string }
 type Clip = { where: Where; items: Item[]; arrows: Arrow[]; html: Record<string, string>; text: string }
@@ -86,8 +95,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const [lost, setLost] = useState(false) // nothing in view
   const [here, setHere] = useState<{ area?: string; section?: string; name?: string }>({})
   const spot = `${where.project}/${where.canvas}`
+  const home = baseOf(where.canvas) // the canvas this is a version of, or itself
   const [saved, setSaved] = useState<Saved[]>(() => JSON.parse(localStorage.getItem(`skitter-saved:${spot}`) ?? '[]'))
-  const pics = usePictures()
   const [chat, setChat] = useState<string | null>(null)
   const [at, setAt] = useState<At | null>(null) // the slide being shown
   const step = at?.n ?? null
@@ -122,7 +131,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       setSel((s) => (s.every((id) => all.has(id)) ? s : s.filter((id) => all.has(id))))
     },
   })
-  const doc = state?.doc
+  const doc = useMemo(() => (PICTURE && state ? cropped(state.doc, PICTURE.ids) : state?.doc), [state?.doc])
   const planning = plan !== null
   const live = useRef({ sel, inside, follow, step, at, tool, planning })
   live.current = { sel, inside, follow, step, at, tool, planning }
@@ -141,7 +150,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const room = innerWidth - (chatOn && innerWidth > 760 ? dockW : 0) // the canvas is narrower beside an open chat
   const small = room <= 760
   const glow = hunt?.ids ?? []
-  cam.inset = step !== null || SHOT ? { l: 0, t: 0, r: 0, b: 0 } : planning ? { l: 0, t: 136, r: 0, b: small ? 268 : 232 } : { l: small ? 0 : (mapOn ? 290 : 0) + 58, t: small ? 116 : 68, r: linksOn && !small ? 330 : 0, b: small ? 124 : chatOn ? 60 : 84 }
+  cam.inset = step !== null || SHOT ? { l: 0, t: 0, r: 0, b: 0 } : planning ? { l: 0, t: 136, r: 0, b: small ? 268 : 232 } : { l: small ? 0 : (mapOn ? 290 : 0) + 58, t: (small ? 116 : 68) + ((latest.current?.versions.length ?? 0) > 1 ? 46 : 0), r: linksOn && !small ? 330 : 0, b: small ? 124 : chatOn ? 60 : 84 }
 
   useEffect(() => {
     const leave = () => settled.current()
@@ -158,6 +167,14 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const c = state.chats.find((x) => x.id === id) ?? state.chats.find((x) => x.busy)
     if (c) setChat(c.id)
   }, [state])
+  // Several answers are done: show them all, so they can be compared.
+  const waited = useRef(new Set<string>())
+  useEffect(() => {
+    for (const m of state?.chats.flatMap((c) => c.msgs.filter((m) => m.ways && !m.kept)) ?? []) {
+      if (m.ways!.some((w) => w.busy)) waited.current.add(m.id)
+      else if (waited.current.delete(m.id) && !live.current.inside && live.current.step === null) fit(m.ways!.flatMap((w) => w.ids))
+    }
+  }, [state?.chats])
   // Opening the map slides the canvas over, so nothing you were looking at ends up behind it.
   const slid = useRef(false)
   useEffect(() => {
@@ -175,7 +192,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   })
   const { lives, holes, moving: flowing } = wires.current
 
-  useEffect(() => void (document.title = `${pretty(where.canvas)} · Skitter`), [where])
+  useEffect(() => void (document.title = `${pretty(home)} · Skitter`), [where])
 
   // ---------- messages from frames ----------
 
@@ -379,7 +396,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const moment = sessionStorage.getItem('skitter-at')
     sessionStorage.removeItem(goKey)
     sessionStorage.removeItem('skitter-at')
-    if (goal && moment) wake(goal), goSpot(goal, moment)
+    if (PICTURE) cam.fly(PICTURE.at, 0, 8, true)
+    else if (goal && moment) wake(goal), goSpot(goal, moment)
     if (goal && !SHOT && find(goal)) {
       const area = parts.find((a) => a.id === goal)
       cam.k = 0.4
@@ -390,7 +408,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     else if (r) cam.fly(r, SHOT ? 24 : 56, SHOT ? 2 : 1, true)
     else (cam.x = 0), (cam.y = 0), (cam.k = 1), cam.apply()
     const el = stage.current!
-    const ro = new ResizeObserver(() => (cam.measure(), cam.apply(), redraw((x) => x + 1)))
+    const ro = new ResizeObserver(() => (cam.measure(), PICTURE ? cam.fly(PICTURE.at, 0, 8, true) : cam.apply(), redraw((x) => x + 1)))
     ro.observe(el)
     const turn = wheelTo(cam)
     const wheel = (e: WheelEvent) => {
@@ -421,7 +439,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const news = useAway(where, state?.log, all)
   const order = useMemo(() => (doc ? madeOrder(doc, state?.log) : []), [made === null, all.length])
   const later = useMemo(() => (made === null ? null : new Set(order.slice(made))), [made, order])
-  const book = chapters(info.tree, where)
+  const spine = { project: where.project, canvas: home } // a version is the same chapter
+  const book = chapters(info.tree, spine)
   const frames = useMemo(() => all.filter((i) => i.type === 'html'), [all])
   const tiedTo = useMemo(() => new Set((doc?.arrows ?? []).flatMap((a) => [a.from, a.to]).filter((e) => typeof e === 'string')), [doc?.arrows])
   const marks = useMemo(() => (doc?.items ?? []).filter((i) => i.type === 'mark'), [doc?.items])
@@ -640,7 +659,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const sendMark = async (text: string) => {
     const id = await saveMark(text)
     const free = !state?.chats.some((c) => c.id === chat && c.busy)
-    const r = id && (await post<{ chat: string }>('chat', { ...where, chat: free ? (chat ?? undefined) : undefined, text: '', marks: [id], ...brainNow() }))
+    const r = id && (await post<{ chat: string }>('chat', { ...where, chat: free ? (chat ?? undefined) : undefined, text: '', marks: [id], ...brainNow(free ? state?.chats.find((c) => c.id === chat) : undefined) }))
     if (r) setChat(r.chat)
   }
 
@@ -699,10 +718,11 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       p = { x: p.x + (size?.w ?? 760) + 60, y: p.y }
     }
     setBusy('')
-    if (sent) return refresh(), void (location.hash = `${sent.project}/${sent.canvas}`)
-    if (!ids.length) return
+    if (sent) return refresh(), void (location.hash = `${sent.project}/${sent.canvas}`), []
+    if (!ids.length) return ids
     setSel(ids)
     setTimeout(() => fit(ids), 80)
+    return ids
   }
   const addFrame = async (w: number, h: number, title: string) => {
     setPop(null)
@@ -788,8 +808,43 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     if (clip && (e.clipboardData?.types.includes('application/x-skitter') || (text && text === clip.text.trim()))) return e.preventDefault(), pasteClip()
     if (!text) return
     e.preventDefault()
+    const mermaid = mermaidKind(text)
     if (/^https?:\/\/\S+$/i.test(text) || /^<iframe[^>]+src=/i.test(text)) addLink(text)
-    else run({ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', text, auto: true, w: text.length > 12000 ? 1200 : text.length > 4000 ? 800 : text.length > 300 ? 480 : 260, ...middle({ w: 260, h: 180 }) } })
+    else if (mermaid) void pasteMermaid(text, mermaid)
+    else pasteNote(text)
+  }
+  const pasteNote = (text: string) => run({ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', text, auto: true, w: text.length > 12000 ? 1200 : text.length > 4000 ? 800 : text.length > 300 ? 480 : 260, ...middle({ w: 260, h: 180 }) } })
+  /** A flowchart comes in as shapes and arrows. What cannot is kept as a note, with a word about why. */
+  const pasteMermaid = async (text: string, kind: 'flowchart' | 'other') => {
+    const keep = (why: string) => (pasteNote(text), say(`${why} Kept as a note.`))
+    if (kind === 'other') return keep('Only flowcharts can be turned into shapes.')
+    const r = await post<{ ids: string[]; box: Rect }>('mermaid', { ...where, text, at: middle({ w: 0, h: 0 }) }, keep)
+    if (!r) return
+    setSel(r.ids)
+    const v = cam.view()
+    if (r.box.w > v.w || r.box.h > v.h) cam.fly(r.box, 56, 1)
+  }
+  const copyMermaid = () => {
+    const text = toMermaid(all.filter((i) => sel.includes(i.id) || (i.type === 'shape' && all.some((s) => s.type === 'section' && sel.includes(s.id) && holds(s, i)))), doc!.arrows)
+    navigator.clipboard.writeText(text).then(() => say('Copied as Mermaid.'), () => say('Could not copy it.'))
+  }
+  /** A picture of what is selected, or of everything. clear: with nothing behind it. */
+  const asPicture = async (how: 'copy' | 'save', clear = false) => {
+    const ids = sel.join()
+    const q = new URLSearchParams({ project: where.project, canvas: where.canvas, ids, ...(isDark() && { dark: '1' }), ...(clear && { clear: '1' }) })
+    say('Taking the picture')
+    const png = fetch(`/api/picture?${q}`).then(async (r) => (r.ok ? r.blob() : Promise.reject(new Error((await r.json()).error))))
+    // Safari only lets a page copy right after a click, so it gets the promise and not the picture.
+    const done = how === 'copy' ? Promise.all([png, navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])])
+      : png.then((blob) => {
+          const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${one ? nameOf(one).replace(/[^\p{L}\p{N}\p{M} _-]+/gu, '').trim().slice(0, 60) || home : home}.png` })
+          a.click()
+          setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+        })
+    await done.then(
+      () => say(how === 'copy' ? 'Copied. Paste it in a message or document.' : 'Saved as a picture.', clear ? undefined : { name: 'See-through instead', run: () => void asPicture(how, true) }),
+      async (e) => say(await png.then(() => (how === 'copy' ? 'This browser does not let Skitter copy pictures. Save it instead.' : 'Could not save it.'), () => String(e.message))),
+    )
   }
   useEffect(() => {
     const on = (e: ClipboardEvent) => clipRef.current(e)
@@ -814,10 +869,17 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const b = bounds(list)!
     run({ op: 'arrange', ids: list.map((i) => i.id), as: linked() ? (b.w >= b.h ? 'flow-right' : 'flow-down') : 'grid' })
   }
+  const picked = () => all.filter((i) => sel.includes(i.id))
   const align = (f: (i: Item, b: Rect) => Partial<Item>) => {
-    const list = all.filter((i) => sel.includes(i.id))
+    const list = picked()
     const b = bounds(list)!
     run(...list.map((i): Op => ({ op: 'set', id: i.id, props: f(i, b) })))
+  }
+  const even = (axis: 'x' | 'y') => {
+    const list = picked()
+    if (list.length < 3) return
+    const at = spread(list, axis)
+    run(...list.map((i, n): Op => ({ op: 'set', id: i.id, props: { [axis]: at[n] } })))
   }
   const setLook = (p: Look) => {
     const kinds = sel.length ? chosenKinds : new Set([toolKind ?? 'shape'])
@@ -854,6 +916,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const { pan, drawBox, drawInk, erase, drawWire, resize, slide, marquee } = drags(cam, hand, { doc, all, tool, kind, find, itemAt, withGroup, fresh: (want) => nameFor(want, taken()), shapeItem, add, run, setSel, setTool })
     let click = () => {}
     let g: Drag
+    const finger = e.pointerType === 'touch'
     if (planning) {
       const stop = target.closest<HTMLElement>('[data-stop]')?.dataset.stop
       g = pan()
@@ -894,21 +957,22 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       const family = withGroup([id])
       const has = sel.includes(id)
       const now = e.shiftKey ? (has ? sel.filter((s) => !family.includes(s)) : [...sel, ...family]) : has ? sel : family
-      setSel(now)
-      g = slide(w0, now)
+      // A finger moves the canvas. It moves a thing only when that is selected already.
+      if (finger && !has) (g = pan()), (click = () => setSel(now))
+      else setSel(now), (g = slide(w0, now))
       // One click on a page, video or document puts it to use, once it is big enough on screen to work with.
       const item = find(id)
       const link = !e.shiftKey && document.elementsFromPoint(start.x, start.y).find((x) => x.matches('[data-wl], [data-href]') && x.closest('[data-id]')?.getAttribute('data-id') === id) as HTMLElement | undefined
       const use = !name && !e.shiftKey && family.length === 1 && item && !DRAWN.has(item.type) && item.type !== 'image'
       const alone = has && sel.length === 1
       // Too small to work with: the first click selects it, the next goes closer.
-      if (!e.shiftKey && (use || has)) click = () => (use && item.w * cam.k >= USABLE ? enter(item, 'use') : use && alone ? (cam.fly(item, 84, 3), enter(item, 'use')) : setSel(family))
+      if (!e.shiftKey && (has || (use && (!finger || item.w * cam.k >= USABLE)))) click = () => (use && item.w * cam.k >= USABLE ? enter(item, 'use') : use && alone ? (cam.fly(item, 84, 3), enter(item, 'use')) : setSel(family))
       // A card is picked first, like a page. The next click goes where it leads.
       const cardTo = item?.card && item.type !== 'shape' ? lone(item.text) : undefined
       if (cardTo && alone && !e.shiftKey) click = () => void follow_(cardTo, id)
       if (link) click = () => (link.dataset.wl ? void follow_(link.dataset.wl, id) : openWeb(link.dataset.href!))
     } else {
-      g = marquee(w0, e.shiftKey ? sel : [])
+      g = finger ? pan() : marquee(w0, e.shiftKey ? sel : [])
       if (!e.shiftKey) setSel([])
     }
 
@@ -1121,6 +1185,11 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     // Esc closes the list first. The browser has left full screen by then, but the talk goes on.
     full: () => !document.fullscreenElement && (stops ? setStops(false) : void quit()),
   }
+  // A click on a slide leaves the keys in its frame. The next slide takes them back.
+  useEffect(() => {
+    const f = document.activeElement
+    if (f instanceof HTMLIFrameElement && !f.closest('.showing, .inside')) f.blur(), stage.current?.focus({ preventScroll: true })
+  }, [at])
   useEffect(() => {
     if (step === null) return
     const [refit, full] = [() => talk.current.refit(), () => talk.current.full()]
@@ -1158,7 +1227,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const one = sel.length === 1 ? find(sel[0]) : undefined
   const ask = () => void setTimeout(() => document.getElementById('ask')?.focus(), 30)
   // A picture picked in the Look panel goes on in the chat.
-  useEffect(() => { if (pics.list.length && pop === 'look') setPop(null), ask() }, [pics.list.length])
+  const fromPicture = (files: File[]) => (setPop(null), files.forEach((f) => void addPicture(where, draftKey(where, chat), f)), ask())
   const choose = (t: Tool, k?: ShapeKind) => {
     if (inside) leave()
     if (k) setKind(k)
@@ -1177,6 +1246,13 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   }
   const undo = () => post('undo', where)
   const redo = () => post('redo', where)
+  /** The cards meant by what is selected: themselves, or what is in a selected section. */
+  const cards = doc ? cardsIn(doc, sel) : []
+  const facts = [...counts(cards.length > 1 ? cards : all.filter(factful)).keys()]
+  const byFact: Action[] = facts.flatMap((by) => {
+    const ids = (cards.length > 1 ? cards : all.filter((i) => factful(i) && i.facts)).map((i) => i.id)
+    return ids.length > 1 ? [{ name: `Put cards in columns by ${by}`, run: () => run({ op: 'group', ids, by }) }, { name: `Color cards by ${by}`, run: () => run({ op: 'paint', ids, by }) }] : []
+  })
   const selection: Action[] = [
     { name: 'Edit text', keys: one?.type === 'html' ? undefined : 'Enter', off: !one || !EDITS.has(one.type), run: () => one && enter(one, 'edit') },
     { name: 'Ask the agent about this', keys: '/', run: ask },
@@ -1186,15 +1262,22 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     { name: 'Cut', keys: keys('Ctrl X'), line: true, run: () => copy(true) },
     { name: 'Copy', keys: keys('Ctrl C'), run: () => copy() },
     { name: 'Duplicate', keys: keys('Ctrl D'), run: () => duplicate() },
+    ...(all.some((i) => sel.includes(i.id) && (i.type === 'shape' || i.type === 'section')) ? [{ name: 'Copy as Mermaid', run: copyMermaid }] : []),
+    { name: 'Copy as picture', run: () => void asPicture('copy') },
+    { name: 'Save as picture', run: () => void asPicture('save') },
     { name: 'Bring to front', keys: ']', line: true, run: () => run({ op: 'order', ids: sel, to: 'front' }) },
     { name: 'Send to back', keys: '[', run: () => run({ op: 'order', ids: sel, to: 'back' }) },
     ...(sel.length > 1 ? [
       { name: 'Group', keys: keys('Ctrl G'), line: true, run: group },
       { name: 'Tidy up', run: tidy },
       { name: 'Align left', run: () => align((_, b) => ({ x: b.x })) },
-      { name: 'Align middle', run: () => align((i, b) => ({ y: Math.round(b.y + (b.h - i.h) / 2) })) },
       { name: 'Align center', run: () => align((i, b) => ({ x: Math.round(b.x + (b.w - i.w) / 2) })) },
+      { name: 'Align right', run: () => align((i, b) => ({ x: Math.round(b.x + b.w - i.w) })) },
       { name: 'Align top', run: () => align((_, b) => ({ y: b.y })) },
+      { name: 'Align middle', run: () => align((i, b) => ({ y: Math.round(b.y + (b.h - i.h) / 2) })) },
+      { name: 'Align bottom', run: () => align((i, b) => ({ y: Math.round(b.y + b.h - i.h) })) },
+      { name: 'Space evenly across', off: picked().length < 3, run: () => even('x') },
+      { name: 'Space evenly down', off: picked().length < 3, run: () => even('y') },
     ] : []),
     ...(all.some((i) => i.group && sel.includes(i.id)) ? [{ name: 'Ungroup', keys: keys('Ctrl Shift G'), run: ungroup }] : []),
     { name: 'Delete', keys: 'Del', line: true, run: () => remove() },
@@ -1215,6 +1298,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     { name: 'Actual size', keys: 'Shift 0', run: () => cam.zoom(1 / cam.k) },
     { name: 'Present', keys: 'Shift P', off: !whole.length, run: present },
     { name: 'Send', off: !all.length, run: () => setDialog('send') },
+    ...(sel.length || PACK ? [] : [{ name: 'Copy the canvas as a picture', off: !all.length, run: () => void asPicture('copy') }, { name: 'Save the canvas as a picture', off: !all.length, run: () => void asPicture('save') }]),
     { name: 'Watch it being made', off: all.length < 2, run: () => watch() },
   ]
   const tools: [Tool, string, string, ReactNode, ShapeKind?][] = [
@@ -1229,9 +1313,10 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const r = e.currentTarget.getBoundingClientRect()
     const others = info.tree.find((t) => t.project === where.project)?.canvases ?? []
     setMenu({ at: { x: r.left, y: r.bottom + 6 }, actions: [
-      ...others.filter((c) => c.name !== where.canvas).slice(0, 12).map((c): Action => ({ name: pretty(c.name), run: () => (location.hash = `${where.project}/${c.name}`) })),
+      ...others.filter((c) => c.name !== home).slice(0, 12).map((c): Action => ({ name: pretty(c.name), run: () => (location.hash = `${where.project}/${c.name}`) })),
       { name: 'New canvas', line: others.length > 1, run: () => setPop('canvas') },
       { name: 'Rename this canvas', run: () => setPop('rename') },
+      { name: 'Go back to the original', off: !state?.before, run: () => void (state?.before && useVersion(where, state.before.canvas, say, cam, true)) },
       { name: follow ? 'Stop following the agent' : 'Follow the agent as it works', line: true, run: () => setFollow(!follow) },
       { name: 'What agents remember', run: () => setPop('notes') },
       { name: 'Watch it being made', off: all.length < 2, run: watch },
@@ -1395,7 +1480,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   barAt.current = around ?? (arrowMid ? { ...arrowMid, w: 0, h: 0 } : null)
   useLayoutEffect(() => placeBar())
 
-  const broken = info.tree.find((t) => t.project === where.project)?.canvases.find((c) => c.name === where.canvas)?.broken
+  const broken = info.tree.find((t) => t.project === where.project)?.canvases.find((c) => c.name === home)?.broken
   if (gone && !state && broken)
     return <main className="nothing"><h1>This canvas needs repair</h1><p>{broken}</p><a className="solid" href="#">All projects</a></main>
   useEffect(() => {
@@ -1404,7 +1489,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   }, [pace, frames, inside, hover, at, deck, tiedTo, state?.v])
 
   if (gone && !state)
-    return <main className="nothing"><h1>No canvas called “{pretty(where.canvas)}”</h1><p>It may have been renamed or moved to the trash.</p><a className="solid" href="#">All projects</a></main>
+    return <main className="nothing"><h1>{home === where.canvas ? `No canvas called “${pretty(home)}”` : 'This version is gone'}</h1><p>{home === where.canvas ? 'It may have been renamed or moved to the trash.' : <a href={`#${where.project}/${home}`}>Open {pretty(home)}</a>}</p><a className="solid" href="#">All projects</a></main>
   if (!state || !doc) return <main className="nothing" />
 
   const toolKind = ({ shape: 'shape', arrow: 'arrow', line: 'arrow', pen: 'ink', text: 'text', note: 'note', section: 'section' } as Partial<Record<Tool, string>>)[tool]
@@ -1416,7 +1501,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const timed = beat ? deck[at!.n].lines! : null
   const nowIn = building ? new Map(beats.flatMap((ids, n) => ids.map((id) => [id, n] as const))) : null
   /** Before the last one, what was said stands back a little, but not what the new arrows come from. */
-  const role = (id: string) => (!beat ? '' : beat.fresh.has(id) ? 'fresh' : beat.n < beat.of - 1 && !beat.from.has(id) ? 'said' : '')
+  const role = (id: string) => (!beat ? '' : beat.fresh.has(id) ? 'fresh' : beat.n < beat.of - 1 && !beat.from.has(id) ? 'told' : '')
   const onStage = (p: P) => !!shown && p.x > shown.r.x - shown.pad && p.x < shown.r.x + shown.r.w + shown.pad && p.y > shown.r.y - shown.pad && p.y < shown.r.y + shown.r.h + shown.pad
   // The edges of the screen take the slide's own color.
   const ground = shown && !shown.pad ? (grounds[shown.id] ?? (/^(video|youtube)$/.test(find(shown.id)?.type ?? '') ? '#000' : undefined)) : undefined
@@ -1428,6 +1513,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const topics = parts.filter((a) => !a.slide).map((a) => ({ ...a, sections: [] }))
   const quiet = step !== null || planning || !!SHOT || made !== null
   const bare = quiet || !!PACK // nothing to change it with
+  const unnamed = new Set([...choosing(state), ...planNames(state)])
   const cased = building ? new Set(building.ids) : planning ? new Set(deck.flatMap((s) => [...s.ids, ...s.more.flatMap((m) => m.ids)])) : null
   /** Marks ride along while what they are pinned to is dragged. */
   const ride = (m: Item): Partial<Item> => {
@@ -1497,7 +1583,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
           else if (url) addLink(url, at)
         }}
       >
-        {(!quiet || (planning && !building)) && <Signs list={planning ? topics : parts} cam={cam} refresh={signs} onGo={planning ? (r) => setPlan(deck.find((s) => holds(r, s.r))?.id ?? plan) : visit} />}
+        {(!quiet || (planning && !building)) && <Signs list={planning ? topics : unnamed.size ? parts.filter((a) => ![a.id, ...a.sections.map((i) => i.id), ...a.rest.map((i) => i.id)].some((id) => unnamed.has(id))) : parts} cam={cam} refresh={signs} onGo={planning ? (r) => setPlan(deck.find((s) => holds(r, s.r))?.id ?? plan) : visit} />}
         {!quiet && !small && <Edges parts={parts} cam={cam} chapters={book.list.length > 1} refresh={edges} onGo={visit} />}
         <div className="world" ref={world}>
           {items.filter((i) => i.type === 'section').map(view)}
@@ -1509,7 +1595,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               {d.items.filter((i) => i.type === 'section').map(view)}
               <svg className="lines">{d.arrows.map((a) => { const r = route(a, get); return r && <ArrowView key={a.id} a={a} r={r} /> })}</svg>
               <div className="labels">{d.arrows.map((a) => { const r = route(a, get); return r && <ArrowLabel key={a.id} a={a} r={r} /> })}</div>
-              {d.items.filter((i) => i.type !== 'section').map((i) => (i.type === 'html' ? <Sketch key={i.id} item={i} html={d.html[i.id] ?? ''} code={!!d.code?.includes(i.id)} project={where.project} /> : !items.some((o) => o.id === i.id) && view(i)))}
+              {d.items.filter((i) => i.type !== 'section').map((i) => (i.type === 'html' ? <Sketch key={i.id} item={i} html={d.html[i.id] ?? ''} code={!!d.code?.includes(i.id)} where={where} /> : !items.some((o) => o.id === i.id) && view(i)))}
             </div>
           ))}
           <svg className="lines">
@@ -1529,12 +1615,17 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               {aim && tool === 'mark' && !box && <div className="aim" style={{ left: aim.x, top: aim.y, width: aim.w, height: aim.h }}>{aim.el && <span>{aim.quote || aim.el}</span>}</div>}
               {draft && <MarkCard key={draft.id ?? `${draft.x},${draft.y}`} draft={draft} cam={cam} n={markNo(draft.id ?? nextMark())} chat={info.chat} onSave={saveMark} onSend={sendMark} onRemove={() => (setDraft(null), run({ op: 'del', ids: [draft.id!] }))} onClose={() => setDraft(null)} />}
               {guides.map((g, n) => <i key={n} className="guide" style={{ left: g.x, top: g.y, width: g.w || undefined, height: g.h || undefined }} data-v={g.w === 0 || undefined} />)}
-              {box && <div className={`marquee ${box.tool ?? ''} ${box.tool === 'shape' ? kind : ''}`} style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
+              {box && <div className={`marquee ${box.tool ?? ''} ${box.tool === 'shape' ? (box.kind ?? kind) : ''}`} style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
               {around && !typing && tool === 'select' && !wire && (
                 <div className={`frame ${chosen.length > 1 ? 'many' : ''}`} style={{ left: around.x, top: around.y, width: around.w, height: around.h }}>
                   {!moving && HANDLES.filter((h) => h.length === 2 || (chosen.length === 1 && !RATIO.has(chosen[0].type))).map((h) => <i key={h} data-handle={h} className={h.length === 2 ? 'corner' : 'side'} />)}
                 </div>
               )}
+              {tool === 'select' && !moving && <WayTags state={state} onKeep={(chat, way) => void post('chat-keep', { ...where, chat, way })} />}
+              <PlanTags state={state} where={where} quiet={tool !== 'select' || moving} onAdd={async (last, plan) => {
+                const r = await save([{ op: 'add', item: { type: 'shape', shape: last.shape, card: true, dash: 'dashed', fill: last.fill, ...(last.clean && { clean: true, font: last.font }), plan, text: 'New part', w: last.w, h: last.h }, near: last.id }])
+                if (r?.ids?.[0]) setSel([r.ids[0]]), setInside({ id: r.ids[0], mode: 'edit' })
+              }} />
               {hint && <span className="use-hint" style={{ left: over!.x + over!.w / 2, top: over!.y + over!.h }}>{hint}</span>}
               {dots && SIDES.map((s) => { const p = sidePoint(dots, s); return <i key={s} className={`dot at-${s} ${sel.includes(dots.id) ? 'strong' : ''} ${wire?.toSide === s ? 'on' : ''}`} data-dot={s} data-of={dots.id} style={{ left: p.x, top: p.y }} title={wire ? undefined : 'Click for a linked box, or drag to connect'} /> })}
               {lines.length === 1 && !wire && !typing && tool === 'select' && !moving && (() => {
@@ -1548,7 +1639,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
         {!all.length && !sketches.some((d) => d.items.length) && !SHOT && step === null && !box && !wire && !stroke && tool === 'select' && <Welcome />}
 
         {!quiet && PACK && <SentBar onPresent={present} onAll={() => fit()} onMade={watch} />}
-        {!quiet && <Chapters where={where} at={book} />}
+        {!quiet && <Chapters where={spine} at={book} />}
         {made !== null && <Rewind total={order.length} at={made} setAt={setMade} onClose={() => setMade(null)} />}
         {!bare && news.open && <Away news={news} items={all} onShow={(ids) => (news.close(), setSel(ids), fit(ids))} />}
         {!bare && !kept && info.chat && !state.chats.length && !news.open && begins(all) && <Beginning where={where} items={all} onAsked={(c) => (setChat(c), setKept(true))} onClose={() => (localStorage.setItem(`skitter-kept:${spot}`, '1'), setKept(true))} />}
@@ -1573,6 +1664,12 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                     {one?.type === 'web' && one.meta && <button onClick={() => { const page = !isPage(one); if (page) wake(one.id); else leave(); run({ op: 'set', id: one.id, props: { meta: { ...one.meta, live: false, page }, ...(page ? { w: 1200, h: 760 } : { w: 420, h: 330 }) } }) }}><Eye />{isPage(one) ? 'Card' : opens({ ...one, meta: { ...one.meta, page: true } }) ? 'Live page' : 'Whole page'}</button>}
                     {one?.type === 'web' && <button onClick={async () => { setBusy('Reading the page…'); const r = await post<{ ids: string[] }>('reader', { ...where, id: one.id }); setBusy(''); if (r) setSel(r.ids) }}><BookOpen />Reader</button>}
                     {!one && lines.length === 1 && sel.length === 1 && <button onClick={() => setInside({ id: sel[0], mode: 'edit' })}><Type />Label</button>}
+                    {!!cards.length && !typing && (
+                      <div className="part">
+                        <button aria-expanded={part === 'facts'} onClick={() => setPart(part === 'facts' ? null : 'facts')}><Tag />Facts</button>
+                        {part === 'facts' && <div className="popover part-pop p-facts"><FactsPanel key={sel.join()} picked={cards} all={all} run={run} /></div>}
+                      </div>
+                    )}
                     {chosen.length > 1 && <><button onClick={tidy}><LayoutGrid />Tidy up</button><button className="icon" title="Group" aria-label="Group" onClick={group}><Group /></button></>}
                     {one && !!tiesOf(one.id).length && <button data-tip="Links" data-key="B" aria-label="Links" aria-pressed={linksOn} onClick={() => setLinksOn(!linksOn)}><Waypoints />{tiesOf(one.id).length}</button>}
                     {!!chosen.length && <button onClick={ask}><MessageSquare />Ask</button>}
@@ -1586,18 +1683,19 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
 
             <div className="ui top left">
               <a className="icon" href="#" title="All projects" aria-label="All projects"><House /></a>
-              <button onClick={boardMenu} aria-haspopup="menu"><span>{pretty(where.project)}</span><b>{pretty(where.canvas)}</b><ChevronDown /></button>
+              <button onClick={boardMenu} aria-haspopup="menu"><span>{pretty(where.project)}</span><b>{pretty(home)}</b><ChevronDown /></button>
             </div>
             <Navigator parts={parts} items={all} here={here} trail={trail.current.list} at={trail.current.at} canBack={trail.current.at > 0 || cameFrom()} canForward={trail.current.at < trail.current.list.length - 1} onBack={() => jump(-1)} onForward={() => jump(1)} onStop={(n) => jump(n - trail.current.at)}
               saved={saved} onView={(v) => cam.to(v)} onSave={saveView} open={seeking} setOpen={setSeeking} hunt={hunt} setHunt={setHunt} onGo={visit} onAll={() => fit()} mapOn={mapOn} setMap={setMapOn} elsewhere={elsewhere} inside={within} cam={cam} keyName={keys} />
+            {state.versions.length > 1 && !toolKind && <Versions where={where} state={state} cam={cam} say={say} />}
             {lost && !sketches.length && <button className="ui lost" onClick={() => (setLost(false), trail.current.at > 0 ? jump(-1) : fit())}><ArrowLeft />Nothing here. Back to your work</button>}
             {mapOn && <MapPanel list={parts} items={all} saved={saved} at={{ area: here.area ?? undefined, section: here.section }} onGo={visit} onView={(v) => cam.to(v)} onSave={saveView} onForget={(n) => keep(saved.filter((_, i) => i !== n))} onClose={() => setMapOn(false)} />}
             {(pop === 'rename' || pop === 'canvas') && (
               <div className="ui popover name-pop">
                 {pop === 'canvas' ? <NewName label="Canvas name" onCancel={() => setPop(null)} onName={(n) => open({ project: where.project, canvas: n })} />
-                  : <NewName label="Canvas name" value={pretty(where.canvas)} button="Rename" onCancel={() => setPop(null)} onName={async (n) => {
-                    if (n === where.canvas) return setPop(null)
-                    if (await post('rename', { ...where, to: n })) location.hash = `${where.project}/${n}`, refresh()
+                  : <NewName label="Canvas name" value={pretty(home)} button="Rename" onCancel={() => setPop(null)} onName={async (n) => {
+                    if (n === home) return setPop(null)
+                    if (await post('rename', { project: where.project, canvas: home, to: n })) location.hash = `${where.project}/${n}${where.canvas.slice(home.length)}`, refresh()
                   }} />}
               </div>
             )}
@@ -1630,7 +1728,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
 
             {linksOn && !(pop === 'notes' || pop === 'look' || (pop && typeof pop === 'object')) && <LinksPanel where={where} id={one?.id} rev={state.rev} arrows={one ? tiesOf(one.id, true) : []} onGo={openRef} onFollow={(t, from) => void follow_(t, from ?? one?.id)} onAll={() => setSel([])} onMap={() => setDialog('linkmap')} onClose={() => setLinksOn(false)} />}
             {pop === 'notes' && <NotesPanel project={where.project} notes={state.notes} onSave={async (text) => !!(await post('notes', { ...where, text }))} onClose={() => setPop(null)} />}
-            {pop === 'look' && <LookPanel key={state.design} css={state.design} presets={info.presets} pics={info.chat ? pics : undefined} onSave={(css) => run({ op: 'design', css })} onClose={() => setPop(null)} />}
+            {pop === 'look' && <LookPanel key={state.design} css={state.design} presets={info.presets} onPictures={info.chat ? fromPicture : undefined} onSave={(css) => run({ op: 'design', css })} onClose={() => setPop(null)} />}
             {pop && typeof pop === 'object' && <CodePanel key={pop.code} id={pop.code} where={where} onSave={(html) => run({ op: 'html', id: pop.code, html })} onClose={() => setPop(null)} />}
           </>
         )}
@@ -1647,7 +1745,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       </div>
       <input ref={fileInput} type="file" multiple hidden onChange={(e) => (addFiles([...e.target.files!]), (e.target.value = ''))} />
       {!bare && (
-        <ChatPanel where={where} pics={pics} chats={state.chats} ready={info.chat} docked={chatOn} setDocked={(v) => (setChatOn(v), localStorage.setItem('skitter-dock', v ? '1' : '0'))} width={dockW} setWidth={(w) => (setDockW(Math.round(w)), localStorage.setItem('skitter-dock-w', String(Math.round(w))))} goName={goName} onConnect={() => setDialog('connect')} marks={marks.map((m) => m.id)} blank={!all.length && !sketches.some((d) => d.items.length)} about={chosen.map((i) => ({ id: i.id, title: linkName(i) === i.id ? kindOf(i.type) : linkName(i).slice(0, 40), image: i.type === 'image' }))} pick={pick} open={chat} setOpen={setChat}
+        <ChatPanel where={where} state={state} say={say} onVersion={(canvas, id) => goVersion(where, canvas, cam, id)} onSee={(ids) => fit(ids)} chats={state.chats} ready={info.chat} docked={chatOn} setDocked={(v) => (setChatOn(v), localStorage.setItem('skitter-dock', v ? '1' : '0'))} width={dockW} setWidth={(w) => (setDockW(Math.round(w)), localStorage.setItem('skitter-dock-w', String(Math.round(w))))} goName={goName} onConnect={() => setDialog('connect')} marks={marks.map((m) => m.id)} blank={!all.length && !sketches.some((d) => d.items.length)} about={chosen.map((i) => ({ id: i.id, title: linkName(i) === i.id ? kindOf(i.type) : linkName(i).slice(0, 40), image: i.type === 'image' }))} pick={pick} open={chat} setOpen={setChat} onFiles={(files) => addFiles(files)}
           onDrop={(id) => (leave(), setSel(id ? sel.filter((s) => s !== id) : []))} onClearPick={() => setPick(null)} onGo={(id) => { const a = parts.find((x) => x.id === id) ?? find(id); if (a) visit(a) }} />
       )}
       {!SHOT && <PeekCard where={where} off={!!inside || moving || step !== null} />}
@@ -1659,6 +1757,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       {dialog === 'commands' && (
         <Palette onClose={() => setDialog(null)} more={elsewhere} actions={[
           ...(sel.length ? selection.map((a) => ({ ...a, group: 'Selection' })) : []),
+          ...byFact.map((a) => ({ ...a, group: 'Cards' })),
           ...tools.map(([t, name, k, , sh]) => ({ name, keys: k, group: 'Draw', run: () => choose(t, sh) })),
           ...SHAPE_ICONS.filter(([k]) => !['round', 'diamond', 'ellipse'].includes(k)).map(([k, name]) => ({ name, group: 'Draw', run: () => choose('shape', k) })),
           { name: 'Insert a link or file', keys: 'I', group: 'Draw', run: () => setPop('insert') },
@@ -1669,7 +1768,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
           ...parts.filter((a) => a.name).flatMap((a) => [{ name: a.name, group: 'Places', run: () => visit(a) }, ...a.sections.map((s) => ({ name: s.title || 'Section', group: `Places, ${a.name}`, run: () => visit(s) }))]),
           { name: 'New canvas', group: pretty(where.project), run: () => setPop('canvas') }, { name: 'All projects', group: 'Go to', run: () => (location.hash = '') },
           ...all.filter((i) => i.text || i.title).map((i) => ({ name: (i.text || i.title).slice(0, 70), group: `${NAMES[i.shape ?? ''] ?? i.type} on this canvas`, run: () => (setSel([i.id]), cam.fly(i, 160, 1.1)) })),
-          ...info.tree.flatMap((t) => t.canvases.map((c) => ({ name: pretty(c.name), group: pretty(t.project), off: t.project === where.project && c.name === where.canvas, run: () => (location.hash = `${t.project}/${c.name}`) }))),
+          ...info.tree.flatMap((t) => t.canvases.map((c) => ({ name: pretty(c.name), group: pretty(t.project), off: t.project === where.project && c.name === home, run: () => (location.hash = `${t.project}/${c.name}`) }))),
         ]} />
       )}
     </main>
@@ -1687,7 +1786,7 @@ function Welcome() {
   return (
     <div className="hello">
       <Dunes className="at-board" />
-      <div className="hint"><svg viewBox="0 0 60 70" aria-hidden><path d="M12 66C40 60 46 36 34 8M22 20L34 7L45 22" /></svg><span>Pick a shape and drag</span></div>
+      <div className="draw-hint"><svg viewBox="0 0 60 70" aria-hidden><path d="M12 66C40 60 46 36 34 8M22 20L34 7L45 22" /></svg><span>Pick a shape and drag</span></div>
       <h1>Draw it, drop it in, or ask for it</h1>
       <p>Double-click anywhere to type. Paste a link, a picture or a file. It all goes on the canvas.</p>
     </div>

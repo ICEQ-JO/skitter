@@ -42,7 +42,9 @@ function groups(all: Item[], arrows: Arrow[]): Item[][] {
     if (!free(i) || (!light(i) && i.type !== 'audio') || tied.has(i)) continue
     const others = items.filter((o) => o !== i && !boxed.has(o))
     // A heading belongs to what is under it.
-    const under = heading(i) ? others.filter((o) => !heading(o) && o.y >= i.y && o.y - i.y - i.h < 320 && o.x < i.x + Math.max(i.w, 900) && o.x + o.w > i.x) : others.filter((o) => !heading(o))
+    // It reaches no further than the next heading on its line.
+    const end = heading(i) ? Math.min(i.x + Math.max(i.w, 900), ...others.filter((h) => heading(h) && h.x > i.x && Math.abs(h.y - i.y) < i.h).map((h) => h.x)) : 0
+    const under = heading(i) ? others.filter((o) => !heading(o) && o.y >= i.y && o.y - i.y - i.h < 320 && o.x < end && o.x + o.w > i.x) : others.filter((o) => !heading(o))
     const best = heading(i) ? reading(under)[0] : under.toSorted((a, b) => gap(i, a) - gap(i, b))[0]
     if (best && (heading(i) || gap(i, best) < NEAR)) join(i, best)
   }

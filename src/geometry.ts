@@ -7,6 +7,7 @@ export const SIDES: Side[] = ['top', 'right', 'bottom', 'left']
 const DIR: Record<Side, P> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }
 
 export const sidePoint = (r: Rect, s: Side, gap = 0): P => ({ x: r.x + r.w / 2 + DIR[s].x * (r.w / 2 + gap), y: r.y + r.h / 2 + DIR[s].y * (r.h / 2 + gap) })
+export const hits = (a: Rect, b: Rect, pad = 0) => a.x < b.x + b.w + pad && a.x + a.w + pad > b.x && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y
 export const middle = (r: Rect): P => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 })
 
 /** The two sides that face each other best. */
@@ -115,3 +116,26 @@ export const inside = (o: Rect, r: Rect) => r.x >= o.x && r.y >= o.y && r.x + r.
 
 /** How long text is, counted in Latin letters. Chinese, Japanese, Korean and emoji take nearly twice the room, and marks take none. */
 export const wide = (s: string) => [...s].reduce((n, c) => n + (/\p{Mn}/u.test(c) ? 0 : /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1faff}\u{20000}-\u{3fffd}]/u.test(c) ? 1.8 : 1), 0)
+
+export const bounds = (r: Rect[]): Rect | null => {
+  if (!r.length) return null
+  const x = Math.min(...r.map((b) => b.x))
+  const y = Math.min(...r.map((b) => b.y))
+  return { x, y, w: Math.max(...r.map((b) => b.x + b.w)) - x, h: Math.max(...r.map((b) => b.y + b.h)) - y }
+}
+
+/** New places along one axis, keeping the outer two and with equal gaps between neighbours. */
+export const spread = (items: Rect[], axis: 'x' | 'y'): number[] => {
+  const out = items.map((r) => r[axis])
+  if (items.length < 3) return out
+  const size = axis === 'x' ? 'w' : 'h'
+  const order = items.map((_, i) => i).sort((a, b) => items[a][axis] - items[b][axis])
+  const [first, last] = [items[order[0]], items[order.at(-1)!]]
+  const gap = (last[axis] + last[size] - first[axis] - items.reduce((n, r) => n + r[size], 0)) / (items.length - 1)
+  let at = first[axis] + first[size] + gap
+  for (const i of order.slice(1, -1)) {
+    out[i] = Math.round(at)
+    at += items[i][size] + gap
+  }
+  return out
+}

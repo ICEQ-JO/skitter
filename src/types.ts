@@ -33,6 +33,11 @@ export type Item = {
   pts?: number[] // pen strokes: x, y, pressure, measured from the item's corner
   group?: string
   card?: boolean // a shape: the first line of text is a name, the rest explains it. Text or a note that is one link: a picture of what it leads to
+  // Facts, such as status: todo. paint: the fact its color follows. column: a section that stands for one value of a fact.
+  facts?: Record<string, string>
+  paint?: string
+  column?: { board: string; by: string; is: string }
+  plan?: string // stands for a part that is not made yet: the message whose plan it belongs to
   // Presenting. Only on what names a stop.
   turn?: number // its place, when people changed the order
   skip?: boolean // left out of the talk, or put in when false
@@ -61,14 +66,49 @@ export type Doc = { items: Item[]; arrows: Arrow[] }
 /** who tells agents apart, so each hears about what the others did. */
 export type Entry = { rev: number; by: By; who?: string; id: string; text: string; content?: boolean; at: number }
 
-export type Msg = { role: By; text: string; steps?: { name: string; detail: string }[]; about?: string[]; pictures?: string[]; marks?: { id: string; text: string; on?: string }[]; error?: boolean; secs?: number; tokens?: { fresh: number; cached: number; out: number }; made?: { id: string; name: string }[]; undo?: boolean; brain?: Brain; model?: string }
+export type Tokens = { fresh: number; cached: number; out: number }
+/** ids: what it was about on the canvas, so people can go there. */
+export type Step = { name: string; detail: string; ids?: string[] }
+/** What a person sends. pics are files in the canvas's .chat folder. plan: show a plan first. go: make the plan of that message. */
+export type Said = { text: string; about?: string[]; marks?: { id: string; text: string; on?: string }[]; pics?: string[]; pick?: string; plan?: boolean; go?: string }
+/** One of several agents that each drew their own answer. ids: what it drew, name: how it differs, in its own words. */
+export type Way = { chat: string; name?: string; busy?: boolean; status?: string; error?: string; ids: string[] }
+export type Msg = Said & {
+  id: string; role: By; at?: number
+  steered?: boolean // said while the agent was working, and heard in the middle of it
+  steps?: Step[]; error?: boolean; stopped?: boolean; secs?: number; tokens?: Tokens
+  made?: { id: string; name: string }[]
+  undo?: boolean // what it did to the canvas can be taken back
+  ways?: Way[] // drawn side by side, to keep one of
+  kept?: string // the way that was kept, by its chat
+  back?: boolean // the ways that went can still be brought back
+  brain?: Brain; model?: string; effort?: Effort
+  point?: string // the agent's own name for this place in the conversation, to fork from
+}
 export type Brain = 'claude' | 'codex' | 'opencode'
-export type Model = { id: string; name: string; from?: string }
+/** off: it does not work in the chat. usual: what the agent uses when none is picked. */
+export type Model = { id: string; name: string; from?: string; free?: boolean; off?: boolean; usual?: boolean }
+export const EFFORTS = ['low', 'medium', 'high'] as const
+export type Effort = (typeof EFFORTS)[number]
 /** The session belongs to the agent that made it. */
-export type Chat = { id: string; title: string; brain?: Brain; session?: string; spent?: { fresh: number; cached: number; out: number }; msgs: Msg[]; busy?: boolean; status?: string }
+export type Chat = {
+  id: string; title: string; msgs: Msg[]; at?: number
+  brain?: Brain; model?: string; effort?: Effort
+  session?: string; spent?: Tokens
+  full?: number // how much of the agent's memory is used, 0 to 1
+  busy?: boolean; status?: string
+  queue?: (Said & { id: string })[] // sent while it was working, waiting for their turn
+  held?: boolean // the queue waits for the person, because a turn was stopped or failed
+  from?: { chat: string; msg: string } // copied from that thread: the last message they share
+  unnamed?: boolean // takes its name from the next thing that is said
+  fork?: { session: string; after?: string; before?: string } // the agent has not made its own copy yet
+  way?: { in: string; n: number; of: number } // works for one message in that thread, and is never shown as a thread
+}
 
+/** A copy of a canvas to try something else in, with the conversation that goes with it. */
+export type Version = { canvas: string; name: string; busy: boolean; waits?: boolean }
 /** v maps a frame id to a version, so the browser knows when to reload it. */
-export type State = { project: string; canvas: string; rev: number; doc: Doc; v: Record<string, string>; design: string; notes: string; canUndo: boolean; canRedo: boolean; log: Entry[]; chats: Chat[] }
+export type State = { project: string; canvas: string; rev: number; doc: Doc; v: Record<string, string>; design: string; notes: string; canUndo: boolean; canRedo: boolean; log: Entry[]; chats: Chat[]; versions: Version[]; before?: Version }
 /** What an agent is writing, before it is finished. html has only what can be shown already, code names the frames whose script is being written. */
 export type Draft = { chat: string; items: Item[]; arrows: Arrow[]; html: Record<string, string>; code?: string[] }
 /** from: the page that sent the values, so it does not hear itself. */
@@ -83,6 +123,8 @@ export type Op =
   | { op: 'arrow'; arrow: ArrowStyle & { id?: string; from: End; to: End } }
   | { op: 'set-arrow'; id: string; props: ArrowStyle & { from?: End; to?: End } }
   | { op: 'arrange'; ids: string[]; as: Arrange }
+  | { op: 'group'; ids: string[]; by: string }
+  | { op: 'paint'; ids: string[]; by: string } // by '': the colors stay and follow nothing
   | { op: 'order'; ids: string[]; to: 'front' | 'back' }
   | { op: 'design'; css: string }
 

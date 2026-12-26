@@ -24,7 +24,7 @@ const withPage = <T>(use: (page: Page) => Promise<T>): Promise<T> => {
 }
 async function openPage<T>(use: (page: Page) => Promise<T>) {
   const exe = findChrome()
-  if (!exe) throw new Oops('Screenshots need Chrome, Chromium or Edge. Set SKITTER_CHROME to its path.')
+  if (!exe) throw new Oops('Pictures need Chrome, Chromium or Edge on this computer. If you have one, set SKITTER_CHROME to its path.')
   browser ??= import('puppeteer-core').then((p) => p.default.launch({ executablePath: exe, headless: true, args: ['--hide-scrollbars', '--mute-audio'] }))
   clearTimeout(idle)
   let page
@@ -65,16 +65,22 @@ async function calm(page: Page, take: () => Promise<string>) {
   }
 }
 
-/** A small JPEG of a page, plus any script errors, so the agent can check its own work. */
-export async function shoot(url: string, w: number, h: number, max = 1000) {
-  if (inApp) return shootInApp(url, w, h, max)
+/** A small JPEG of a page, plus any script errors, so the agent can check its own work. With `whole` a PNG of all of it, for people. clear: nothing behind it. */
+export async function shoot(url: string, w: number, h: number, max = 1000, whole?: { clear: boolean }): Promise<{ data: string; errors: string[]; over?: number; wide?: number }> {
+  if (inApp) return shootInApp(url, w, h, max, whole && { png: true, clear: whole.clear })
   return withPage(async (page) => {
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(String((e as Error).message ?? e)))
+    if (whole) {
+      await page.setViewport({ width: w, height: h, deviceScaleFactor: 1 })
+      await settle(page, url)
+      return { data: await calm(page, () => page.screenshot({ type: 'png', omitBackground: whole.clear, encoding: 'base64' })), errors }
+    }
     await page.setViewport({ width: Math.round(w), height: Math.min(4000, Math.round(h)), deviceScaleFactor: Math.min(1, max / Math.max(w, Math.min(h, 4000))) })
     await settle(page, url)
     const over = await page.evaluate('document.body.scrollHeight - innerHeight') as number
-    return { data: await calm(page, () => page.screenshot({ type: 'jpeg', quality: 72, encoding: 'base64' })), errors, over }
+    const wide = await page.evaluate('document.documentElement.scrollWidth - innerWidth') as number
+    return { data: await calm(page, () => page.screenshot({ type: 'jpeg', quality: 72, encoding: 'base64' })), errors, over, wide }
   })
 }
 
