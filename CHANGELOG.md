@@ -2,6 +2,16 @@
 
 What people will notice in each version. The newest is first.
 
+## Next
+
+- **Cards know their facts.** Give a card a status, an owner or anything else, with **Facts** in the bar above what is selected. Then put cards in columns, or color them, by any of these. Drop a card in another column and its fact changes.
+- Agents change many cards with one short line, so grouping or coloring 64 cards takes about 8 seconds. They also hear when a section is left empty.
+- Align right and bottom, and space things evenly, from the menu of what is selected.
+- Round charts fill the space they are given, and can be read from a distance.
+- Paste a Mermaid flowchart and it becomes shapes and arrows you can move. **Copy as Mermaid**, in the menu of selected shapes, writes it back for a README.
+- New things use the width: what an agent adds goes beside what is there, then on a new row, so a canvas grows about as wide as a screen instead of into one tall column.
+- A frame that grows a lot no longer covers what is further down.
+
 ## 0.8.1, 26 December 2026
 
 - OpenCode in the chat: the list shows only models that can draw, says which are free, and is complete each time. OpenCode's own free models only work inside OpenCode, so they are greyed out. When your usual model is one of those, Default is too.

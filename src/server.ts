@@ -189,6 +189,7 @@ const server = http.createServer(async (req, res) => {
     switch (a) {
       case 'create': return json({ ok: true })
       case 'ops': return json({ ids: board.apply(d.ops as Op[], 'user'), links: board.followed, rev: board.side.rev })
+      case 'mermaid': return json(agent.paste(board, String(d.text ?? ''), { x: Number(d.at?.x) || 0, y: Number(d.at?.y) || 0 }))
       case 'link-mention': return json({ ok: linkMention(board, String(d.id), store.get(d.to.project, d.to.canvas), d.to.id, store.links(d).go) })
       case 'live': board.hearLive(d.lives ?? {}, String(d.from)); return json({ ok: true })
       case 'undo':

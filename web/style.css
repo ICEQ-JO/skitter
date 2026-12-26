@@ -266,7 +266,8 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .edge.l { left: calc(-6px * var(--ik)); } .edge.r { right: calc(-6px * var(--ik)); }
 
 .facts { position: absolute; left: 16px; right: 16px; bottom: 10px; display: flex; gap: 5px; overflow: hidden; pointer-events: none; font: 500 12.5px/20px 'Onest Variable', sans-serif; color: var(--ink); }
-.facts span { flex: 0 1 auto; min-width: 28px; padding: 0 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 3px; background: color-mix(in oklab, currentColor 9%, transparent); }
+.facts span { flex: none; max-width: 60%; padding: 0 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 3px; background: color-mix(in oklab, currentColor 9%, transparent); }
+.facts span:last-child { flex-shrink: 1; min-width: 28px; }
 .facts i { font-style: normal; opacity: 0.65; }
 .words.has-facts { padding-bottom: 26px; }
 .words:not(.in-round, .in-rect) .facts { justify-content: center; }

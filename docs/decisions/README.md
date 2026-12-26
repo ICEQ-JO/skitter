@@ -16,5 +16,6 @@ Why Skitter is the way it is. If you want to change one of these, open an idea f
 | 10 | [The chat keeps its agent open](0010-chat-stays-open.md) | You can steer it, stop it and fork it |
 | 11 | [Sent as a file](0011-sent-as-a-file.md) | Anyone can open it, and nobody has to host it |
 | 12 | [Another way is a copy of the canvas](0012-versions-are-copies.md) | The chat and the canvas always match |
+| 13 | [Facts live on the cards](0013-facts-on-cards.md) | A board you can still draw on, and agents can sort it with one line |
 
 To add one: the next number, one page at most, with **Decided**, **Why** and **What it costs us**.

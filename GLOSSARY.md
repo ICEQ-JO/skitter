@@ -22,6 +22,10 @@ One word for each thing, in the code, the app, the docs and issues. If the right
 
 **Value**: a named number, word or choice that a frame sends along its arrows, such as `light` 70. Not "variable" or "state".
 
+**Fact**: a small named thing a card knows, such as `status: todo`. Shown under its text. Not "property", "field" or "tag".
+
+**Column**: a section that stands for one fact. A card dropped in it takes the fact.
+
 **Section**: a named area. What is inside moves with it, and it is one stop when you present, unless the canvas has slides.
 
 **Talk**: what is shown when you present, made of **stops**: a slide, a section, a diagram or a frame. Not "slideshow" or "deck", which is only in code.

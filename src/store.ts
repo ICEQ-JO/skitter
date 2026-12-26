@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { areas, mini, nameOf, slides } from './areas.ts'
+import { areas, heading, mini, nameOf, slides } from './areas.ts'
 import { cachedText } from './files.ts'
 import { keep, relinked, Web, type Links, type Relink } from './backlinks.ts'
 import { eachText } from './html.ts'
@@ -22,6 +22,8 @@ export class Oops extends Error {}
 const hash = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 10)
 const GAP = 80
 const WIRED = 150 // between live frames, so the values on an arrow can be read
+const ROW = GAP * 2 // between rows of new blocks, wider than the gaps inside a diagram, so a row can be told apart
+const FAR = 1000 // what stands further than this from the rest does not decide where new things go
 const LIVE = /\blive\(|<(input|select|textarea|output)\b[^>]*\bname=/i
 
 export type Snap = { doc: Doc; html: Record<string, string> }
@@ -53,6 +55,42 @@ function clear(doc: Doc, item: Item) {
       if (!things.some((o) => hits(o, at, 64))) return { x: at.x, y: at.y }
     }
   return { x: item.x, y: item.y }
+}
+
+/** Moves a place along, or down, until nothing is in the way. */
+function past(doc: Doc, at: { x: number; y: number }, { w, h }: Item, gap: number, down = false) {
+  for (let o; (o = doc.items.find((o) => hits(o, { ...at, w, h }, 20))); )
+    if (down) at.y = o.y + o.h + gap
+    else at.x = o.x + o.w + gap
+  return at
+}
+
+/**
+ * A place for something new that belongs nowhere: after the last row, or in a row under everything, so a canvas grows as wide as a screen.
+ * The new thing's size has no say, so a sketch of it stands where it will.
+ */
+function open(doc: Doc, item: Item) {
+  let groups: Item[][] = []
+  for (const i of doc.items.filter((i) => i.type !== 'mark')) {
+    const by = groups.filter((g) => g.some((o) => hits(o, i, FAR)))
+    groups = [...groups.filter((g) => !by.includes(g)), [...by.flat(), i]]
+  }
+  const main = groups.reduce((a, b) => (b.length >= a.length ? b : a)).sort((a, b) => a.y - b.y)
+  let [top, bottom] = [main[0].y, main[0].y]
+  for (const i of main) {
+    if (i.y - bottom > WIRED) top = i.y
+    bottom = Math.max(bottom, i.y + i.h)
+  }
+  const row = main.filter((i) => i.y >= top)
+  const left = Math.min(...main.map((i) => i.x))
+  const last = row.reduce((a, b) => (b.x + b.w > a.x + a.w ? b : a))
+  const end = last.x + last.w
+  // What a heading is about goes under it.
+  const head = item.type !== 'text' && heading(last) && !main.some((o) => o.y >= last.y + last.h && o.x < end && o.x + o.w > last.x)
+  const down = head || end - left >= (bottom - main[0].y) * 1.3 + 1000
+  const at = head ? { x: last.x, y: last.y + last.h + GAP } : down ? { x: left, y: bottom + ROW } : { x: end + GAP, y: top }
+  // Only what stands far off can still be in the way.
+  return past(doc, at, item, GAP, down)
 }
 
 /** Say what a pen stroke was drawn on, so an agent knows without seeing it. */
@@ -749,7 +787,7 @@ export class Board {
     this.push('user', [])
   }
 
-  /** New things go beside what they relate to, or in a row under everything else. */
+  /** New things go beside what they relate to, or where there is room in reading order. */
   private spot(doc: Doc, item: Item, near: string | undefined, batch: Item[], gap = GAP) {
     const small = item.type === 'note' || item.type === 'text'
     if (near) {
@@ -774,16 +812,14 @@ export class Board {
       if (n.type === 'text' && !small && below.far < 900) return below.at
       return right.far > 900 && below.far < right.far ? below.at : right.at
     }
-    const things = doc.items.filter((i) => i.type !== 'mark')
-    if (!things.length) return { x: 0, y: 0 }
+    if (!doc.items.some((i) => i.type !== 'mark')) return { x: 0, y: 0 }
     const last = batch.at(-1)
-    const left = Math.min(...things.map((i) => i.x))
     if (last) {
       const row = batch.filter((b) => b.y === last.y)
       const x = last.x + last.w + gap
-      if (x + item.w - row[0].x <= 4400) return { x, y: last.y }
+      if (x + item.w - row[0].x <= 4400) return past(doc, { x, y: last.y }, item, gap)
     }
-    return { x: left, y: Math.max(...things.map((i) => i.y + i.h)) + (small ? GAP : GAP * 1.5) }
+    return open(doc, item)
   }
 
   /** Refuse to overwrite something the user edited that the agent has not seen. */
@@ -831,11 +867,13 @@ export class Board {
     const housed = inColumn(doc, me)
     me.h = h
     if (housed) return 'grown' // its column makes room
+    // What was below stays below, also when what stood above it has just been pushed past it.
+    const was = new Map(doc.items.map((o) => [o, o.y]))
     const queue = [me]
     for (let n = 0; queue.length && n < 300; n++) {
       const top = queue.shift()!
       for (const o of doc.items)
-        if (o !== top && o !== me && o.type !== 'section' && !loose(o) && clear.includes(o.id) && o.y > top.y && hits(top, o)) {
+        if (o !== top && o !== me && o.type !== 'section' && !loose(o) && clear.includes(o.id) && was.get(o)! > was.get(top)! && hits(top, o)) {
           o.y = top.y + top.h + GAP
           queue.push(o)
         }

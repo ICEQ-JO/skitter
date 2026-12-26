@@ -7,7 +7,7 @@ import { COLORS, FILLS, SHAPES, type Arrange, type ArrowStyle, type Doc, type It
 
 export type Node = { id: string; text: string; style: Partial<Item>; explicit: boolean }
 export type Link = { from: string; to: string } & ArrowStyle
-export type Parsed = { nodes: Node[]; links: Link[]; groups: { title: string; ids: string[]; color?: string }[]; down: boolean }
+export type Parsed = { nodes: Node[]; links: Link[]; groups: { title: string; ids: string[]; color?: string; id?: string }[]; down: boolean }
 
 const has = <T extends string>(l: readonly T[], w: string): w is T => (l as readonly string[]).includes(w)
 const LINES = ['curve', 'straight', 'elbow'] as const

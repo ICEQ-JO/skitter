@@ -123,3 +123,19 @@ export const bounds = (r: Rect[]): Rect | null => {
   const y = Math.min(...r.map((b) => b.y))
   return { x, y, w: Math.max(...r.map((b) => b.x + b.w)) - x, h: Math.max(...r.map((b) => b.y + b.h)) - y }
 }
+
+/** New places along one axis, keeping the outer two and with equal gaps between neighbours. */
+export const spread = (items: Rect[], axis: 'x' | 'y'): number[] => {
+  const out = items.map((r) => r[axis])
+  if (items.length < 3) return out
+  const size = axis === 'x' ? 'w' : 'h'
+  const order = items.map((_, i) => i).sort((a, b) => items[a][axis] - items[b][axis])
+  const [first, last] = [items[order[0]], items[order.at(-1)!]]
+  const gap = (last[axis] + last[size] - first[axis] - items.reduce((n, r) => n + r[size], 0)) / (items.length - 1)
+  let at = first[axis] + first[size] + gap
+  for (const i of order.slice(1, -1)) {
+    out[i] = Math.round(at)
+    at += items[i][size] + gap
+  }
+  return out
+}

@@ -1,12 +1,14 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { heading } from './areas.ts'
 import { deck, holds } from './deck.ts'
 import { PRESETS } from './design.ts'
-import { cardSize, headSize, layoutBoard, layoutFlow, parseDiagram, sizeFor } from './diagram.ts'
+import { cardSize, headSize, layoutBoard, layoutFlow, parseDiagram, sizeFor, type Parsed } from './diagram.ts'
 import { factful } from './facts.ts'
+import { fromMermaid } from './mermaid.ts'
 import { keep, pictureType, textOf, toPdf, typeOf } from './files.ts'
-import { inside, type Rect } from './geometry.ts'
+import { bounds, inside, type P, type Rect } from './geometry.ts'
 import { tellValues } from './live.ts'
 import { idOf } from './names.ts'
 import { article, download, nameOf, preview, recognise, CARD, PAGE } from './links.ts'
@@ -162,16 +164,16 @@ function arrows(list: string[] = []): Op[] {
     return links.map((arrow): Op => ({ op: 'arrow', arrow }))
   })
 }
-const parsed = (text: string) => {
+const parsed = <T extends Parsed = Parsed>(text: string, read = parseDiagram as (text: string) => T): T => {
   try {
-    return parseDiagram(text)
+    return read(text)
   } catch (e) {
     throw new Oops((e as Error).message)
   }
 }
 
 /** Text in, native shapes out. Names that already exist are updated or linked to, never duplicated or moved. */
-type Drawing = { title?: string; near?: string; x?: number; y?: number; clean?: boolean; line?: 'curve' | 'straight' | 'elbow' }
+type Drawing = { title?: string; near?: string; x?: number; y?: number; clean?: boolean; line?: 'curve' | 'straight' | 'elbow'; mid?: P }
 export async function diagram(b: Board, text: string, o: Drawing = {}) {
   const ops = drawing(b, text, o)
   const rev = b.side.rev
@@ -185,8 +187,16 @@ const around = (l: { from: string; to: string }, get: (id: string) => Rect | und
   return { fromSide: s, toSide: s } as const
 }
 
-export function drawing(b: Board, text: string, o: Drawing = {}): Op[] {
-  const d = parsed(text)
+/** A Mermaid flowchart a person pasted, around the spot they are looking at. One step to undo. */
+export function paste(b: Board, text: string, mid: P) {
+  const { items, arrows } = b.snap.doc
+  const d = parsed(text, (t) => fromMermaid(t, new Set([...items, ...arrows].map((i) => i.id))))
+  const ids = b.apply(drawing(b, d, { mid, title: d.title }), 'user')
+  return { ids, box: bounds(b.snap.doc.items.filter((i) => ids.includes(i.id))) }
+}
+
+export function drawing(b: Board, text: string | Parsed, o: Drawing = {}): Op[] {
+  const d = typeof text === 'string' ? parsed(text) : text
   if (!d.nodes.length) throw new Oops('The diagram is empty.')
   const have = new Map(b.snap.doc.items.map((i) => [i.id, i]))
   // A new card never takes over something that already has its name, and neither does one of several directions.
@@ -211,7 +221,10 @@ export function drawing(b: Board, text: string, o: Drawing = {}): Op[] {
   const boxes = fresh.map((n) => ({ ...n, ...(n.style.card ? cardSize(n.text, n.style.facts) : sizeFor(n.text, n.style.size, n.style.shape, n.style.facts)) }))
   const groups = d.groups.map((g) => ({ ...g, ids: g.ids.filter((id) => boxes.some((x) => x.id === id)) }))
   // Things without arrows are a collection, not a flow. They go on a board below any flow.
-  const linked = new Set(d.links.flatMap((l) => [l.from, l.to]))
+  // An arrow to a whole group pulls on its first box, for the layout.
+  const first = (id: string) => d.groups.find((g) => g.id === id)?.ids[0] ?? id
+  const wires = d.links.map((l) => ({ ...l, from: first(l.from), to: first(l.to) }))
+  const linked = new Set(wires.flatMap((l) => [l.from, l.to]))
   const flowing = new Set(groups.filter((g) => g.ids.some((id) => linked.has(id))).flatMap((g) => g.ids))
   const loose = boxes.filter((x) => !linked.has(x.id) && !flowing.has(x.id))
   const inGroup = new Set(groups.flatMap((g) => g.ids))
@@ -219,7 +232,7 @@ export function drawing(b: Board, text: string, o: Drawing = {}): Op[] {
   const rest = loose.filter((x) => !inGroup.has(x.id))
   for (let i = 0, per = Math.max(1, Math.ceil(Math.sqrt(rest.length / 1.6))); i < rest.length; i += per) sets.push(rest.slice(i, i + per))
   const flow = boxes.filter((x) => !loose.includes(x))
-  const pos = flow.length ? layoutFlow(flow, d.links, d.down, groups.map((g) => g.ids)) : new Map<string, { x: number; y: number }>()
+  const pos = flow.length ? layoutFlow(flow, wires, d.down, groups.map((g) => g.ids)) : new Map<string, { x: number; y: number }>()
   if (sets.length) {
     const under = flow.length ? Math.max(...flow.map((x) => pos.get(x.id)!.y + x.h)) + 160 : 0
     for (const [id, p] of layoutBoard(sets)) pos.set(id, { x: p.x, y: p.y + under })
@@ -232,13 +245,14 @@ export function drawing(b: Board, text: string, o: Drawing = {}): Op[] {
     const head = o.title ? big + 52 : 0
     // Grow out of what it connects to, or take open space.
     const kin = o.near ?? d.links.map((l) => (have.has(l.from) && !have.has(l.to) ? l.from : have.has(l.to) && !have.has(l.from) ? l.to : '')).find(Boolean)
-    const at = Number.isFinite(o.x) && Number.isFinite(o.y) ? { x: o.x!, y: o.y! } : b.place({ w: w + pad * 2, h: h + pad * 2 + head }, kin)
+    const [wide, tall] = [w + pad * 2, h + pad * 2 + head]
+    const at = o.mid ? { x: Math.round(o.mid.x - wide / 2), y: Math.round(o.mid.y - tall / 2) } : Number.isFinite(o.x) && Number.isFinite(o.y) ? { x: o.x!, y: o.y! } : b.place({ w: wide, h: tall }, kin)
     if (o.title) ops.push({ op: 'add', item: { id: `${idOf(o.title)}-title`, type: 'text', text: o.title, x: at.x, y: at.y, ...headSize(o.title, big), size: big, auto: true, ...(o.clean && { font: 'clean' }) } })
     for (const g of groups) {
       if (!g.ids.length) continue
       const inside = boxes.filter((x) => g.ids.includes(x.id)).map((x) => ({ ...pos.get(x.id)!, w: x.w, h: x.h }))
       const [x, y] = [Math.min(...inside.map((i) => i.x)), Math.min(...inside.map((i) => i.y))]
-      ops.push({ op: 'add', item: { type: 'section', id: idOf(g.title), title: g.title, color: g.color, x: at.x + pad + x - mx - 30, y: at.y + pad + head + y - my - 34, w: Math.max(...inside.map((i) => i.x + i.w)) - x + 60, h: Math.max(...inside.map((i) => i.y + i.h)) - y + 64 } })
+      ops.push({ op: 'add', item: { type: 'section', id: g.id ?? idOf(g.title), title: g.title, color: g.color, x: at.x + pad + x - mx - 30, y: at.y + pad + head + y - my - 34, w: Math.max(...inside.map((i) => i.x + i.w)) - x + 60, h: Math.max(...inside.map((i) => i.y + i.h)) - y + 64 } })
     }
     for (const n of boxes) {
       const p = pos.get(n.id)!
@@ -357,12 +371,15 @@ export async function edit(b: Board, changes: Change[] = [], links?: string[], a
   }
   const rev = b.side.rev
   const full = (items: Item[]) => items.filter((s) => s.type === 'section' && items.some((i) => i !== s && i.type !== 'mark' && inside(s, i))).map((s) => s.id)
-  const was = full(b.snap.doc.items)
+  // Headings too, when what they were about has gone.
+  const about = (items: Item[]) => items.filter((h) => heading(h) && items.some((i) => !heading(i) && i.type !== 'mark' && i.y >= h.y && i.y - h.y - h.h < 320 && i.x < h.x + Math.max(h.w, 400) && i.x + i.w > h.x)).map((h) => h.id)
+  const was = [...full(b.snap.doc.items), ...about(b.snap.doc.items)]
   const touched = b.apply([...ops, ...arrows(links)], 'agent')
   const now = b.snap.doc.items
-  const empty = was.filter((id) => !full(now).includes(id) && now.some((s) => s.id === id && !s.column))
+  const held = [...full(now), ...about(now)]
+  const empty = was.filter((id) => !held.includes(id) && now.some((s) => s.id === id && !s.column))
   const by = note.cards?.group
-  const more = join(by ? `In columns by ${by}: ${now.filter((s) => s.column?.by === by.trim().toLowerCase()).map((s) => `${s.id} (${now.filter((i) => factful(i) && inside(s, i)).length})`).join(', ')}` : '', empty.length ? `Nothing is left in ${empty.join(', ')}. Delete what is not needed.` : '')
+  const more = join(by ? `In columns by ${by}: ${now.filter((s) => s.column?.by === by.trim().toLowerCase()).map((s) => `${s.id} (${now.filter((i) => factful(i) && inside(s, i)).length})`).join(', ')}` : '', empty.length ? `Nothing is left in or under ${empty.join(', ')}. Delete what is not needed.` : '')
   if (!note.talk) return memorize(), join(await finish(b, touched, rev), more)
   const said = touched.length ? join(await finish(b, touched, rev), more) : ''
   const plan = talk(b, note.talk)
