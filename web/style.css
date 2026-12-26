@@ -349,6 +349,7 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .marquee, .pin.area { --dot: conic-gradient(from 270deg at calc(2px * var(--ik)) calc(2px * var(--ik)), currentColor 90deg, transparent 0); }
 .marquee.shape { border-width: calc(1.5px * var(--ik)); border-radius: 12px; }
 .marquee.ellipse { border-radius: 50%; }
+.marquee.diamond { border: 0; border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 
 /* ---------- floating controls ---------- */
 .ui { user-select: none; }

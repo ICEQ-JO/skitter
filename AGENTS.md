@@ -35,7 +35,7 @@ Before you start, read [docs/agents/working.md](docs/agents/working.md). Use the
 | `src/send.ts`, `src/obsidian.ts` | A canvas as one file and back, and canvases from Obsidian |
 | `src/frame.js`, `src/links.ts`, `src/files.ts`, `src/shot.ts` | Inside frames, web links, documents, screenshots |
 | `web/board.tsx`, `web/home.tsx`, `web/chat/` | The canvas, the home page and the chat |
-| `web/pointer.ts` | The tools you draw and drag with |
+| `web/pointer.ts` | The tools you draw and drag with. `src/rough.ts` sees what a rough stroke was meant to be |
 | `web/updates.ts` | What an open canvas hears from the server, and whether it is still there |
 | `desktop/`, `site/`, `test/` | The app, the landing page, the tests |
 

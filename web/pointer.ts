@@ -1,6 +1,7 @@
 // What a press on the canvas does while it is held: each tool, and what it shows before anything is saved.
 import { useRef, useState, type RefObject } from 'react'
 import { inside as holds, route, SIDES, sidePoint, type P } from '../src/geometry.ts'
+import { meant } from '../src/rough.ts'
 import type { Arrow, Doc, End, Item, Op, ShapeKind, Side } from '../src/types.ts'
 import { brush, only } from './brush.ts'
 import { bounds, type Camera, type Rect } from './camera.ts'
@@ -8,7 +9,7 @@ import type { Look } from './panels.tsx'
 
 export type Tool = 'select' | 'hand' | 'shape' | 'arrow' | 'line' | 'pen' | 'text' | 'note' | 'section' | 'eraser' | 'mark'
 export type Wire = { from: End; to: End; id?: string; fromSide?: Side; toSide?: Side; line?: Arrow['line']; end?: Arrow['end'] }
-export type Drag = { move?: (p: P, e: PointerEvent) => void; up?: (p: P, e: PointerEvent, moved: boolean) => void }
+export type Drag = { move?: (p: P, e: PointerEvent) => void; up?: (p: P, e: PointerEvent, moved: boolean) => void; stop?: () => void } // stop: it came to nothing, such as when a second finger joined
 
 export const RATIO = new Set(['image', 'video', 'youtube', 'ink', 'text'])
 export const hit = (i: Rect, p: P, pad = 0) => p.x >= i.x - pad && p.x <= i.x + i.w + pad && p.y >= i.y - pad && p.y <= i.y + i.h + pad
@@ -26,7 +27,7 @@ export function usePointer(cam: Camera, stage: RefObject<HTMLDivElement | null>,
   const [move, setMove] = useState<Record<string, Partial<Item>>>({}) // live drag, before it is saved
   const [moveArrow, setMoveArrow] = useState<Record<string, Partial<Arrow>>>({})
   const [guides, setGuides] = useState<Rect[]>([])
-  const [box, setBox] = useState<(Rect & { tool?: Tool }) | null>(null)
+  const [box, setBox] = useState<(Rect & { tool?: Tool; kind?: ShapeKind }) | null>(null)
   const [stroke, setStroke] = useState<number[] | null>(null)
   const [wire, setWire] = useState<Wire | null>(null)
   const [rubbed, setRubbed] = useState<string[]>([])
@@ -51,6 +52,7 @@ export function usePointer(cam: Camera, stage: RefObject<HTMLDivElement | null>,
         // Two fingers move and zoom, whatever the tool.
         if (m.pointerId !== e.pointerId) return
         pinched.current = true
+        g.stop?.()
         cam.pan((now.x - was.x) / 2, (now.y - was.y) / 2)
         cam.zoomAt((now.x + other.x) / 2, (now.y + other.y) / 2, Math.hypot(now.x - other.x, now.y - other.y) / Math.max(1, Math.hypot(was.x - other.x, was.y - other.y)))
       } else if (m.pointerId === e.pointerId && !pinched.current) {
@@ -67,6 +69,7 @@ export function usePointer(cam: Camera, stage: RefObject<HTMLDivElement | null>,
       fingers.current.delete(e.pointerId)
       touched.current = Date.now()
       if (pinched.current || u.type === 'pointercancel') {
+        g.stop?.()
         setBox(null), setStroke(null), setWire(null), setGuides([]), setMove({}), setMoveArrow({}), setRubbed([])
         if (!fingers.current.size) pinched.current = false
         return
@@ -143,8 +146,40 @@ export function drags(cam: Camera, { setMove, setMoveArrow, setGuides, setBox, s
   }
   const drawInk = (w0: P, e: React.PointerEvent): Drag => {
     const pts = [w0.x, w0.y, e.pressure || 0.5]
+    // Hold still at the end, and a rough box, circle, diamond, arrow or line becomes a real one.
+    let still = { x: e.clientX, y: e.clientY }
+    let wait: ReturnType<typeof setTimeout> | undefined
+    let real: Op | null = null
+    const color = () => only(brush('ink'), 'ink')
+    const see = () => {
+      const m = meant(Array.from({ length: pts.length / 3 }, (_, i) => ({ x: pts[i * 3] * cam.k, y: pts[i * 3 + 1] * cam.k })))
+      if (!m) return
+      if ('box' in m) {
+        const r = { x: m.box.x / cam.k, y: m.box.y / cam.k, w: m.box.w / cam.k, h: m.box.h / cam.k }
+        const shape = m.kind === 'rect' ? 'round' : m.kind
+        real = { op: 'add', item: { ...shapeItem(r, { ...brush('shape'), fill: 'none', ...color() }, shape) } }
+        setBox({ ...r, tool: 'shape', kind: shape })
+      } else {
+        const end = (p: P) => { const at = { x: Math.round(p.x / cam.k), y: Math.round(p.y / cam.k) }; const on = itemAt(at, 14); return { at, on: on?.type === 'section' ? undefined : on?.id } }
+        const [a, b] = [end(m.from), end(m.to)]
+        const loop = a.on === b.on
+        const [from, to]: End[] = [(!loop && a.on) || a.at, (!loop && b.on) || b.at]
+        real = { op: 'arrow', arrow: { ...only(brush('arrow'), 'arrow'), ...color(), id: fresh('arrow'), from, to, ...(m.kind === 'line' ? { line: 'straight' as const, start: 'none' as const, end: 'none' as const } : { end: 'arrow' as const }) } }
+        setWire({ from, to, ...(m.kind === 'line' && { line: 'straight', end: 'none' }) })
+      }
+      setStroke(null)
+    }
     return {
+      stop: () => clearTimeout(wait),
       move: (_, m) => {
+        // A hand is never quite still. Going on after all brings the pen line back.
+        const go = Math.hypot(m.clientX - still.x, m.clientY - still.y)
+        if (real ? go < 16 : go < 5) { if (real) return } else {
+          still = { x: m.clientX, y: m.clientY }
+          if (real) (real = null), setBox(null), setWire(null)
+          clearTimeout(wait)
+          wait = setTimeout(see, 500)
+        }
         for (const c of m.getCoalescedEvents?.().length ? m.getCoalescedEvents() : [m]) {
           const p = cam.toWorld(c.clientX, c.clientY)
           if (Math.hypot(p.x - pts.at(-3)!, p.y - pts.at(-2)!) * cam.k > 1.5) pts.push(p.x, p.y, c.pointerType === 'mouse' ? 0.5 : c.pressure)
@@ -152,11 +187,16 @@ export function drags(cam: Camera, { setMove, setMoveArrow, setGuides, setBox, s
         setStroke([...pts])
       },
       up: async () => {
+        clearTimeout(wait)
         if (pts.length >= 9) {
           const b = bounds(Array.from({ length: pts.length / 3 }, (_, i) => ({ x: pts[i * 3], y: pts[i * 3 + 1], w: 0, h: 0 })))!
-          await run({ op: 'add', item: { ...only(brush('ink'), 'ink'), type: 'ink', id: fresh('drawing'), x: Math.round(b.x), y: Math.round(b.y), w: Math.max(4, Math.round(b.w)), h: Math.max(4, Math.round(b.h)), pts: pts.map((v, i) => (i % 3 === 0 ? Math.round((v - b.x) * 10) / 10 : i % 3 === 1 ? Math.round((v - b.y) * 10) / 10 : Math.round(v * 100) / 100)) } })
+          const name = fresh('drawing')
+          await run({ op: 'add', item: { ...only(brush('ink'), 'ink'), type: 'ink', id: name, x: Math.round(b.x), y: Math.round(b.y), w: Math.max(4, Math.round(b.w)), h: Math.max(4, Math.round(b.h)), pts: pts.map((v, i) => (i % 3 === 0 ? Math.round((v - b.x) * 10) / 10 : i % 3 === 1 ? Math.round((v - b.y) * 10) / 10 : Math.round(v * 100) / 100)) } })
+          // A step of its own, so one undo gives the pen line back.
+          if (real) await run({ op: 'del', ids: [name] }, real)
         }
         setStroke(null)
+        if (real) setBox(null), setWire(null)
       },
     }
   }
