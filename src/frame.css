@@ -24,12 +24,14 @@ sk-chart .mark { fill: var(--fg); }
 sk-chart .hot { fill: var(--accent); }
 sk-chart polyline { fill: none; stroke: var(--fg); stroke-width: 2.5; }
 sk-chart .area { fill: var(--fg); opacity: 0.1; }
-sk-chart .donut { display: flex; align-items: center; gap: 32px; }
-sk-chart .donut svg { flex: 0 1 260px; min-width: 0; }
-sk-chart .arc { fill: none; stroke: color-mix(in oklab, var(--fg), var(--bg) calc(var(--i) * 70%)); stroke-width: 34; }
+sk-chart.donut-chart { height: 100%; flex: 1 1 auto; min-width: 0; }
+sk-chart .donut { display: flex; align-items: center; width: 100%; height: 100%; min-height: 150px; aspect-ratio: 800 / 340; container-type: size; }
+sk-chart .donut svg { display: block; flex: none; width: min(60cqw, 100cqh); height: min(60cqw, 100cqh); min-width: 0; overflow: visible; }
+sk-chart .arc { fill: none; stroke: color-mix(in oklab, var(--fg), var(--bg) var(--shade)); stroke-width: 34; }
 sk-chart .arc.hot { stroke: var(--accent); }
-sk-chart .donut ul { list-style: none; padding: 0; }
-sk-chart .donut li::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 9px; background: color-mix(in oklab, var(--fg), var(--bg) calc(var(--i) * 70%)); }
+sk-chart .donut ul { flex: 1 1 0; min-width: 0; list-style: none; padding: 0 0 0 clamp(10px, 2.4cqw, 40px); font-size: clamp(12px, min(2.2cqw, 5.5cqh), 34px); line-height: 1.3; overflow-wrap: anywhere; }
+sk-chart .donut li + li { margin-top: 0.25em; }
+sk-chart .donut li::before { content: ''; display: inline-block; width: 0.75em; height: 0.75em; margin-right: 0.5em; background: color-mix(in oklab, var(--fg), var(--bg) var(--shade)); }
 sk-chart .donut li.hot::before { background: var(--accent); }
 .sk-editing * { cursor: text !important; }
 .sk-editing .sk-over { outline: 1.5px dashed #ff4326 !important; outline-offset: 3px; }
