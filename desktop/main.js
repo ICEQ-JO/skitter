@@ -109,10 +109,10 @@ async function calm(contents) {
 }
 
 /** Pictures for agents and for sleeping pages, made by the app itself, so nobody needs Chrome. */
-async function shoot({ url, w, h, max, outside: web, tall }) {
+async function shoot({ url, w, h, max, outside: web, tall, png, clear }) {
   if (web ? !(await isPublic(url)) : !url.startsWith(`${BASE}/`)) throw new Error('not a page to take a picture of')
   const k = Math.min(1, max / Math.max(w, Math.min(h, 4000)))
-  const page = new BrowserWindow({ show: false, frame: false, useContentSize: true, width: Math.round(w), height: Math.min(4000, Math.round(h)), enableLargerThanScreen: true, webPreferences: { offscreen: true, sandbox: true, partition: web ? 'web-shots' : 'shots' } })
+  const page = new BrowserWindow({ show: false, frame: false, useContentSize: true, width: Math.round(w), height: Math.min(4000, Math.round(h)), enableLargerThanScreen: true, ...(clear && { transparent: true, backgroundColor: '#00000000' }), webPreferences: { offscreen: true, sandbox: true, partition: web ? 'web-shots' : 'shots' } })
   const errors = []
   try {
     page.webContents.setAudioMuted(true)
@@ -128,6 +128,13 @@ async function shoot({ url, w, h, max, outside: web, tall }) {
     if (web) page.webContents.session.webRequest.onBeforeRequest((r, done) => isPublic(r.url).then((ok) => done({ cancel: !ok }), () => done({ cancel: true })))
     page.webContents.on('console-message', (e) => e.level === 'error' && /^Uncaught/.test(e.message) && errors.push(e.message.replace(/^Uncaught (\w*Error: )?/, '$1')))
     await Promise.race([page.loadURL(url), new Promise((_, no) => setTimeout(() => no(new Error('the page took too long')), 15_000))])
+    // A window cannot be larger than the system allows, and a picture for people can. So the page is told a size of its own.
+    const { debugger: tools } = page.webContents
+    if (png) {
+      tools.attach('1.3')
+      await tools.sendCommand('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false })
+      if (clear) await tools.sendCommand('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } })
+    }
     if (web) await new Promise((r) => setTimeout(r, 1300)) // let pictures and entrance animations finish
     else await calm(page.webContents)
     if (tall) {
@@ -135,6 +142,7 @@ async function shoot({ url, w, h, max, outside: web, tall }) {
       page.setContentSize(Math.round(w), Math.max(Math.round(h), Math.min(4000, full)))
       await new Promise((r) => setTimeout(r, 700))
     }
+    if (png) return { data: (await tools.sendCommand('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: w, height: h, scale: 1 } })).data, errors }
     const img = await page.webContents.capturePage()
     return { data: img.resize({ width: Math.max(1, Math.round(w * k)) }).toJPEG(72).toString('base64'), errors }
   } finally {

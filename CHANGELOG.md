@@ -4,6 +4,7 @@ What people will notice in each version. The newest is first.
 
 ## Next
 
+- **Copy as picture** and **Save as picture**, in the menu of what is selected, or of the canvas for all of it. Sharp, in the colors you see, and see-through if you like.
 - **Plan first.** Ask for something big and see its parts as numbered cards before anything is made. Rename, move, delete or add cards, then press **Go**. Each finished part takes the place of its card. Stop when you like, and **Go on** picks up from there.
 - **Cards know their facts.** Give a card a status, an owner or anything else, with **Facts** in the bar above what is selected. Then put cards in columns, or color them, by any of these. Drop a card in another column and its fact changes.
 - Agents change many cards with one short line, so grouping or coloring 64 cards takes about 8 seconds. They also hear when a section is left empty.

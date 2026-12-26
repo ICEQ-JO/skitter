@@ -44,6 +44,9 @@ try {
   fs.writeFileSync(path.join(import.meta.dirname, 'out', 'smoke-see.jpg'), Buffer.from(shot.data, 'base64'))
   check('an agent sees its page', shot.type === 'image' && shot.data.length > 4000)
   check('and is told about its script error', /nope/.test(words?.text ?? ''))
+  const png = Buffer.from(await fetch(`http://127.0.0.1:${port}/api/picture?project=smoke&canvas=one&clear=1`).then((r) => r.arrayBuffer()))
+  fs.writeFileSync(path.join(import.meta.dirname, 'out', 'smoke-picture.png'), png)
+  check(`a canvas is saved as a picture, ${png.readUInt32BE(16)} by ${png.readUInt32BE(20)}`, png.subarray(1, 4).toString() === 'PNG' && png.readUInt32BE(16) > 2000)
   const pdf = path.join(tmp, 'a.pdf')
   fs.writeFileSync(pdf, makePdf('Skitter reads this'))
   const made = (await call('write', { canvas: 'smoke/one', items: [{ id: 'doc', file: pdf }] }))[0].text

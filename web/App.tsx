@@ -8,7 +8,7 @@ import { parseHash } from './hash.ts'
 import { Book } from './book.tsx'
 import { PACK } from './sent.ts'
 import { Unsaved } from './unsaved.tsx'
-import { moved, SHOT, type Say } from './util.ts'
+import { moved, PICTURE, SHOT, type Say } from './util.ts'
 
 export type Info = { tree: Tree; chat: boolean; brains: BrainInfo[]; presets: Record<string, string>; mcp: string[]; mcpEnv: Record<string, string>; dir: string }
 
@@ -58,7 +58,7 @@ export function App() {
     if (await post('create', w)) location.hash = `${w.project}/${w.canvas}`
   }
   return (
-    <div className={`app ${SHOT ? 'shot' : ''}`}>
+    <div className={`app ${SHOT ? 'shot' : ''} ${PICTURE ? 'picture' : ''} ${PICTURE?.clear ? 'clear' : ''}`}>
       <i className="grab" aria-hidden />
       {where ? <Board key={`${where.project}/${where.canvas}`} where={where} info={info} open={open} refresh={refresh} say={say} /> : PACK ? <main className="home sent-home"><Book t={info.tree[0]} /></main> : <Home info={info} refresh={refresh} open={open} say={say} />}
       {!SHOT && !PACK && <Unsaved say={say} />}

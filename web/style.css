@@ -184,6 +184,8 @@ button.update { background: var(--hot); color: #200803; font-weight: 600; } butt
 .board { position: relative; height: 100%; }
 .stage { container: stage / inline-size; position: absolute; inset: 0; overflow: hidden; outline: none; touch-action: none; user-select: none; background: var(--canvas) conic-gradient(from 270deg at 2px 2px, var(--dots) 90deg, transparent 0); }
 .shot .stage { background-image: none; }
+.clear .stage, :root:has(.clear), :root:has(.clear) body { background: none !important; }
+.picture .is-section .tag { --s: clamp(1, var(--ik), 2.6); }
 .tool-hand .stage, .stage.panning { cursor: grab; }
 :is(.tool-shape, .tool-note, .tool-section, .tool-arrow, .tool-line, .tool-pen, .tool-eraser) .stage { cursor: crosshair; }
 .tool-text .stage { cursor: text; }

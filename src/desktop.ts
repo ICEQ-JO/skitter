@@ -25,7 +25,7 @@ port?.on('message', ({ data: m }) => {
   if (m.error) w.no(new Error(m.error))
   else w.yes(m)
 })
-export const shootInApp = (url: string, w: number, h: number, max: number, more?: { outside: boolean; tall: boolean }) =>
+export const shootInApp = (url: string, w: number, h: number, max: number, more?: { outside?: boolean; tall?: boolean; png?: boolean; clear?: boolean }) =>
   new Promise<Shot>((yes, no) => {
     waiting.set(++n, { yes, no })
     port!.postMessage({ type: 'shoot', id: n, url, w, h, max, ...more })

@@ -16,6 +16,7 @@ import { draft, partial } from '../src/draft.ts'
 import { parseDiagram, sizeFor } from '../src/diagram.ts'
 import { fromMermaid, mermaidKind, toMermaid } from '../src/mermaid.ts'
 import { idOf, SLUG, slug } from '../src/names.ts'
+import { cropped, room, sharp } from '../src/crop.ts'
 import { inside, route, spread, wide } from '../src/geometry.ts'
 import type { Item, ItemType, Op } from '../src/types.ts'
 import { article, fetchPublic, recognise } from '../src/links.ts'
@@ -1484,4 +1485,22 @@ test('copy as Mermaid and paste gives the same boxes, arrows and sections', () =
   const c = board()
   paste(c, text, { x: 0, y: 0 })
   assert.deepEqual(pictured(c.snap.doc.items, c.snap.doc.arrows), pictured(items, arrows))
+})
+
+test('a picture has what was picked, what is in a picked section and the arrows between, and never gets too big', () => {
+  const at = (id: string, x: number, y: number, more = {}) => ({ id, type: 'shape', title: '', x, y, w: 100, h: 50, ...more }) as Item
+  const doc = {
+    items: [at('s', 0, 0, { type: 'section', w: 500, h: 300 }), at('in', 20, 20), at('too', 300, 20), at('out', 900, 0), at('m', 0, 0, { type: 'mark' })],
+    arrows: [{ id: 'x', from: 'in', to: 'too' }, { id: 'y', from: 'too', to: 'out' }, { id: 'free', from: { x: 0, y: 0 }, to: { x: 5, y: 5 } }],
+  }
+  const ids = (d: typeof doc) => [...d.items, ...d.arrows].map((i) => i.id).join()
+  assert.equal(ids(cropped(doc, ['s']) as typeof doc), 's,in,too,x')
+  assert.equal(ids(cropped(doc, ['in', 'free']) as typeof doc), 'in,free')
+  assert.equal(ids(cropped(doc, []) as typeof doc), 's,in,too,out,x,y,free')
+  assert.equal(room({ items: [], arrows: [] }), null)
+  assert.equal(sharp({ x: 0, y: 0, w: 800, h: 600 }), 2)
+  for (const [w, h] of [[60_000, 500], [30_000, 30_000]]) {
+    const k = sharp({ x: 0, y: 0, w, h })
+    assert.ok(w * k <= 8000 && h * k <= 8000 && w * h * k * k <= 32e6 + 1)
+  }
 })
