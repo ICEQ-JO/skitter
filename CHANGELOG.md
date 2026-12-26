@@ -4,6 +4,7 @@ What people will notice in each version. The newest is first.
 
 ## Next
 
+- **See which agents are here.** A small list of every agent, from the chat or another program: its canvas, what it did last and when. Click one to go to what it changed.
 - **Draw it rough, get it clean.** With the pen, draw a box, circle, diamond, arrow or line and hold still at the end. It becomes the real thing, and an arrow is tied to what it starts and ends on. One undo gives your pen line back.
 - **Open an Obsidian canvas.** Drop a `.canvas` file and get its cards, groups, links, colors and arrows, each in its place. Your Obsidian file is only read.
 - **Copy as picture** and **Save as picture**, in the menu of what is selected, or of the canvas for all of it. Sharp, in the colors you see, and see-through if you like.

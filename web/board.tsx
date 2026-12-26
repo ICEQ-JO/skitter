@@ -22,6 +22,7 @@ import { cropped } from '../src/crop.ts'
 import { planNames, PlanTags } from './chat/plan.tsx'
 import { choosing, WayTags } from './chat/ways.tsx'
 import { FactsPanel } from './facts.tsx'
+import { Crew, goToMate } from './crew.tsx'
 import { goVersion, useVersion, Versions } from './versions.tsx'
 import { baseOf } from '../src/names.ts'
 import { brush, brushes, KNOWS, only } from './brush.ts'
@@ -1641,6 +1642,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
             )}
             <div className="ui top right">
               <Update short />
+              <Crew onGo={(m) => { const ids = m.ids.filter((id) => find(id)); if (m.project === where.project && m.canvas === where.canvas) return ids.length ? (setSel(ids), fit(ids)) : fit(); goToMate(m) }} />
               <button aria-pressed={pop === 'look'} onClick={() => setPop(pop === 'look' ? null : 'look')}><PaletteIcon /><span>Look</span></button>
               <button onClick={present} disabled={!whole.length}><Play /><span>Present</span></button>
               <button onClick={() => setDialog('send')} disabled={!all.length}><Send /><span>Send</span></button>

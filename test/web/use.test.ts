@@ -929,6 +929,20 @@ describe('a person', { concurrency: 4 }, () => {
     assert.match(((await none.json()) as { error: string }).error, /nothing here/)
   })
 
+  // ---------- who is here ----------
+
+  use('lists the agents that were here, and goes to what one changed', 'crew', [box('a', 0, 0), box('far', 6000, 4000)], async ({ page, see, says, click, view }) => {
+    const r = await fetch(`http://localhost:${main.port}/api/agent/edit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': 'crew-1', 'x-agent-name': 'codex' }, body: JSON.stringify({ canvas: 'web/crew', changes: [{ id: 'far', text: 'Moved on' }] }) })
+    assert.ok(r.ok, await r.clone().text())
+    await page.reload()
+    await click('.crew > button')
+    await see('.crew li')
+    const row = await page.$$eval('.crew li button', (all) => all.findIndex((b) => b.textContent!.includes('Codex')) + 1)
+    await says(`.crew li:nth-child(${row})`, /Codex.*Web, Crew.*Changed 1 thing/)
+    await click(`.crew li:nth-child(${row}) button`)
+    await soon(async () => { const v = await view(); assert.ok(Math.abs(v.x - 6090) < 400 && Math.abs(v.y - 4045) < 400, JSON.stringify(v)) })
+  })
+
   // ---------- getting there ----------
 
   use('gets home from an address that makes no sense', '', [], async ({ page, see }) => {
