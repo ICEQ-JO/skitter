@@ -2,7 +2,7 @@
 
 What people will notice in each version. The newest is first.
 
-## Next
+## 0.9.0, 27 December 2026
 
 - **Show only some cards.** Under **Facts**, pick a value, such as owner: Sam. Those cards stand out and the others fade, until you press **Show all**. Only you see it, and nothing changes on the canvas. Dates are now shown short, like 31 Jan, and one that has gone by is marked until the card is done.
 - **Look over changes before you keep them.** Turn on **Ask before changing my things** where you pick the agent. What it changes, moves or deletes then shows as a suggestion: the new one is marked, the old one is faded. Keep or reject each one, or all. New drawings beside your work still appear right away.
