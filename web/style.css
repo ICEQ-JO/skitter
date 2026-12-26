@@ -534,6 +534,23 @@ dialog::backdrop { color: light-dark(#1a202466, #000b); background: var(--half) 
 .overview b, .plan li b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
 .overview button small { color: var(--soft); font-variant-numeric: tabular-nums; }
 
+/* Step by step. An arrow draws itself, then what it leads to settles in. --n is when, in ms. */
+.presenting .item.said { opacity: 0.45; }
+.presenting .arrow { transition: opacity 0.35s; }
+.presenting .arrow.said { opacity: 0.35; }
+.presenting .arrow.ahead { opacity: 0; }
+.onward .item.fresh { transition: opacity 0.4s ease-out calc(var(--n) * 1ms); }
+.onward .item.fresh:not(.is-section) > .body { animation: settle 0.7s var(--out) calc(var(--n) * 1ms) backwards; }
+@keyframes settle { from { transform: scale(0.94) translateY(6px); } }
+.onward :is(g, .labels > div).fresh { transition: none; }
+.arrow .way { stroke: #fff; stroke-width: 40px; stroke-dasharray: 1; }
+.onward .way { animation: draw 0.46s cubic-bezier(0.45, 0, 0.3, 1) calc(var(--n) * 1ms) backwards; }
+.onward .way.back { animation-name: draw-back; }
+@keyframes draw-back { from { stroke-dashoffset: -1; } }
+.onward .fresh .tips { animation: arrive 0.16s calc(var(--n) * 1ms + 0.36s) backwards; }
+.onward .labels > .fresh { animation: arrive 0.4s calc(var(--n) * 1ms + 0.28s) backwards; }
+@media (prefers-reduced-motion: reduce) { .onward .item.fresh { transition-delay: 0s; } }
+
 /* ---------- before a talk ---------- */
 .planning .item { transition: opacity 0.3s; }
 .planning .stage { cursor: grab; }
@@ -556,6 +573,15 @@ dialog::backdrop { color: light-dark(#1a202466, #000b); background: var(--half) 
 .route b.speck { min-width: 0; width: 8px; height: 8px; margin: calc(7px * var(--ik)); padding: 0; font-size: 0; }
 .route b.past { background: var(--soft); color: var(--panel); }
 .route b[data-lit] { z-index: 1; }
+/* The steps of one stop, with a number on everything. */
+.ordering .lines { opacity: 1 !important; }
+.ordering .item.ahead { opacity: 0.22; }
+.pieces > div { outline-color: transparent; }
+.pieces > .now { outline: calc(2.5px * var(--ik)) solid var(--hot); }
+.pieces > div:hover { background: color-mix(in oklab, var(--hot) 12%, transparent); outline-color: var(--hot); }
+.pieces b { position: absolute; left: calc(-9px * var(--ik)); top: calc(-9px * var(--ik)); background: var(--ink); color: var(--panel); }
+.pieces .now b { background: var(--hot); color: var(--on-hot); }
+.pieces .ahead b { background: var(--soft); }
 @keyframes draw { from { stroke-dashoffset: 1; } }
 .plan-top { position: absolute; z-index: 6; top: 16px; left: 60px; right: 60px; display: grid; justify-items: center; gap: 10px; pointer-events: none; animation: arrive 0.3s; }
 .plan-top h2 { font: 400 32px/1 var(--pixel); letter-spacing: 0; }
@@ -590,7 +616,11 @@ dialog::backdrop { color: light-dark(#1a202466, #000b); background: var(--half) 
 .plan li > .icon { position: absolute; right: 8px; top: 26px; width: 26px; min-height: 26px; background: var(--panel); box-shadow: var(--float); opacity: 0; }
 .plan li > .icon svg { width: 15px; }
 .plan li:hover > .icon, .plan li > .icon:focus-visible, .plan .icon:hover { opacity: 1; }
-@media (hover: none) { .plan .first > .icon { opacity: 1; } }
+.plan li > .steps { right: 38px; width: auto; min-width: 26px; padding: 0 5px; gap: 3px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.plan li > .steps.on { right: 8px; opacity: 1; background: var(--ink); color: var(--panel); }
+.plan li:is(:hover, :focus-within) > .steps.on { right: 38px; }
+.plan .first > .steps { opacity: 1; }
+@media (hover: none) { .plan .first > .icon { opacity: 1; } .plan .first > .steps.on { right: 38px; } }
 .plan .rest { width: auto; display: flex; padding: 23px 4px 28px; }
 .plan .rest button { flex-direction: column; justify-content: center; gap: 0; padding: 0 16px; height: 100%; color: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
 .plan .rest b { font: 400 26px/1 var(--pixel); }

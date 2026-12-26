@@ -1,11 +1,15 @@
 // What to show when presenting, and in which order.
 import { areas, around, heading, nameOf, reading, type Area } from './areas.ts'
+import { arrivals, beatsOf, linesOf, pieces } from './beats.ts'
 import { inside, type Rect } from './geometry.ts'
 import { loose, type Arrow, type Item } from './types.ts'
 
 /** One stop. more: what can be looked at up close from here. steps: those are on the way, because the whole is too small to read.
+ *  first: shown step by step, and this is the first of it. The others are in more, each with what is there by then.
  *  topic: the heading it is under. named: its name is not in the picture, so it is written above. max: how far to zoom in. out: not in the talk. */
-export type Stop = { id: string; name: string; topic: string; named?: boolean; r: Rect; pad: number; max: number; ids: string[]; more: Stop[]; steps?: boolean; slide?: boolean; out?: boolean }
+export type Stop = { id: string; name: string; topic: string; named?: boolean; r: Rect; pad: number; max: number; ids: string[]; more: Stop[]; steps?: boolean; slide?: boolean; out?: boolean; first?: Stop; beat?: Beat; lines?: Map<string, number> }
+/** n: which one, of how many. After the last there can be one more look at the whole. fresh: what comes now. from: what its arrows come from. at: when each thing arrives, in ms. */
+export type Beat = { n: number; of: number; fresh: Set<string>; from: Set<string>; at: Map<string, number> }
 export type Screen = { w: number; h: number }
 
 const NEAR = 170
@@ -73,11 +77,16 @@ const stop = (items: Item[], main: Item | undefined, pen: Item[]): Stop => {
   return { id: first.id, name: nameOf(first), topic: '', ...(alone && first.title && { named: true }), r, pad: full ? 0 : PAD, max: full ? 8 : items.some((i) => light(i) && i.text) && items.every((i) => light(i) || i.type === 'section') ? Math.min(5, Math.max(1.25, max)) : 2.5, ids: [...items, ...drawn].map((i) => i.id), more: [] }
 }
 
+/** The size of its smallest words, when those cannot be read with all of it on the screen. */
+function tooSmall(s: Stop, mine: Item[], screen: Screen) {
+  const least = Math.min(...words(mine))
+  return mine.length > 1 && least * Math.min(s.max, zoom(s.r, screen)) < READ ? least : 0
+}
 /** The closer looks a stop needs before its words can be read, each as wide as the screen allows. */
 function closer(s: Stop, items: Item[], screen: Screen): Stop[] {
   const mine = items.filter((i) => s.ids.includes(i.id) && i.type !== 'section' && !loose(i))
-  const least = Math.min(...words(mine))
-  if (mine.length < 2 || least * Math.min(s.max, zoom(s.r, screen)) >= READ) return []
+  const least = tooSmall(s, mine, screen)
+  if (!least) return []
   const k = (READ * 1.35) / least
   const [w, h] = [(screen.w - PAD * 2) / k, (screen.h - PAD * 2) / k]
   const [cols, rows] = [Math.ceil(s.r.w / w), Math.ceil(s.r.h / h)]
@@ -138,6 +147,56 @@ function topics(items: Item[], arrows: Arrow[], pen: Item[], list: Area[], scree
   })
 }
 
+/** Can it be shown step by step? A slide is one thing. */
+export const builds = (s: Stop, items: Item[]) => !s.slide && pieces(items.filter((i) => i.type !== 'section' && s.ids.includes(i.id))).length > 1
+/** What a stop is made of, and the order it was given. */
+export const inStop = (s: Stop, items: Item[]) => { const on = new Set(s.ids); return items.filter((i) => on.has(i.id)) }
+
+/** A stop that builds up. Where all of it can be read the picture stays still. Where not, it follows, and shows the whole at the end. */
+function build(s: Stop, items: Item[], arrows: Arrow[], screen: Screen): Stop {
+  const own = items.find((i) => i.id === s.id)?.beats
+  if (!own || !builds(s, items)) return s
+  const mine = inStop(s, items)
+  const beats = beatsOf(mine, arrows, own)
+  if (beats.length < 2) return s
+  const byId = new Map(mine.map((i) => [i.id, i]))
+  const lines = linesOf(mine, arrows, beats, (p) => inside(s.r, { ...p, w: 0, h: 0 }))
+  const least = tooSmall(s, mine.filter((i) => i.type !== 'section' && !loose(i)), screen)
+  const pad = Math.min(PAD, screen.w * 0.05)
+  // Held in a hand, smaller words are fine.
+  const k = least && (READ * (screen.w < 700 ? 0.9 : 1.35)) / least
+  const [w, h] = k ? [(screen.w - pad * 2) / k, (screen.h - pad * 2) / k] : [0, 0]
+  let [seen, was] = [new Set<string>(), null as Rect | null]
+  const views = beats.map((ids, n): Stop => {
+    const now = arrows.filter((a) => lines.get(a.id) === n)
+    const from = new Set(now.flatMap((a) => [a.from, a.to]).filter((e) => typeof e === 'string' && seen.has(e)) as string[])
+    seen = new Set([...seen, ...ids])
+    const beat = { n, of: beats.length, fresh: new Set([...ids, ...now.map((a) => a.id)]), from, at: arrivals(mine, arrows, ids, new Set(now.map((a) => a.id))) }
+    let r = s.r
+    if (k || s.steps) {
+      const things = [...ids].map((id) => byId.get(id)!)
+      const main = things.some((i) => i.type !== 'section') ? things.filter((i) => i.type !== 'section') : things
+      const [need, both] = [around(main), around([...main, ...[...from].map((id) => byId.get(id)!)])]
+      r = k ? frame(both.w <= w && both.h <= h ? both : need, was, w, h, s.r) : both
+      was = r
+    }
+    return { ...s, r, ...(k && { max: Math.max(k, 1) * 1.5 }), ids: [...seen], more: [], steps: undefined, beat }
+  })
+  if (k || s.steps) views.push({ ...s, more: [], steps: undefined, beat: { n: beats.length, of: beats.length, fresh: new Set(), from: new Set(), at: new Map() } })
+  return { ...s, first: views[0], more: views.slice(1), steps: true, lines }
+}
+/** Where to look: the same size every time, and only as far along as is needed. */
+function frame(need: Rect, was: Rect | null, w: number, h: number, whole: Rect): Rect {
+  if (need.w > w || need.h > h) return need
+  const along = (at: number, size: number, old: number | undefined, room: number, from: number, all: number) => {
+    if (room >= all) return from + all / 2 - room / 2
+    if (old !== undefined && at >= old && at + size <= old + room) return old
+    return Math.min(from + all - room, Math.max(from, at + size / 2 - room / 2))
+  }
+  const same = was?.w === w && was.h === h ? was : undefined
+  return { x: along(need.x, need.w, same?.x, w, whole.x, whole.w), y: along(need.y, need.h, same?.y, h, whole.y, whole.h), w, h }
+}
+
 /** The order people gave it. What they have not placed stays behind what it follows on the canvas. */
 function placed(list: Stop[], items: Item[]): Stop[] {
   const byId = new Map(items.map((i) => [i.id, i]))
@@ -151,12 +210,15 @@ function placed(list: Stop[], items: Item[]): Stop[] {
   return runs.sort((a, b) => a.turn - b.turn).flatMap((r) => r.stops)
 }
 
-/** Every stop there could be, topic by topic, also those left out of the talk. With slides, only the slides are in it at first, each with what stands beside it. */
-export function deck(all: Item[], arrows: Arrow[], screen: Screen = { w: 1600, h: 900 }): Stop[] {
+/** Every stop there could be. The ones shown step by step carry their beats. */
+export const deck = (all: Item[], arrows: Arrow[], screen: Screen = { w: 1600, h: 900 }): Stop[] => plain(all, arrows, screen).map((s) => build(s, all, arrows, screen))
+
+/** Topic by topic, also those left out of the talk. With slides, only the slides are in it at first, each with what stands beside it. */
+function plain(all: Item[], arrows: Arrow[], screen: Screen): Stop[] {
   const items = all.filter((i) => i.type !== 'mark')
   const pen = items.filter((i) => i.type === 'ink')
-  const list = areas(items, true)
-  const [decked, rest] = [list.filter((a) => a.slide), list.filter((a) => !a.slide)]
+  const parts = areas(items, true)
+  const [decked, rest] = [parts.filter((a) => a.slide), parts.filter((a) => !a.slide)]
   const slides = decked.map(({ slide, sections, rest }): Stop => {
     const [s, own] = [slide!, [...sections, ...rest]]
     const near = items.filter((i) => gap(s, i) > 0 && own.some((o) => o === i || (o.type === 'section' && inside(o, i))))
@@ -193,8 +255,9 @@ export function choices(whole: Stop[], sel: string[], dropped: (id: string) => b
   return { options: [...base, ...(some ? [pick] : [])], now }
 }
 
-/** n: which stop. m: which part of it is up close, or -1 for the whole stop. id: so it stays put when stops come and go. */
-export type At = { id: string; n: number; m: number }
+/** n: which stop. m: which part of it is up close, or -1 for the whole stop, or its first beat. on: it came by going on one, so what is new may move. id: so it stays put when stops come and go. */
+export type At = { id: string; n: number; m: number; on?: boolean }
+export const seenAt = (deck: Stop[], a: At | null): Stop | undefined => a ? (deck[a.n]?.more[a.m] ?? deck[a.n]?.first ?? deck[a.n]) : undefined
 
 /** Right and left go through the talk, with the closer looks that are needed to read it. Down goes into what stands beside a slide, up comes back. */
 export function walk(deck: Stop[], { n, m }: At, key: string): [number, number] | 'end' | null {

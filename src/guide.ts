@@ -35,7 +35,7 @@ SAVE TOKENS
 
 [[NAME]] in any note, label, Markdown file or frame text links to the item, section or canvas called that (also canvas#item, file#p3, video#1:30).
 
-PRESENTING: Shift+P goes through the slides, or else the topics, sections and diagrams. edit(talk) sets what is in it and the order.
+PRESENTING: Shift+P goes through the slides, or else the topics, sections and diagrams. edit(talk) sets what is in it and the order, edit(steps) lets a diagram build up piece by piece.
 
 MARKS are requests pinned to things: "mark-1 on api: ...". Change only that, then edit([{id: "mark-1", delete: true}]) to show it is done. If you cannot, leave it and say why.
 
