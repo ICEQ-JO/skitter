@@ -53,3 +53,11 @@ test('a sent file shows the window, and nothing else of that canvas', async () =
   const got = unpack(s, wrap('<script type="application/json" id="skitter-pack"></script>', p))
   assert.equal(s.get(got.project, got.canvas).snap.doc.items[0].view, true)
 })
+
+test('a window keeps its width when a size from before comes in late', async () => {
+  const { talk } = await made()
+  talk.measure('w', 292, 320)
+  assert.deepEqual([talk.snap.doc.items[0].w, talk.snap.doc.items[0].h], [800, 292])
+  talk.measure('w', 664, 800)
+  assert.equal(talk.snap.doc.items[0].h, 664)
+})

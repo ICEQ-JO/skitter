@@ -382,7 +382,7 @@ describe('a person', { concurrency: 4 }, () => {
     await pick('h', 'hand')
     const p = await at('[data-id=one]')
     // Let go while moving and the canvas glides on, so hold still first.
-    const still = () => new Promise((r) => setTimeout(r, 120))
+    const still = () => new Promise((r) => setTimeout(r, 120 * slow * 2))
     await drag(p, { x: p.x + 120, y: p.y + 60 }, still)
     await soon(async () => { const v = await view(); assert.ok(v.x < was.x - 80 && v.y < was.y - 40 && v.k === 1, JSON.stringify(v)) })
     await pick('v', 'select')

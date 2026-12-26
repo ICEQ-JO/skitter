@@ -960,6 +960,8 @@ export class Board {
       me.h = Math.ceil(h)
       return 'grown'
     }
+    // People choose how wide a window is. A size from before it was one can still come in late.
+    if (me.view) w = me.w
     if (me.type === 'text' && w && Number.isFinite(w) && Number.isFinite(h) && (Math.abs(w - me.w) > 2 || Math.abs(h - me.h) > 2)) {
       Object.assign(me, { w: Math.ceil(w), h: Math.ceil(h) })
       return 'grown'
