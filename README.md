@@ -17,7 +17,7 @@ Draw it, drop it in, or ask for it. Diagrams, slides, small live pages, films, p
 
 - **One idea, one item.** Agents write a few lines of text. Skitter draws real shapes you can move, restyle and link.
 - **Light on tokens.** An agent reads a canvas of 196 things as a map of 4,703 characters. The full list is 15,135. Then it opens one section at a time.
-- **Small to load.** 7 tools in 5,061 characters. Google Stitch, for comparison, has 18 in 53,027. [How this was measured](docs/compare.md).
+- **Small to load.** 7 tools in 6,408 characters. Google Stitch, for comparison, has 18 in 53,027. [How this was measured](docs/compare.md).
 - **Yours.** It runs on your computer, and everything you make is a plain file.
 
 ![The home page](docs/home.webp)

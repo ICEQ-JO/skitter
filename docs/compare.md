@@ -1,6 +1,6 @@
 # How Skitter compares
 
-Checked on 23 December 2026, from each product's own docs and code. These products change fast. If something here is out of date, open an issue.
+Checked on 23 December 2026, from each product's own docs and code. tldraw office, OpenCove, Miro's agents and Skitter's own numbers were checked on 27 December. These products change fast. If something here is out of date, open an issue.
 
 ## At a glance
 
@@ -11,11 +11,30 @@ Checked on 23 December 2026, from each product's own docs and code. These produc
 | Figma | Figma's servers | JavaScript against the plugin API | Design context, outline, screenshot | Not found | Cloud |
 | Pencil | Your computer | Batches of operations | Operations, screenshot | Not found | Local `.pen` files |
 | Paper | App or hosted | HTML and style changes | JSX, tree summary, screenshot | Not found | Cloud |
+| tldraw office | Your computer | JavaScript, run in the canvas | An open canvas, through the same code | A script can listen for it | `.tldraw` files |
 | tldraw | tldraw.com, or a starter kit you build on | Operations | Clusters, then detail, screenshot | In the starter kit | Cloud, or yours |
 | Excalidraw MCP | Hosted or local | Element JSON | Your edits | Added, removed and moved. Not text changes | The chat, or exports |
 | Miro | Miro's servers | SVG | Search, then scoped SVG | Not found | Cloud |
 
 "Not found" means their docs do not mention it. It is not proof that it does not exist.
+
+## The closest one: tldraw office
+
+It came out in July 2026 as tldraw offline. Like Skitter, it is a free desktop app with no account and no server, it keeps your work in files on your computer, and it works with the agents you already have.
+
+**What it does better.** An agent can do anything the canvas can do, because it runs code in it. It can also leave a script in the file, so the drawing has behavior of its own. tldraw has been made and polished for years.
+
+**What Skitter does differently.**
+
+- Agents write short text and small edits, not code against an editor. They get no way to run code in the app: a frame's scripts stay sealed off in that frame. tldraw office says to open only files from people you trust, because a script in one can run when it opens.
+- Files can change while a canvas is open, by git or another program, and Skitter takes the change on. tldraw office asks you to close the document first.
+- Skitter is open source under the MIT license. tldraw office is not open source.
+
+## A canvas full of terminals
+
+[OpenCove](https://github.com/DeadWaveWave/opencove) and others like it put the agents themselves on a canvas: terminals, tasks and notes side by side. For running many coding agents at once and picking up where each one stopped, they are the better tool. It is free, open source and in alpha.
+
+In one line: there the canvas shows the agents at work, in Skitter it shows what they made.
 
 ## Tokens
 
@@ -23,7 +42,7 @@ Checked on 23 December 2026, from each product's own docs and code. These produc
 
 | | Tools | Definitions |
 |---|---|---|
-| Skitter | 7 | 5,622 characters, and a 3,601 character guide |
+| Skitter | 7 | 6,408 characters, and a 3,693 character guide |
 | Google Stitch | 18 | 53,027 characters, or 404,635 with output schemas |
 
 Some clients load tools only when needed, which shrinks this gap.
@@ -60,10 +79,11 @@ Figma's docs show a read of 351,378 tokens failing against Claude Code's limit o
 
 ## Where others are better
 
+- **Agents inside a team.** Miro's Sidekicks ask questions, show a plan and wait for a yes before they build, with what your team has in Jira, Slack or GitHub at hand. Miro announced this in May 2026. Skitter has Plan first, for one person, and knows only the canvas and the web.
 - **Working together.** Figma, Miro, FigJam and tldraw have live teams. Skitter is one person and their agents on one computer.
 - **Design tools.** Figma, Paper and Pencil have components, layout and precise type controls.
 - **Whole app screens from one prompt.** This is what Stitch is made for.
-- **Trying a change on a copy.** Pencil can apply a comment to a copy, and tldraw's kit lets you accept or reject each change. Skitter applies changes directly, with undo.
+- **Trying a change on a copy.** Pencil can apply a comment to a copy, and tldraw's kit lets you accept or reject each change. Skitter can try something else in a copy of the canvas, but in the canvas itself it applies changes directly, with undo.
 - **Open on any device.** Hosted products work in any browser.
 
 ## Sources
@@ -72,8 +92,10 @@ Figma's docs show a read of 351,378 tokens failing against Claude Code's limit o
 - Figma: [tools](https://developers.figma.com/docs/figma-mcp-server/tools-and-prompts/), [client issues](https://developers.figma.com/docs/figma-mcp-server/mcp-clients-issues/), [limits](https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/)
 - Pencil: [AI integration](https://docs.pencil.dev/getting-started/ai-integration), [sharing](https://docs.pencil.dev/core-concepts/sharing)
 - Paper: [MCP](https://paper.design/docs/mcp)
+- tldraw office: [announcement, 16 July 2026](https://tldraw.dev/blog/tldraw-offline), [read me](https://github.com/tldraw/tldraw-office)
+- OpenCove: [read me](https://github.com/DeadWaveWave/opencove)
 - tldraw: [board tools](https://github.com/tldraw/tldraw/blob/main/apps/dotcom/sync-worker/src/routes/tla/boardTools.ts), [change tracking in the starter kit](https://github.com/tldraw/tldraw/blob/main/templates/agent/client/agent/managers/AgentUserActionTracker.ts)
 - Excalidraw: [edit tracking](https://github.com/excalidraw/excalidraw-mcp/blob/main/src/edit-context.ts)
-- Miro: [canvas tools](https://developers.miro.com/changelog/canvas-tools-replace-layout-tools)
+- Miro: [canvas tools](https://developers.miro.com/changelog/canvas-tools-replace-layout-tools), [Sidekicks, May 2026](https://miro.com/blog/whats-new-may-2026/)
 - Memory files: [arXiv 2602.11988](https://arxiv.org/abs/2602.11988)
 - Claude Code: [MCP limits](https://code.claude.com/docs/en/mcp)
