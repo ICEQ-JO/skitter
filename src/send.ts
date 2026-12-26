@@ -18,7 +18,7 @@ const NET = new Set(['youtube', 'x', 'linkedin', 'embed', 'web'])
 
 const ROOM = 280e6 // of files. They grow by a third on the way, and what is sent has to open again
 /** A file with far more than anyone draws would keep Skitter busy for minutes. */
-function fits(sheets: Sheet[]) {
+export function fits(sheets: { items: unknown[]; arrows: unknown[] }[]) {
   if (sheets.length > 500 || sheets.reduce((n, s) => n + s.items.length + s.arrows.length, 0) > 50_000) throw new Oops('That is too much for one file. 500 canvases, and 50,000 things and arrows, fit.')
 }
 
@@ -100,6 +100,11 @@ export function unpack(store: Store, text: string): { project: string; canvas: s
     throw new Oops('That is not a canvas sent from Skitter.')
   }
   if (at < 0 || p?.skitter !== 1 || !Array.isArray(p.sheets) || !p.sheets.length) throw new Oops('That is not a canvas sent from Skitter.')
+  return settle(store, p)
+}
+
+/** What came in a file, as a new project. All of it is checked on the way. */
+export function settle(store: Store, p: Pack): { project: string; canvas: string } {
   if (p.sheets.every((s) => Array.isArray(s?.items) && Array.isArray(s.arrows))) fits(p.sheets)
   // It is made out of sight and moved in when it is whole. So a stop halfway leaves nothing, its links cannot lead to things that are here, and there is no step to undo.
   const dir = fs.mkdtempSync(path.join(store.dir, '.opening-'))

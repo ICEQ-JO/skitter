@@ -64,7 +64,7 @@ They are kept apart from `canvas.json`, and are not steps to undo.
 
 `npm run build` also makes `dist/sent.html`: the same page as the app, in a single file. `src/send.ts` puts a canvas or a whole project in it as JSON. When that file is opened, `web/sent.ts` answers everything the page would ask the server, from what is in the file, so the rest of `web/` does not know the difference. Frames get their page from `src/page.ts`, the same one the server uses, with the same walls.
 
-`unpack` in `src/send.ts` makes a new project out of such a file. It checks every address in it, because anyone can write one.
+`unpack` in `src/send.ts` makes a new project out of such a file. It checks every address in it, because anyone can write one. `src/obsidian.ts` reads an Obsidian canvas and sends it down the same road.
 
 ## Keeping it light for the computer
 

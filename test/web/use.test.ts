@@ -806,6 +806,18 @@ describe('a person', { concurrency: 4 }, () => {
     assert.deepEqual(tree.flatMap((t) => t.canvases).filter((c) => /^(letter|bad)/.test(c.name)).map((c) => [c.name, c.count]), [['letter', 1]])
     fs.rmSync(dir, { recursive: true })
   })
+  use('opens an Obsidian canvas dropped on a canvas, and says which files are not in it', 'vault', [box('a', 0, 0)], async ({ page, see }) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitter-vault-'))
+    const at = { y: 0, width: 260, height: 80 }
+    fs.writeFileSync(path.join(dir, 'Trip.canvas'), JSON.stringify({ nodes: [{ id: '1', type: 'text', text: 'Hello', x: 0, ...at }, { id: '2', type: 'file', file: 'Notes/Packing.md', x: 400, ...at }], edges: [{ id: 'e', fromNode: '1', toNode: '2' }] }))
+    await ((await page.waitForSelector('input[type=file]:not([accept])')) as ElementHandle<HTMLInputElement>).uploadFile(path.join(dir, 'Trip.canvas'))
+    await see('[data-id=hello]')
+    await see('[data-id=packing]')
+    await soon(async () => assert.match(await page.$eval('.toast', (e) => e.textContent), /1 file is not in the Obsidian canvas itself: Packing/))
+    assert.match(page.url(), /#trip\/trip$/)
+    assert.equal(one('vault', 'a').id, 'a') // what was open is as it was
+    fs.rmSync(dir, { recursive: true })
+  })
   use('lets go of a value when its only arrow is deleted, right after opening', 'unplug', [frame('knob', 0, '<input type=range name=light value=70>', [300, 160]), frame('lamp', 500, '<p>none</p><script>live(({ light = 0 }) => { document.querySelector("p").textContent = "light " + light })</script>', [300, 160]), { op: 'arrow', arrow: { id: 'cord', from: 'knob', to: 'lamp' } }], async ({ page, see, inside }) => {
     const lamp = async (says: string) => soon(async () => assert.equal(await (await inside('lamp')).$eval('p', (p) => p.textContent), says))
     await lamp('light 70')

@@ -31,20 +31,23 @@ export function measure(where: Where, m: { id: string; h: number; w?: number }) 
 
 export const ops = (w: Where, list: Op[], quiet?: (why: string) => void) => post<{ ids: string[]; links?: number; rev: number }>('ops', { ...w, ops: list }, quiet)
 
-/** Canvases someone sent open as projects of their own. Returns the last one, and the files that are something else. */
+/** Canvases someone sent, or made in Obsidian, open as projects of their own. Returns the last one, and the files that are something else. */
 export async function openSent(files: File[]): Promise<{ sent: Where | null; rest: File[] }> {
   let sent: Where | null = null
   const rest: File[] = []
   for (const f of files) {
-    if (!/\.html?$/i.test(f.name) || !(await f.text()).includes('id="skitter-pack">{')) rest.push(f)
+    if (!/\.canvas$/i.test(f.name) && (!/\.html?$/i.test(f.name) || !(await f.text()).includes('id="skitter-pack">{'))) rest.push(f)
     else sent = (await openOne(f)) ?? sent
   }
   return { sent, rest }
 }
 async function openOne(f: File): Promise<Where | null> {
-  const r = await fetch('/api/open', { method: 'POST', headers: { 'x-skitter': '1' }, body: f }).catch(() => null)
+  const r = await fetch(`/api/open?name=${encodeURIComponent(f.name)}`, { method: 'POST', headers: { 'x-skitter': '1' }, body: f }).catch(() => null)
   const j = await r?.json().catch(() => null)
   if (!r?.ok) onError(j?.error ?? `Could not open ${f.name}.`)
+  const lost: string[] = j?.missing ?? []
+  // Said once the new canvas is there, because going to it clears what was said before.
+  if (lost.length) addEventListener('hashchange', () => onError(`${lost.length === 1 ? '1 file is' : `${lost.length} files are`} not in the Obsidian canvas itself: ${lost.slice(0, 3).join(', ')}${lost.length > 3 ? ` and ${lost.length - 3} more` : ''}. A dashed box holds the place.`), { once: true })
   return r?.ok ? j : null
 }
 
