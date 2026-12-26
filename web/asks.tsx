@@ -5,6 +5,7 @@ import { ArrowUp, MapPin } from 'lucide-react'
 import type { Chat, Item, State } from '../src/types.ts'
 import { nameOf } from '../src/areas.ts'
 import { post, type Where } from './api.ts'
+import { careful } from './brain.tsx'
 
 export const asksIn = (state: State) => state.doc.items.filter((i) => i.type === 'mark' && i.asks)
 
@@ -14,7 +15,7 @@ function Answers({ q, where, onDone }: { q: Item; where: Where; onDone?: () => v
   const say = async (answer: string) => {
     if (sent) return
     setSent(true)
-    if (await post('answer', { ...where, id: q.id, text: answer })) onDone?.()
+    if (await post('answer', { ...where, id: q.id, text: answer, careful: careful() || undefined })) onDone?.()
     else setSent(false)
   }
   return (

@@ -243,6 +243,43 @@ describe('the chat', () => {
     await soon(() => assert.deepEqual([texts().includes('alpha'), texts().includes('beta')], [false, true]))
   })
 
+  step('asks before it changes what is there, and each change is kept or rejected', async () => {
+    const at = (id: string) => saved().items.find((i) => i.id === id)
+    await click('[aria-label="New thread"]')
+    await write('draw kept')
+    await says(reply, 'Drew kept.')
+    await idle()
+    await write('draw other')
+    await says(reply, 'Drew other.')
+    await idle()
+    const other = saved().items.find((i) => i.text === 'other')!
+    await click('.brain-now')
+    await click('.careful')
+    await page.waitForSelector('.careful[aria-checked="true"]')
+    await press('Escape')
+    await write(`edit ${JSON.stringify([{ id: 'kept', text: 'new words' }, { id: other.id, delete: true }])}`)
+    await says(reply, 'Changed.')
+    await idle()
+    await says('.suggest-row b', '2 changes to your things')
+    await soon(() => assert.deepEqual([at('kept')!.text, at(other.id)], ['new words', undefined]))
+    // Holding the eye shows the old one.
+    const eye = (await (await page.waitForSelector('.suggest-row .icon'))!.boundingBox())!
+    await page.mouse.move(eye.x + 8, eye.y + 8)
+    await page.mouse.down()
+    await says('[data-id="kept"] .label', 'kept')
+    await page.mouse.up()
+    await says('[data-id="kept"] .label', 'new words')
+    await click('.what')
+    await click('[aria-label="Keep the change to new words"], [aria-label="Keep the change to kept"]')
+    await says('.suggest-row b', '1 change to your things')
+    await page.$$eval('.suggest-row button', (all) => (all.find((b) => b.textContent === 'Reject all') as HTMLElement).click())
+    await page.waitForSelector('.suggest-row', { hidden: true })
+    await soon(() => assert.deepEqual([at('kept')!.text, at(other.id)?.text], ['new words', 'other']))
+    // One press turns it off again.
+    await click('.compose [aria-label="Ask before changing my things"]')
+    await page.waitForSelector('.compose [aria-label="Ask before changing my things"]', { hidden: true })
+  })
+
   const paste = async () => {
     await page.focus('#ask')
     await page.evaluate(async () => {

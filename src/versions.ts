@@ -92,12 +92,16 @@ export function use(v: Board) {
   carryFiles(v, main, coming)
   // The folder that keeps the old one is written first. If the computer stops in between, there are two copies and not none.
   const spare = { chats: v.side.chats, try: v.side.try }
+  // What waits for a yes goes with the canvas it is on.
+  const waits = [main.side.was, v.side.was]
+  delete main.side.was, delete v.side.was
   v.side.chats = going
   v.side.try = { name: mine.name, old: !mine.old, brought: coming.map((c) => c.id) }
   v.shadows.clear()
   v.settleIn(a.snap, a.lives)
   if (v.unsaved) {
-    Object.assign(v.side, spare)
+    Object.assign(v.side, spare, waits[1] && { was: waits[1] })
+    if (waits[0]) main.side.was = waits[0]
     v.settleIn(b.snap, b.lives)
     throw new Oops('This could not be saved, so nothing was changed.')
   }
@@ -109,6 +113,10 @@ export function use(v: Board) {
     v.store.setDesign(v.project, a.css, v)
     v.store.setDesign(main.project, b.css, main)
   }
+  if (waits[0]) v.side.was = waits[0]
+  if (waits[1]) main.side.was = waits[1]
+  main.saveSide()
+  v.saveSide()
   main.push('user', [])
   v.push('user', [])
   v.store.tell(main)

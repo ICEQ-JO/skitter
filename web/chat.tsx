@@ -11,6 +11,7 @@ import { Flow } from './chat/flow.tsx'
 import { Live, readable, type Act, type Again } from './chat/message.tsx'
 import { PlanRow } from './chat/plan.tsx'
 import { AskRow } from './asks.tsx'
+import { SuggestRow } from './suggested.tsx'
 import { Queue } from './chat/queue.tsx'
 import { deleting, draftKey, draftOf, jump, look, meet, setDraft, unremove, unseen, useStore } from './chat/store.ts'
 import { Threads } from './chat/threads.tsx'
@@ -153,6 +154,7 @@ export function ChatPanel(p: Props) {
     <>
       <p className="sr" role="status">{news}</p>
       {gone && <div className="undone" role="alert"><span>Deleted {gone[1].title}</span><button type="button" onClick={() => (unremove(gone[0]), closed.current === gone[0] && setOpen(gone[0]), toAsk())}><Undo2 />Undo</button></div>}
+      <SuggestRow state={p.state} where={where} onSee={p.onSee} />
       {chat && !listing && <AskRow chat={chat} state={p.state} where={where} onGo={p.onGo} />}
       {chat && !listing && <PlanRow chat={chat} state={p.state} where={where} />}
       {chat && !listing && <Queue key={chat.id} chat={chat} where={where} editing={chat.queue?.some((q) => q.id === editing) || !chat.msgs.some((m) => m.id === editing) ? editing : null} setEditing={setEditing} />}

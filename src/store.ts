@@ -7,6 +7,7 @@ import { isBeats } from './beats.ts'
 import { cachedText } from './files.ts'
 import { keep, relinked, Web, type Links, type Relink } from './backlinks.ts'
 import { eachText } from './html.ts'
+import { follow, keepSome, reject, suggest, type Was } from './suggest.ts'
 import { linkName, type Place, type Ref } from './wiki.ts'
 import { PRESETS } from './design.ts'
 import { arrange } from './diagram.ts'
@@ -31,7 +32,8 @@ const LIVE = /\blive\(|<(input|select|textarea|output)\b[^>]*\bname=/i
 export type Snap = { doc: Doc; html: Record<string, string> }
 /** What makes a folder a version. old: this is what the canvas was before a version took its place. brought: the threads that came along then. */
 export type Try = { name: string; old?: boolean; brought?: string[] }
-type Side = { rev: number; seen: number; log: Entry[]; chats: Chat[]; try?: Try }
+/** was: how things were before an agent changed them, as long as nobody kept or rejected that. */
+type Side = { rev: number; seen: number; log: Entry[]; chats: Chat[]; try?: Try; was?: Was }
 
 export const SIZES: Record<string, { w: number; h: number; auto?: boolean }> = {
   slide: { w: 1280, h: 720, auto: false },
@@ -296,6 +298,10 @@ export class Board {
   private by = new Map<string, string>()
   /** Everything an agent made that works beside others on the same question. */
   made = new Map<string, Set<string>>()
+  /** Agents whose changes to existing things wait for a yes, with what they made themselves in this turn. */
+  careful = new Map<string, Set<string>>()
+  /** Links that got new words in the change that is being made. */
+  private renamed: { map: Relink; only?: Set<string> }[] = []
   /** Agents with a plan: the one they are making, or '' while they draw one. */
   plans = new Map<string, string>()
   /** Cards that the last change put a part in the place of. */
@@ -405,7 +411,7 @@ export class Board {
   state(): State {
     const design = this.store.design(this.project, this.canvas)
     const v = Object.fromEntries(Object.entries(this.snap.html).map(([id, h]) => [id, hash(h + design)]))
-    return { project: this.project, canvas: this.canvas, rev: this.side.rev, doc: this.snap.doc, v, design, notes: this.store.notes(this.project), canUndo: this.past.length > 0, canRedo: this.future.length > 0, log: this.side.log.slice(-60), chats: this.side.chats.filter((c) => !c.way), ...this.store.family(this.project, this.canvas) }
+    return { project: this.project, canvas: this.canvas, rev: this.side.rev, doc: this.snap.doc, v, design, notes: this.store.notes(this.project), canUndo: this.past.length > 0, canRedo: this.future.length > 0, log: this.side.log.slice(-60), chats: this.side.chats.filter((c) => !c.way), ...(this.side.was && { was: this.side.was.doc }), ...this.store.family(this.project, this.canvas) }
   }
 
   /** Write what is not on disk yet, also what failed before. Frames go first, so canvas.json never names one that is not there. */
@@ -482,6 +488,7 @@ export class Board {
     const mine = by === 'agent' && this.made.get(agentOf.getStore() ?? '')
     if (mine) for (const c of changes) mine.add(c.id)
     this.shade(before, by === 'agent' ? agentOf.getStore() : undefined)
+    this.weigh(before, by === 'agent' ? this.careful.get(agentOf.getStore() ?? '') : undefined)
     this.save()
     this.push(by, changes.map((c) => c.id))
     if (by === 'user') for (const w of this.waiters) w()
@@ -490,6 +497,36 @@ export class Board {
   /** Everyone else's changes also happen on the canvas without an agent's turn. */
   private shade(before: Snap, by?: string) {
     for (const [who, s] of this.shadows) if ((this.by.get(who) ?? who) !== by) this.shadows.set(who, carry(s, before, this.snap))
+  }
+  /** What waits for a yes, after a change by an agent that asks, or by anyone else. */
+  private weigh(before: Snap, made?: Set<string>) {
+    const was = made ? suggest(this.side.was, before, this.snap, made) : this.side.was && follow(this.side.was, before, this.snap)
+    // A link that only followed a new name is nobody's change.
+    this.waitFor(was && this.renamed.length ? keepSome(this.renamed.reduce((w, r) => ({ ...w, ...relinked(w, r.map, r.only)[0] }), was), this.snap, []) : was)
+    this.renamed = []
+  }
+  private waitFor(was: Was | undefined) {
+    if (was) this.side.was = was
+    else delete this.side.was
+  }
+  /** Keep what an agent changed, or put it back as it was. ids: only these. */
+  decide(keep: boolean, ids?: string[]) {
+    this.alive()
+    const { was } = this.side
+    if (!was) throw new Oops('There is nothing left to decide.')
+    if (keep) {
+      this.waitFor(keepSome(was, this.snap, ids))
+      this.saveSide()
+      return this.push('user', [])
+    }
+    const got = reject(was, this.snap, ids)
+    if (!got.ids.length) throw new Oops('This was decided already.')
+    const before = this.snap
+    this.remember(before)
+    this.waitFor(got.was)
+    this.become(got.snap, 'user', [], false)
+    this.commit(before, 'user', got.ids.map((id) => ({ id, text: `~ ${id}: the user rejected your change, it is as it was before`, content: true })))
+    this.told()
   }
   shadow(id: string, agent: string) {
     this.shadows.set(id, this.snap)
@@ -817,6 +854,7 @@ export class Board {
     const [next, ids] = relinked(before, map, only)
     if (!ids.length) return 0
     this.snap = next
+    this.renamed.push({ map, only })
     const lines = ids.map((id) => ({ id, text: `~ ${id}: links follow a new name, ${[...map.values()].slice(0, 3).map((n) => `[[${n.to}]]`).join(', ')}` }))
     if (this.quiet) this.quiet.push(...lines)
     else {
@@ -908,6 +946,8 @@ export class Board {
     settle(before.doc, doc, (want) => want)
     if (grown.includes('pushed')) tether(before.doc, doc, false)
     this.snap = { ...before, doc }
+    // Making room is nobody's suggestion.
+    if (this.side.was) this.waitFor(follow(this.side.was, before, this.snap, ['x', 'y']))
     this.save()
     this.push('user', [])
   }
@@ -1140,6 +1180,7 @@ export class Store {
     const own = path.join(from.dir, 'design.css')
     const b = new Board(this, from.project, canvas)
     b.side.try = { name }
+    if (snap === from.snap && from.side.was) b.side.was = from.side.was
     if (fs.existsSync(own)) writeSafe(path.join(b.dir, 'design.css'), fs.readFileSync(own, 'utf8'))
     b.settleIn(snap, from.lives)
     if (b.unsaved) throw new Oops(`The copy could not be saved: ${b.unsaved}`)

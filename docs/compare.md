@@ -76,6 +76,7 @@ Figma's docs show a read of 351,378 tokens failing against Claude Code's limit o
 - **No silent overwrites.** If you edited something an agent has not seen, its edit is refused and it is told what you did.
 - **Decisions.** Each project has a `notes.md` with lasting choices, such as "storage is always green". Agents read it first. You can see and edit it in the app. It is kept short on purpose, because studies find that long memory files raise cost without raising success.
 - **One step back.** Everything an agent did in one turn can be undone at once.
+- **Your yes, if you want it.** Changes to your own things can wait for you to keep or reject each one. tldraw's kit can do this too.
 
 ## Where others are better
 
@@ -83,7 +84,6 @@ Figma's docs show a read of 351,378 tokens failing against Claude Code's limit o
 - **Working together.** Figma, Miro, FigJam and tldraw have live teams. Skitter is one person and their agents on one computer.
 - **Design tools.** Figma, Paper and Pencil have components, layout and precise type controls.
 - **Whole app screens from one prompt.** This is what Stitch is made for.
-- **Trying a change on a copy.** Pencil can apply a comment to a copy, and tldraw's kit lets you accept or reject each change. Skitter can try something else in a copy of the canvas, but in the canvas itself it applies changes directly, with undo.
 - **Open on any device.** Hosted products work in any browser.
 
 ## Sources

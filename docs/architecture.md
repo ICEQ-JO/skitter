@@ -34,7 +34,7 @@ On a canvas with more than 200 things, `web/cull.ts` hides the shapes, notes and
 | `project/canvas/canvas.json` | Items and arrows |
 | `project/canvas/<id>.html` | One file for each frame |
 | `project/canvas/values.json` | What people set in frames, and the values frames send |
-| `project/canvas/.local.json` | The log and chats. Private to this computer, and ignored by git |
+| `project/canvas/.local.json` | The log, the chats, and how things were that wait for your yes. Private to this computer, and ignored by git |
 | `project/canvas/.chat/` | Pictures given to the agent, and how the canvas was at the last messages. Private too |
 | `project/canvas/.versions/2/` | A copy of the canvas to try something else in, with the same files inside. Written `project/canvas~2` ([decision 12](decisions/0012-versions-are-copies.md)) |
 | `project/design.css`, `project/notes.md`, `project/assets/` | The look, the memory, added files |

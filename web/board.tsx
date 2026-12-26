@@ -25,6 +25,7 @@ import { choosing, WayTags } from './chat/ways.tsx'
 import { FactsPanel } from './facts.tsx'
 import { Crew, goToMate } from './crew.tsx'
 import { Asks } from './asks.tsx'
+import { asBefore, SuggestTags, useOlder } from './suggested.tsx'
 import { goVersion, useVersion, Versions } from './versions.tsx'
 import { baseOf } from '../src/names.ts'
 import { brush, brushes, KNOWS, only } from './brush.ts'
@@ -1476,7 +1477,9 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const typing = inside?.mode === 'edit' // using something leaves the handles and toolbar in reach
   const chosen = all.filter((i) => sel.includes(i.id)).map((i) => ({ ...i, ...move[i.id] }))
   const lines = (doc?.arrows ?? []).filter((a) => sel.includes(a.id))
-  const items = all.map((i) => (move[i.id] ? { ...i, ...move[i.id] } : i))
+  const older = useOlder() && !!state?.was
+  const past = older ? asBefore(state!) : null // while Before is held
+  const items = past ? past.items.filter((i) => i.type !== 'mark') : all.map((i) => (move[i.id] ? { ...i, ...move[i.id] } : i))
   const sketches = Object.values(drafts)
   const byId = new Map([...sketches.flatMap((d) => d.items), ...items].map((i) => [i.id, i]))
   const get = (id: string) => byId.get(id)
@@ -1549,7 +1552,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     ]
   }
   const tied = (a: Arrow) => typeof a.from === 'string' && typeof a.to === 'string'
-  const [under, above] = [doc.arrows.filter(tied).map(drawArrow), doc.arrows.filter((a) => !tied(a)).map(drawArrow)]
+  const arrows = past?.arrows ?? doc.arrows
+  const [under, above] = [arrows.filter(tied).map(drawArrow), arrows.filter((a) => !tied(a)).map(drawArrow)]
   const wired = wire && route({ ...wire, ...(wire.id && { ...doc.arrows.find((a) => a.id === wire.id), ...wire }) }, get)
   const view = (i: Item) => (
     <ItemView key={i.id} item={i} where={where} v={state.v[i.id] ?? ''} held={typingIn === i.id && inside?.id === i.id} onDone={done} n={beat ? Math.round(beat.at.get(i.id) ?? 0) : Math.max(0, born.indexOf(i.id))}
@@ -1627,6 +1631,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                   {!moving && HANDLES.filter((h) => h.length === 2 || (chosen.length === 1 && !RATIO.has(chosen[0].type))).map((h) => <i key={h} data-handle={h} className={h.length === 2 ? 'corner' : 'side'} />)}
                 </div>
               )}
+              {!SHOT && !older && step === null && <SuggestTags state={state} where={where} k={cam.k} quiet={tool !== 'select' || moving} moved={(i) => ({ ...i, ...move[i.id] })} />}
               {tool === 'select' && !moving && <WayTags state={state} onKeep={(chat, way) => void post('chat-keep', { ...where, chat, way })} />}
               <PlanTags state={state} where={where} quiet={tool !== 'select' || moving} onAdd={async (last, plan) => {
                 const r = await save([{ op: 'add', item: { type: 'shape', shape: last.shape, card: true, dash: 'dashed', fill: last.fill, ...(last.clean && { clean: true, font: last.font }), plan, text: 'New part', w: last.w, h: last.h }, near: last.id }])

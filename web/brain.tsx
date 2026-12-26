@@ -1,6 +1,6 @@
 // Which agent answers in the chat, and with which model.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Check, ChevronDown, Search } from 'lucide-react'
+import { Check, ChevronDown, Search, ShieldCheck } from 'lucide-react'
 import { EFFORTS, type Brain, type Chat, type Effort, type Model } from '../src/types.ts'
 
 export type BrainInfo = { id: Brain; name: string; here: boolean; install: string; signIn: string }
@@ -31,6 +31,14 @@ export function choose(b: Brain, model?: Model | null, effort?: Effort | null) {
   if (effort !== undefined) localStorage.setItem(`skitter-effort-${b}`, effort ?? '')
   changed()
 }
+/** Whether changes to things that are there already wait for a yes. */
+export const careful = () => localStorage.getItem('skitter-careful') === '1'
+export const setCareful = (v: boolean) => (v ? localStorage.setItem('skitter-careful', '1') : localStorage.removeItem('skitter-careful'), changed())
+const useCareful = () => useSyncExternalStore((f) => (heard.add(f), () => void heard.delete(f)), careful)
+/** In sight as long as it is on. */
+export function Careful() {
+  return useCareful() && <button type="button" className="icon" title="Changes to your things wait for your yes. Click to turn this off" aria-label="Ask before changing my things" aria-pressed onClick={() => setCareful(false)}><ShieldCheck /></button>
+}
 /** Threads where another agent was picked than the one they were with. */
 const moved = new Set<string>()
 export const settle = (chat: string) => void moved.delete(chat)
@@ -45,7 +53,7 @@ function pickFor(chat?: Chat): Pick {
 /** Goes along with every message. */
 export const brainNow = (chat?: Chat) => {
   const { brain, model, effort } = pickFor(chat)
-  return { brain, model, effort }
+  return { brain, model, effort, ...(careful() && { careful: true }) }
 }
 /** The agents that are on this computer, each as it would be asked now. */
 export const brainsHere = () => all.filter((b) => b.here).map((b) => ({ brain: b.id, model: modelOf(b.id)?.id, effort: effortOf(b.id), name: `${SHORT[b.id]}${modelOf(b.id) ? `, ${modelOf(b.id)!.name}` : ''}` }))
@@ -58,6 +66,7 @@ export function BrainPicker({ chat }: { chat?: Chat }) {
   useSyncExternalStore((f) => (heard.add(f), () => void heard.delete(f)), () => `${current()} ${modelOf(current())?.id} ${effortOf(current())} ${all.length}`)
   const { brain: now, model, name, effort } = pickFor(chat)
   const [open, setOpen] = useState(false)
+  const asks = useCareful()
   const [tab, setTab] = useState<Brain | undefined>(now)
   const [q, setQ] = useState('')
   const [got, setGot] = useState<{ brain: Brain; models: Model[]; error?: string } | null>(null)
@@ -144,6 +153,7 @@ export function BrainPicker({ chat }: { chat?: Chat }) {
               <div>{[null, ...EFFORTS].map((e) => <button type="button" role="radio" key={e ?? ''} aria-checked={(effort ?? null) === e} onClick={() => think(e)}>{e ? HARD[e] : 'Default'}</button>)}</div>
             </div>
           )}
+          <button type="button" role="switch" className="careful" aria-checked={asks} onClick={() => setCareful(!asks)}><span>Ask before changing my things<small>Changes show as suggestions, to keep or reject</small></span><i /></button>
         </div>
       )}
     </div>

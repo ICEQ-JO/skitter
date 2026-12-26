@@ -51,6 +51,16 @@ export async function play(t) {
     const j = await r.json()
     return j.text ?? j.error
   })
+  if (q.startsWith('edit ')) {
+    const input = { canvas, changes: JSON.parse(q.slice(5)) }
+    await t.tool('edit', input, async () => {
+      const r = await fetch(`http://127.0.0.1:${t.mcp.SKITTER_PORT}/api/agent/edit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': t.mcp.SKITTER_AGENT ?? 'fake' }, body: JSON.stringify(input) })
+      const j = await r.json()
+      return j.text ?? j.error
+    })
+    await say('Changed.')
+    return reply
+  }
   // A plan is drawn as cards. Go makes a box for each card, slowly enough to be stopped.
   if (/wants to see a plan/.test(t.text) && /\bparts\b/.test(q)) {
     await diagram({ canvas, title: 'The plan', text: q.split('parts')[1].trim().split(/\s+/).map((w) => `${w} | About ${w}`).join('\n') })

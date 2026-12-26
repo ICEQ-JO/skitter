@@ -209,7 +209,8 @@ function Words({ item, where, got, editing, onDone }: { item: Item; where: Where
 
 const nothing = () => {}
 /** An item as it is drawn in a window. */
-const still = (i: Item, where: Where, v: string, got?: string) => <ItemView key={i.id} item={i} where={where} v={v} got={got} cls="" awake={0} inside={false} editing={false} onDone={nothing} />
+/** A thing to look at only. */
+export const still = (i: Item, where: Where, v: string, got?: string) => <ItemView key={i.id} item={i} where={where} v={v} got={got} cls="" awake={0} inside={false} editing={false} onDone={nothing} />
 
 /** Its thumbnail until clicked. A link can ask for a moment, so the player starts there. */
 function YouTube({ item, live, woken }: { item: Item; live: boolean; woken: boolean }) {

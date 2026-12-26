@@ -73,8 +73,8 @@ export type Entry = { rev: number; by: By; who?: string; id: string; text: strin
 export type Tokens = { fresh: number; cached: number; out: number }
 /** ids: what it was about on the canvas, so people can go there. */
 export type Step = { name: string; detail: string; ids?: string[] }
-/** What a person sends. pics are files in the canvas's .chat folder. plan: show a plan first. go: make the plan of that message. re: the question of the agent that this answers. */
-export type Said = { text: string; about?: string[]; marks?: { id: string; text: string; on?: string }[]; pics?: string[]; pick?: string; plan?: boolean; go?: string; re?: string }
+/** What a person sends. pics are files in the canvas's .chat folder. plan: show a plan first. go: make the plan of that message. re: the question of the agent that this answers. careful: changes to existing things wait for a yes. */
+export type Said = { text: string; about?: string[]; marks?: { id: string; text: string; on?: string }[]; pics?: string[]; pick?: string; plan?: boolean; go?: string; re?: string; careful?: boolean }
 /** One of several agents that each drew their own answer. ids: what it drew, name: how it differs, in its own words. */
 export type Way = { chat: string; name?: string; busy?: boolean; status?: string; error?: string; ids: string[] }
 export type Msg = Said & {
@@ -112,7 +112,7 @@ export type Chat = {
 /** A copy of a canvas to try something else in, with the conversation that goes with it. */
 export type Version = { canvas: string; name: string; busy: boolean; waits?: boolean }
 /** v maps a frame id to a version, so the browser knows when to reload it. */
-export type State = { project: string; canvas: string; rev: number; doc: Doc; v: Record<string, string>; design: string; notes: string; canUndo: boolean; canRedo: boolean; log: Entry[]; chats: Chat[]; versions: Version[]; before?: Version }
+export type State = { project: string; canvas: string; rev: number; doc: Doc; v: Record<string, string>; design: string; notes: string; canUndo: boolean; canRedo: boolean; log: Entry[]; chats: Chat[]; versions: Version[]; before?: Version; was?: Doc } // was: how things were that an agent changed, until that is kept or rejected
 /** What an agent is writing, before it is finished. html has only what can be shown already, code names the frames whose script is being written. */
 export type Draft = { chat: string; items: Item[]; arrows: Arrow[]; html: Record<string, string>; code?: string[] }
 /** from: the page that sent the values, so it does not hear itself. */
