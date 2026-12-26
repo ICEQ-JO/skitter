@@ -1296,8 +1296,8 @@ test('a pasted flowchart takes over nothing that is there, and a broken one chan
     assert.throws(() => paste(b, bad, { x: 0, y: 0 }), Oops, bad)
   assert.equal(JSON.stringify(b.snap.doc), now)
   assert.equal(mermaidKind('sequenceDiagram\n  A->>B: hi'), 'other')
-  assert.equal(mermaidKind('```mermaid\n%% note\nclassDiagram\n```'), 'other')
-  for (const words of ['pie is good', 'A graph of sales', 'journey to the west\nchapter one', 'flowcharts help']) assert.equal(mermaidKind(words), null)
+  assert.equal(mermaidKind('```mermaid\n%% note\nclassDiagram\n  A <|-- B\n```'), 'other')
+  for (const words of ['timeline', 'graph', 'pie is good', 'A graph of sales', 'journey to the west\nchapter one', 'flowcharts help']) assert.equal(mermaidKind(words), null)
 })
 
 test('copy as Mermaid and paste gives the same boxes, arrows and sections', () => {

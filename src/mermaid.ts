@@ -21,6 +21,8 @@ const OTHERS = /^(?:(?:sequenceDiagram|classDiagram(?:-v2)?|stateDiagram(?:-v2)?
 /** Whether a pasted text is Mermaid, and of a kind that can become shapes. */
 export function mermaidKind(text: string): 'flowchart' | 'other' | null {
   const { code } = body(text)
+  // A single word, such as "timeline", is only a word.
+  if (!/[\n;]/.test(code)) return null
   return HEAD.test(code) ? 'flowchart' : OTHERS.test(code) ? 'other' : null
 }
 
