@@ -1141,6 +1141,26 @@ p.trail, .trail summary { display: flex; align-items: center; gap: 7px; min-heig
 .mark-card > div { display: flex; gap: 6px; }
 .mark-card .keep { margin-left: auto; }
 .mark-card .solid { min-height: 36px; }
+.pin.asks > button { background: var(--c-blue) !important; color: var(--panel) !important; }
+.mark-card.under { transform: scale(var(--ik)) translate(0, 10px); }
+.ask-sheet { position: absolute; left: 12px; right: 12px; bottom: 164px; z-index: 6; max-width: 420px; padding: 6px; background: var(--panel); border-radius: var(--r); box-shadow: var(--float); }
+.ask-sheet h4 { padding: 6px 8px 8px; font-size: 15px; font-weight: 580; line-height: 1.35; }
+.pin.asks:focus-within, .pin.asks:hover { z-index: 3; }
+.mark-card h4 { padding: 6px 8px 8px; font-size: 14.5px; font-weight: 580; line-height: 1.35; user-select: text; }
+.picks { display: flex; flex-direction: column; gap: 4px; }
+.picks button { justify-content: flex-start; width: 100%; min-height: 36px; height: auto; padding: 7px 10px; text-align: start; line-height: 1.3; background: var(--raise); white-space: normal; }
+.picks button:hover:not(:disabled) { background: var(--hot); color: var(--on-hot); }
+.own { display: flex; gap: 4px; margin-top: 4px; }
+.own input { flex: 1; min-width: 0; min-height: 36px; padding: 0 10px; border: 0; background: none; font: inherit; color: inherit; outline: none; }
+.own .soft { color: var(--soft); }
+.ask-row { padding: 10px 10px 8px 14px; border-bottom: 1px solid var(--line); }
+.ask-row p { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.ask-row p b { font-weight: 580; }
+.ask-row p button { flex: none; max-width: 40%; min-height: 24px; height: 24px; padding: 0 6px; gap: 4px; color: var(--soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+.ask-row p svg { width: 13px; }
+.ask-row .picks { flex-flow: row wrap; }
+.ask-row .picks button { width: auto; }
+.msg .said small { display: block; margin-bottom: 3px; color: var(--soft); }
 .tool-mark .stage { cursor: crosshair; }
 
 /* The canvas gets narrower when the chat is open beside it, so its panels look at the canvas, not the window. */

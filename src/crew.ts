@@ -10,6 +10,7 @@ export type Mate = {
   at: number
   now?: boolean // a request of its is open, or its turn in the chat. Never a guess from what it did before
   chat?: boolean
+  asks?: string // its question that waits for an answer
 }
 
 const DAY = 24 * 3600_000
@@ -45,10 +46,10 @@ export function met(id: string, name: string, project: string, canvas: string, w
   }
 }
 
-/** The newest first, and those at work before them. busy: agents of the chat with a turn that runs. */
-export function here(busy: Pick<Mate, 'id' | 'name' | 'project' | 'canvas' | 'at'>[], inChat: (m: Mate) => boolean, exists: (project: string, canvas: string) => boolean): Mate[] {
+/** Those that wait for an answer first, then those at work, then the newest. busy: agents of the chat with a turn that runs. */
+export function here(busy: Pick<Mate, 'id' | 'name' | 'project' | 'canvas' | 'at'>[], inChat: (m: Mate) => boolean, asks: (m: Mate) => string | undefined, exists: (project: string, canvas: string) => boolean): Mate[] {
   const list = new Map([...crew.values()].map(({ open, ...m }): [string, Mate] => [m.id, { ...m, ...(open > 0 && { now: true }) }]))
   for (const [id, m] of list) if (inChat(m)) list.set(id, { ...m, chat: true, now: undefined })
   for (const b of busy) list.set(b.id, { did: 'looked', ids: [], ...list.get(b.id), ...b, chat: true, now: true })
-  return [...list.values()].filter((m) => exists(m.project, m.canvas)).sort((a, b) => Number(!!b.now) - Number(!!a.now) || b.at - a.at)
+  return [...list.values()].filter((m) => exists(m.project, m.canvas)).map((m) => ({ ...m, asks: asks(m) })).sort((a, b) => Number(!!b.asks) - Number(!!a.asks) || Number(!!b.now) - Number(!!a.now) || b.at - a.at)
 }

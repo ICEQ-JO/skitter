@@ -24,6 +24,7 @@ import { planNames, PlanTags } from './chat/plan.tsx'
 import { choosing, WayTags } from './chat/ways.tsx'
 import { FactsPanel } from './facts.tsx'
 import { Crew, goToMate } from './crew.tsx'
+import { Asks } from './asks.tsx'
 import { goVersion, useVersion, Versions } from './versions.tsx'
 import { baseOf } from '../src/names.ts'
 import { brush, brushes, KNOWS, only } from './brush.ts'
@@ -444,7 +445,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const book = chapters(info.tree, spine)
   const frames = useMemo(() => all.filter((i) => i.type === 'html'), [all])
   const tiedTo = useMemo(() => new Set((doc?.arrows ?? []).flatMap((a) => [a.from, a.to]).filter((e) => typeof e === 'string')), [doc?.arrows])
-  const marks = useMemo(() => (doc?.items ?? []).filter((i) => i.type === 'mark'), [doc?.items])
+  const marks = useMemo(() => (doc?.items ?? []).filter((i) => i.type === 'mark' && !i.asks), [doc?.items])
+  const asks = useMemo(() => (doc?.items ?? []).filter((i) => i.type === 'mark' && i.asks), [doc?.items])
   const find = (id: string) => latest.current?.doc.items.find((i) => i.id === id)
   const itemAt = (p: P, pad = 0) => all.findLast((i) => i.type !== 'section' && i.type !== 'ink' && hit(i, p, pad / cam.k)) ?? all.findLast((i) => i.type === 'section' && hit(i, p))
   const withGroup = (ids: string[]) => {
@@ -1609,6 +1611,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
           {one && !moving && !quiet && step === null && <svg className="lines kin">{kinOf(one.id).map((id) => { const r = route({ from: one.id, to: id, line: 'curve' }, get); return r && <path key={id} d={r.d} /> })}</svg>}
 
           <div className="over">
+            {!bare && <Asks asks={asks.map((m) => ({ ...m, ...ride(m) }))} where={where} small={small} find={(id) => { const i = find(id); return i && { ...i, ...ride(i) } }} />}
             {step === null && !planning && <Marks marks={marks.map((m) => ({ ...m, ...ride(m) }))} open={draft?.id} doing={working && !SHOT} done={ticked} onOpen={(m) => setDraft({ ...m, text: m.text ?? '' })} />}
             {building && <Pieces items={parted} beats={beats} now={now} />}
             {planning && !building && <Route deck={deck} spare={whole.filter((s) => !deck.includes(s))} first={from} k={cam.k} />}
@@ -1702,7 +1705,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
             )}
             <div className="ui top right">
               <Update short />
-              <Crew onGo={(m) => { const ids = m.ids.filter((id) => find(id)); if (m.project === where.project && m.canvas === where.canvas) return ids.length ? (setSel(ids), fit(ids)) : fit(); goToMate(m) }} />
+              <Crew onGo={(m) => { const ids = (m.asks ? [find(m.asks)?.on ?? ''] : m.ids).filter((id) => find(id)); if (m.project === where.project && m.canvas === where.canvas) return ids.length ? (setSel(ids), fit(ids)) : fit(); goToMate(m) }} />
               <button aria-pressed={pop === 'look'} onClick={() => setPop(pop === 'look' ? null : 'look')}><PaletteIcon /><span>Look</span></button>
               <button onClick={present} disabled={!whole.length}><Play /><span>Present</span></button>
               <button onClick={() => setDialog('send')} disabled={!all.length}><Send /><span>Send</span></button>

@@ -402,3 +402,17 @@ test('several parts in one go stand side by side, each where its card was', () =
   assert.deepEqual([at('f1'), at('f2'), at('d3'), at('f5')], [[0, 0], [880, 0], [1760, 0], [0, 580]])
   clean(b)
 })
+
+test('an answer on the canvas goes on in the thread that asked', async () => {
+  const b = canvas()
+  await agentOf.run('x', () => diagram(b, 'a: One', {}))
+  const id = await say(b, 'hello')
+  const { edit } = await import('../src/agent.ts')
+  assert.match(await agentOf.run(id, () => edit(b, [], undefined, undefined, undefined, { ask: { on: 'a', text: 'Which one?', picks: ['Red'] } })), /End your turn now/)
+  assert.deepEqual(chat.answer(b, { id: 'ask', text: 'Red' }, port), { chat: id })
+  await idle(b, id)
+  const asked = thread(b, id).msgs.findLast((m) => m.role === 'user')!
+  assert.deepEqual([asked.text, asked.re], ['Red', 'Which one?'])
+  assert.equal(b.asked().length, 0)
+  assert.throws(() => chat.answer(b, { id: 'ask', text: 'Red' }, port), /gone/)
+})

@@ -75,6 +75,8 @@ Agents keep lasting decisions in `notes.md`, one per project, and read it before
 
 Press `C`, then click anything or drag around an area, and write what should change. Inside a slide or page, a mark lands on the exact heading, button or picture. Make as many as you like and send them together from the chat, or send one straight away with `Ctrl+Enter`.
 
+It also works the other way around. When a choice is really yours, an agent pins a question to the thing it is about. Click one of its choices, write your own answer, or press **You decide**. The same question stands in the chat, and at the top of the list of agents.
+
 The agent gets each mark with what it is pinned to, makes the change and clears it. Marks follow what they are on when you move it. Agents connected through MCP see them too, in `read` and `changes`.
 
 ## Diagrams from text

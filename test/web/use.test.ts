@@ -968,6 +968,36 @@ describe('a person', { concurrency: 4 }, () => {
     await soon(async () => { const v = await view(); assert.ok(Math.abs(v.x - 6090) < 400 && Math.abs(v.y - 4045) < 400, JSON.stringify(v)) })
   })
 
+  // ---------- questions of agents ----------
+
+  const askOn = (canvas: string, ask: object) => fetch(`http://localhost:${main.port}/api/agent/edit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': 'asker' }, body: JSON.stringify({ canvas: `web/${canvas}`, ask }) }).then(async (r) => assert.ok(r.ok, await r.text()))
+  const heard = (canvas: string) => fetch(`http://localhost:${main.port}/api/agent/changes`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': 'asker' }, body: JSON.stringify({ canvas: `web/${canvas}`, wait: 20 }) }).then(async (r) => ((await r.json()) as { text: string }).text)
+  use('answers what an agent asks, by a choice and in words', 'asked', [box('db', 0, 0), box('api', 600, 0)], async ({ page, see, gone, says, click }) => {
+    await askOn('asked', { on: 'db', text: 'Which one?', picks: ['Postgres', 'SQLite'] })
+    await askOn('asked', { on: 'api', text: 'For whom?' })
+    await says('.asks.open h4', 'Which one?')
+    const answer = heard('asked')
+    await click('.asks .picks button:nth-child(2)')
+    assert.match(await answer, /answer to ask, "Which one\?": "SQLite"/)
+    // The next one opens by itself.
+    await says('.asks.open h4', 'For whom?')
+    const words = heard('asked')
+    await page.type('.asks input', 'Only students')
+    await page.keyboard.press('Enter')
+    assert.match(await words, /"For whom\?": "Only students"/)
+    await gone('.asks')
+    await see('[data-id="db"]')
+    assert.deepEqual(saved('asked').items.map((i) => i.id), ['db', 'api'])
+  })
+  use('a phone shows a question above the chat', 'asked-phone', [box('db', 0, 0)], async ({ page, says, gone, click }) => {
+    await askOn('asked-phone', { on: 'db', text: 'Which one?', picks: ['Postgres'] })
+    await says('.ask-sheet h4', 'Which one?')
+    await page.reload()
+    await says('.ask-sheet h4', 'Which one?')
+    await click('.ask-sheet .picks button')
+    await gone('.ask-sheet')
+  }, { width: 390, height: 780 })
+
   // ---------- getting there ----------
 
   use('gets home from an address that makes no sense', '', [], async ({ page, see }) => {

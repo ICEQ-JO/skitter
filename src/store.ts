@@ -114,7 +114,7 @@ function markLine(doc: Doc, m: Item) {
   const where = arrow ? `on arrow ${arrowName(arrow)}`
     : on ? `on ${on.id}${m.el ? `, element ${m.el}${m.quote ? ` ${cut(m.quote)}` : ''}` : ''}${on.type === 'shape' || on.type === 'note' ? '' : ` (${Math.round(((c.x - on.x) / on.w) * 100)}% across, ${Math.round(((c.y - on.y) / on.h) * 100)}% down${area ? `, area ${m.w}x${m.h}` : ''})`}`
     : under.length ? `around ${under.join(', ')}` : `on empty canvas at ${m.x},${m.y}${area ? ` ${m.w}x${m.h}` : ''}`
-  return `${m.id} ${where}: ${JSON.stringify(m.text ?? '')}`
+  return `${m.id} ${where}: ${JSON.stringify(m.text ?? '')}${m.picks?.length ? ` (${m.picks.join(' / ')})` : ''}`
 }
 
 /** Marks stay on what they are pinned to: they follow it, and go when it goes. */
@@ -552,6 +552,7 @@ export class Board {
   private check(p: Partial<Item>) {
     for (const k of ['x', 'y', 'w', 'h'] as const) if (p[k] !== undefined && !Number.isFinite(p[k])) this.fail(`${k} must be a number`)
     for (const k of ['title', 'text', 'src'] as const) if (p[k] !== undefined && p[k] !== null && typeof p[k] !== 'string') this.fail(`${k} must be text`)
+    if (p.picks && !(Array.isArray(p.picks) && p.picks.every((x) => typeof x === 'string'))) this.fail('picks must be words')
     if (p.beats && !isBeats(p.beats)) this.fail('beats must be lists of ids')
     if (p.facts && (!goodFacts(p.facts) || Object.keys(p.facts).length > MOST)) this.fail(`facts look like {"status": "todo"}: up to ${MOST}, names of letters, values up to 80 characters`)
   }
@@ -669,6 +670,15 @@ export class Board {
             log.push({ id, text: arrow ? `- arrow ${arrowName(arrow)}` : `- ${id}`, content: !arrow })
           }
           break
+        case 'answer': {
+          const q = this.need(doc, o.id)
+          if (!q.asks) this.fail(`"${o.id}" is not a question`)
+          const said = typeof o.text === 'string' ? o.text.trim().slice(0, 2000) : ''
+          doc.items = doc.items.filter((i) => i !== q)
+          used.clear()
+          log.push({ id: o.id, text: `answer to ${o.id}, ${cut(q.text ?? '', 120)}: ${said ? JSON.stringify(said) : 'none. The user leaves it to you'}` })
+          break
+        }
         case 'arrow': {
           const { from, to, id, ...style } = o.arrow
           for (const e of [from, to]) if (typeof e === 'string') this.need(doc, e)
@@ -1005,8 +1015,15 @@ export class Board {
   /** What the user asked for by pinning notes to things. */
   marks(ids?: string[]) {
     const { doc } = this.snap
-    const list = doc.items.filter((i) => i.type === 'mark' && (!ids || ids.includes(i.id)))
+    const list = doc.items.filter((i) => i.type === 'mark' && !i.asks && (!ids || ids.includes(i.id)))
     return list.length ? `Marks from the user. Each asks for one change, right where it is pinned. Make the change, then delete the mark (edit, delete: true) so the user sees it is done:\n${list.map((m) => `  ${markLine(doc, m)}`).join('\n')}` : ''
+  }
+
+  /** Questions of agents that are still open. */
+  asked = (who?: string) => this.snap.doc.items.filter((i) => i.type === 'mark' && i.asks && (!who || i.asks === who))
+  private waiting() {
+    const list = this.asked()
+    return list.length ? [`Questions that wait for the user, do not decide these yourself:\n${list.map((q) => `  ${markLine(this.snap.doc, q)}`).join('\n')}`] : []
   }
 
   outline() {
@@ -1021,6 +1038,7 @@ export class Board {
       ...(d.arrows.length ? [`arrows: ${d.arrows.map((a) => `${arrowName(a)}${a.label ? `: ${a.label}` : ''}`).join('; ')}`] : []),
       ...[tellValues(d, this.lives)].filter(Boolean),
       ...(this.marks() ? [this.marks()] : []),
+      ...this.waiting(),
     ].join('\n')
   }
 
@@ -1039,6 +1057,7 @@ export class Board {
       ]),
       ...[tellValues(this.snap.doc, this.lives, undefined, 500)].filter(Boolean),
       ...(this.marks() ? [this.marks()] : []),
+      ...this.waiting(),
     ].join('\n')
   }
 
@@ -1183,7 +1202,7 @@ export class Store {
     // What was last said here, so you remember what this was about.
     const last = b.side.chats[0]?.msgs.findLast((m) => m.role === 'user')?.text ?? ''
     return {
-      name, at, news: b.side.log.findLast((l) => l.by === 'agent')?.at ?? 0, count: items.length, parts: parts.slice(0, 12).map(({ id, name, x, y, w, h }) => ({ id, name, x, y, w, h })), lines, last: last.slice(0, 140), busy: [b, ...this.versions(project, name)].some((x) => x.side.chats.some((c) => c.busy)), marks: b.snap.doc.items.length - items.length,
+      name, at, news: b.side.log.findLast((l) => l.by === 'agent')?.at ?? 0, count: items.length, parts: parts.slice(0, 12).map(({ id, name, x, y, w, h }) => ({ id, name, x, y, w, h })), lines, last: last.slice(0, 140), busy: [b, ...this.versions(project, name)].some((x) => x.side.chats.some((c) => c.busy)), marks: b.snap.doc.items.filter((i) => i.type === 'mark' && !i.asks).length,
       mini: items.slice(0, 500).map(mini),
     }
   }

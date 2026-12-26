@@ -273,6 +273,23 @@ describe('the chat', () => {
     assert.equal(await page.$('.thumbs'), null)
   })
 
+  step('answers a question of its agent from the chat', async () => {
+    await idle()
+    await write('ask me')
+    await says(reply, /ask me/)
+    await idle()
+    const on = saved().items.find((i) => i.type !== 'mark')?.id
+    assert.ok(on)
+    const { chats } = JSON.parse(fs.readFileSync(path.join(dir, 'web/chat/.local.json'), 'utf8')) as { chats: { id: string; msgs: { text: string }[] }[] }
+    const id = chats.find((c) => c.msgs.some((m) => m.text === 'ask me'))!.id
+    const r = await fetch(`http://localhost:${port}/api/agent/edit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': id }, body: JSON.stringify({ canvas: 'web/chat', ask: { on, text: 'Which one?', picks: ['Red', 'Blue'] } }) })
+    assert.match(await r.text(), /End your turn now/)
+    await click('.ask-row .picks button')
+    await says('.msg.user .said', 'Which one?Blue')
+    await page.waitForSelector('.ask-row', { hidden: true })
+    await idle()
+  })
+
   step('works on a phone', async () => {
     await page.browserContext().close()
     page = await visit(390, 780, true)
