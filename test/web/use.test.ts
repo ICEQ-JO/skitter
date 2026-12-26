@@ -477,6 +477,8 @@ describe('a person', { concurrency: 4 }, () => {
     await press('Escape')
     await soon(() => assert.equal(one('agent', 'one').text, 'Mine and more'))
     await says('[data-id=one]', 'Mine and more')
+    // The new note is saved once more with the height it turned out to have. Writing in that same moment would be lost.
+    await soon(() => assert.notEqual(one('agent', 'three').h, 180))
     // Another program, such as git, changes the file.
     fs.writeFileSync(path.join(main.dir, 'web/agent/canvas.json'), file('agent').replace('Changed', 'From the file'))
     await says('[data-id=two]', 'From the file')
