@@ -112,6 +112,7 @@ server.registerTool(
       cards: z.object({ ids: ids.describe('cards or sections. Left out: all cards with facts'), group: z.string().optional(), color: z.string().optional() }).optional().describe('by a fact, such as {group: "status", color: "owner"}. group stands cards in columns; one whose fact changes moves by itself'),
       talk: z.array(z.string()).optional().describe('ids to present, in order. The rest is left out. [] goes back to the usual order'),
       steps: z.array(z.string()).optional().describe('stops to present step by step, following the arrows. "flow", or your own order: "flow: a, b c, d". "flow: off" stops it'),
+      ask: z.object({ on: z.string().describe('id, or "a > b"'), text: z.string(), picks: z.array(z.string()).optional() }).optional().describe('pin one question to a thing, with up to 3 short picks. Only for a choice that is really the user\'s and changes what you do'),
       remember: z.string().optional().describe('one lasting decision or preference for this project'),
       forget: z.string().optional().describe('words from a remembered line that no longer holds'),
       design: z.string().optional().describe('new design.css, or a preset name. It styles every frame on every canvas of the project, so no sizes or positions'),

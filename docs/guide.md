@@ -21,6 +21,7 @@ Pick who answers next to the message box: [Claude Code](https://claude.com/claud
 - The copies stand as tabs above the canvas. Click one to look, click its name again to rename it. **Use this one** puts it in the place of the original, and **Go back to the original** undoes that. The `×` deletes a copy.
 - **Undo what this drew** takes back one reply, also an older one. What you and others did since stays. It works for the last eight replies that drew something, until Skitter restarts.
 - **Plan first** shows the parts of something big as numbered cards before anything is made. Rename, move, delete or add cards: their order on the canvas is the order they are made in. Press **Go**, above the cards or in the chat, and each finished part takes the place of its card. If you stop halfway, the other cards stay and **Go on** makes the rest.
+- **Ask before changing my things** is a switch where you pick the agent. With it on, what the agent changes, moves or deletes is marked, with the old one faded. Press ✓ or ✕ on each, or **Keep all** and **Reject all** in the chat. Hold the eye to see how it was. You can go on working meanwhile: what you change yourself stays, also when you reject. New things appear right away, and so does a new look of the project. An agent that works from its own program does not ask.
 - **Try 3 ways** asks three agents at once. Their drawings stand side by side, each with a name that says how it differs. **Keep** the one you like, and bring the others back if you change your mind. Or ask for a mix. Three agents also use three times the tokens.
 
 #### Showing it a picture
@@ -75,6 +76,8 @@ Agents keep lasting decisions in `notes.md`, one per project, and read it before
 
 Press `C`, then click anything or drag around an area, and write what should change. Inside a slide or page, a mark lands on the exact heading, button or picture. Make as many as you like and send them together from the chat, or send one straight away with `Ctrl+Enter`.
 
+It also works the other way around. When a choice is really yours, an agent pins a question to the thing it is about. Click one of its choices, write your own answer, or press **You decide**. The same question stands in the chat, and at the top of the list of agents.
+
 The agent gets each mark with what it is pinned to, makes the change and clears it. Marks follow what they are on when you move it. Agents connected through MCP see them too, in `read` and `changes`.
 
 ## Diagrams from text
@@ -101,6 +104,9 @@ From two cards on, you can:
 
 - **Put them in columns** by any fact. Drag a card to another column and its fact changes. Change the fact and the card moves. Give a column a new name and its cards follow.
 - **Color them** by any fact. The colors follow when a fact changes. A color you pick yourself stays.
+- **Show only** the cards with one value, such as `owner: Sam`. The others fade until you press **Show all**. Only you see it, and nothing on the canvas changes. It is also in the search with Ctrl K.
+
+Write a date as `due: 2027-01-31`. The card shows it short, like 31 Jan. When the day has gone by and the card is not done, it is marked.
 
 One undo takes back a whole regroup. The sections the cards came from go when nothing is left in them, and each card keeps the name of its old one as a fact, so you can group by `section` to go back.
 
@@ -121,6 +127,8 @@ Type `[[` in a note, box or heading and pick from the list. What is on this canv
 A heading or note that is only a link becomes a card, with a small picture of what it leads to. Click it to select it, and once more to go there. **Words** above it turns it back into plain words, **Card** does the opposite, and Enter lets you change the text.
 
 Inside a sentence, a small icon says what a link leads to: a canvas, a note, a frame and so on. Rest the pointer on a link to see what is there before you go. A dashed grey link leads to something that is not made yet. Click it, and a note with that name appears beside it.
+
+A link to a section can show the section itself. Put the link in a note or text of its own, select its card and press **Show live**. When the original changes, so does what you see here. It is to look at: a click leads to the original, and that is where you change it. Press **Live** to go back to a small card.
 
 A link never changes where it leads by itself:
 

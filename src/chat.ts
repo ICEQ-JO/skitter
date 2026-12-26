@@ -19,7 +19,7 @@ export const available = () => brains().some((b) => b.here)
 const WORDS: Record<string, string> = { list: 'Looking around', read: 'Reading the canvas', write: 'Designing', diagram: 'Drawing a diagram', edit: 'Editing', see: 'Checking how it looks', changes: 'Checking your changes', WebSearch: 'Searching the web', WebFetch: 'Reading a page' }
 
 type Pick = { brain?: string; model?: string; effort?: string }
-export type Ask = Pick & { chat?: string; text?: string; about?: string[]; pick?: string; marks?: string[]; pics?: string[]; now?: boolean; ways?: number; plan?: boolean; go?: string }
+export type Ask = Pick & { chat?: string; text?: string; about?: string[]; pick?: string; marks?: string[]; pics?: string[]; now?: boolean; ways?: number; plan?: boolean; go?: string; re?: string; careful?: boolean }
 type Waiting = Said & { id: string }
 
 /** One turn: from what was said until the agent is done. */
@@ -62,6 +62,19 @@ export function ask(b: Board, a: Ask, port: number) {
   return { chat: chat.id }
 }
 
+const answers = (question: string) => `This answers your question: ${JSON.stringify(question)}`
+const CAREFUL = 'The user looks over changes to things that were on the canvas before: they show as suggestions, to keep or reject. Work as usual and do not ask first.'
+/** A person answered a question on the canvas. In the chat it goes on as a message, any other agent hears it as news. */
+export function answer(b: Board, a: { id?: unknown; text?: unknown; careful?: boolean } & Pick, port: number) {
+  const q = b.asked().find((i) => i.id === a.id) ?? fail('That question is gone.')
+  const text = String(a.text ?? '').trim()
+  const chat = b.side.chats.find((c) => c.id === q.asks)
+  if (chat && !available()) throw new Oops('The agent that asked is not on this computer anymore.')
+  b.apply([{ op: 'answer', id: q.id, text }], 'user')
+  // The brain stays the one that asked.
+  return chat ? ask(b, { chat: chat.id, text: text || 'You decide', re: q.text, brain: chat.brain, model: chat.model, effort: chat.effort, careful: a.careful }, port) : {}
+}
+
 /** A copy is called after the first thing that is different in it. */
 function named(b: Board, chat: Chat, text: string) {
   delete chat.unnamed
@@ -70,13 +83,13 @@ function named(b: Board, chat: Chat, text: string) {
 }
 
 function hear(b: Board, a: Ask): Waiting {
-  const marks = b.snap.doc.items.filter((i) => i.type === 'mark' && a.marks?.includes(i.id))
+  const marks = b.snap.doc.items.filter((i) => i.type === 'mark' && !i.asks && a.marks?.includes(i.id))
   const pics = (a.pics ?? []).filter((n) => fs.existsSync(picture(b, n)))
   // Marks and pictures can speak for themselves.
   const text = String(a.text ?? '').trim() || (marks.length === 1 ? marks[0].text ?? '' : marks.length ? `Do my ${marks.length} marks` : pics.length ? 'Look at this' : '')
   if (!text) throw new Oops('Write a message first.')
   const about = (a.about ?? []).filter((id) => b.snap.doc.items.some((i) => i.id === id))
-  return { id: randomUUID(), text, ...(about.length && { about }), ...(pics.length && { pics }), ...(a.pick && { pick: String(a.pick).slice(0, 400) }), ...(marks.length && { marks: marks.map((m) => ({ id: m.id, text: m.text ?? '', on: m.quote || m.el || m.on })) }), ...(a.go ? { go: String(a.go) } : a.plan && { plan: true }) }
+  return { id: randomUUID(), text, ...(about.length && { about }), ...(pics.length && { pics }), ...(a.pick && { pick: String(a.pick).slice(0, 400) }), ...(marks.length && { marks: marks.map((m) => ({ id: m.id, text: m.text ?? '', on: m.quote || m.el || m.on })) }), ...(a.re && { re: a.re }), ...(a.careful && { careful: true }), ...(a.go ? { go: String(a.go) } : a.plan && { plan: true }) }
 }
 
 function begin(b: Board, title: string) {
@@ -101,6 +114,8 @@ function words(b: Board, chat: Chat, said: Said, first: boolean) {
     said.about?.length && `Selected by the user: ${said.about.join(', ')}`,
     said.pics?.length && `Pictures with this message: ${said.pics.map((p) => `"${p}"`).join(', ')}. When one is there for its style, take its colors, type, spacing, shapes and mood, not its words or subject. They are not on the canvas. To put one there: write with file.`,
     said.pick && `Pointing at: ${said.pick}`,
+    said.re && answers(said.re),
+    said.careful && !chat.way && CAREFUL,
     chat.fork && !chat.way && 'This conversation is a copy that goes its own way from here, on its own copy of the canvas. The name above is for your tools only, the user just sees a copy. It is now:',
     unpicked(b, chat),
     first ? `${memory(b)}\n\n${b.outline()}\n\ndesign.css:\n${b.store.design(b.project, b.canvas)}` : chat.fork ? b.outline() : agentOf.run(chat.id, () => b.news()),
@@ -136,6 +151,7 @@ function run(b: Board, chat: Chat, said: Waiting, port: number) {
   if (!chat.way) moment(b, said.id)
   if (said.plan || said.go) b.plans.set(chat.id, said.go ?? '')
   b.shadow(reply.id, chat.id)
+  if (said.careful && !chat.way) b.careful.set(chat.id, new Set())
   Object.assign(chat, { busy: true, status: 'Thinking', at: Date.now() })
   if (!chat.way) b.store.tell(b)
   const start = async () => {
@@ -281,6 +297,7 @@ function finish(t: Turn, port: number) {
   if (big.length) reply.made = big.slice(0, 5).map((i) => ({ id: i.id, name: nameOf(i).slice(0, 48) }))
   if (mine.length) reply.undo = true
   b.plans.delete(chat.id)
+  b.careful.delete(chat.id)
   if (!said.go) stamp(b, chat, reply, fresh.filter((i) => i.type === 'shape'), said.plan)
   b.settle(reply.id, mine.length > 0, UNDOS)
   const l = live.get(chat.id)
@@ -337,7 +354,7 @@ function steer(b: Board, chat: Chat, said: Waiting, port: number) {
   const l = live.get(chat.id)
   if (!l || !turns.has(chat.id) || said.pics?.length && said.pics.length > 8) return
   l.steering.set(said.id, said)
-  const text = [said.about?.length && `Selected by the user: ${said.about.join(', ')}`, said.pick && `Pointing at: ${said.pick}`, said.marks?.length && b.marks(said.marks.map((m) => m.id))].filter(Boolean).join('\n')
+  const text = [said.about?.length && `Selected by the user: ${said.about.join(', ')}`, said.pick && `Pointing at: ${said.pick}`, said.re && answers(said.re), said.marks?.length && b.marks(said.marks.map((m) => m.id))].filter(Boolean).join('\n')
   const say: Say = { id: said.id, text: `${text && `<context>\n${text}\n</context>\n\n`}${said.text}`, ...(said.pics && { pics: said.pics.map((n) => ({ mime: MIME[path.extname(n)], data: fs.readFileSync(picture(b, n)).toString('base64') })) }) }
   l.talk.steer(say).catch(() => false).then((heard) => {
     const t = turns.get(chat.id)
@@ -421,7 +438,7 @@ export function fork(b: Board, d: Ask & { chat: string; msg: string }, port: num
   const m = old.msgs[at]
   const keep = old.msgs.slice(0, m.role === 'agent' ? at + 1 : at)
   if (old.busy && keep.some((x) => x === turns.get(old.id)?.reply || x.ways?.some((w) => w.busy))) throw new Oops('Wait until the agent is done with this reply, or stop it first.')
-  const said = d.text !== undefined ? hear(b, { ...d, about: d.about ?? m.about, pics: d.pics ?? m.pics, plan: m.plan, go: m.go }) : undefined
+  const said = d.text !== undefined ? hear(b, { ...d, about: d.about ?? m.about, pics: d.pics ?? m.pics, plan: m.plan, go: m.go, careful: d.careful ?? m.careful }) : undefined
   // Nothing came of it, so there is nothing to keep: it is said again in the same place.
   const rest = old.msgs.slice(at)
   if (said && !old.busy && m.role === 'user' && rest.every((x) => x === m || (x.role === 'agent' && x.error && !x.undo && !x.made?.length))) {

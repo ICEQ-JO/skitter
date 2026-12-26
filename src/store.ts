@@ -7,6 +7,7 @@ import { isBeats } from './beats.ts'
 import { cachedText } from './files.ts'
 import { keep, relinked, Web, type Links, type Relink } from './backlinks.ts'
 import { eachText } from './html.ts'
+import { follow, keepSome, reject, suggest, type Was } from './suggest.ts'
 import { linkName, type Place, type Ref } from './wiki.ts'
 import { PRESETS } from './design.ts'
 import { arrange } from './diagram.ts'
@@ -31,7 +32,8 @@ const LIVE = /\blive\(|<(input|select|textarea|output)\b[^>]*\bname=/i
 export type Snap = { doc: Doc; html: Record<string, string> }
 /** What makes a folder a version. old: this is what the canvas was before a version took its place. brought: the threads that came along then. */
 export type Try = { name: string; old?: boolean; brought?: string[] }
-type Side = { rev: number; seen: number; log: Entry[]; chats: Chat[]; try?: Try }
+/** was: how things were before an agent changed them, as long as nobody kept or rejected that. */
+type Side = { rev: number; seen: number; log: Entry[]; chats: Chat[]; try?: Try; was?: Was }
 
 export const SIZES: Record<string, { w: number; h: number; auto?: boolean }> = {
   slide: { w: 1280, h: 720, auto: false },
@@ -114,7 +116,7 @@ function markLine(doc: Doc, m: Item) {
   const where = arrow ? `on arrow ${arrowName(arrow)}`
     : on ? `on ${on.id}${m.el ? `, element ${m.el}${m.quote ? ` ${cut(m.quote)}` : ''}` : ''}${on.type === 'shape' || on.type === 'note' ? '' : ` (${Math.round(((c.x - on.x) / on.w) * 100)}% across, ${Math.round(((c.y - on.y) / on.h) * 100)}% down${area ? `, area ${m.w}x${m.h}` : ''})`}`
     : under.length ? `around ${under.join(', ')}` : `on empty canvas at ${m.x},${m.y}${area ? ` ${m.w}x${m.h}` : ''}`
-  return `${m.id} ${where}: ${JSON.stringify(m.text ?? '')}`
+  return `${m.id} ${where}: ${JSON.stringify(m.text ?? '')}${m.picks?.length ? ` (${m.picks.join(' / ')})` : ''}`
 }
 
 /** Marks stay on what they are pinned to: they follow it, and go when it goes. */
@@ -296,6 +298,10 @@ export class Board {
   private by = new Map<string, string>()
   /** Everything an agent made that works beside others on the same question. */
   made = new Map<string, Set<string>>()
+  /** Agents whose changes to existing things wait for a yes, with what they made themselves in this turn. */
+  careful = new Map<string, Set<string>>()
+  /** Links that got new words in the change that is being made. */
+  private renamed: { map: Relink; only?: Set<string> }[] = []
   /** Agents with a plan: the one they are making, or '' while they draw one. */
   plans = new Map<string, string>()
   /** Cards that the last change put a part in the place of. */
@@ -405,7 +411,7 @@ export class Board {
   state(): State {
     const design = this.store.design(this.project, this.canvas)
     const v = Object.fromEntries(Object.entries(this.snap.html).map(([id, h]) => [id, hash(h + design)]))
-    return { project: this.project, canvas: this.canvas, rev: this.side.rev, doc: this.snap.doc, v, design, notes: this.store.notes(this.project), canUndo: this.past.length > 0, canRedo: this.future.length > 0, log: this.side.log.slice(-60), chats: this.side.chats.filter((c) => !c.way), ...this.store.family(this.project, this.canvas) }
+    return { project: this.project, canvas: this.canvas, rev: this.side.rev, doc: this.snap.doc, v, design, notes: this.store.notes(this.project), canUndo: this.past.length > 0, canRedo: this.future.length > 0, log: this.side.log.slice(-60), chats: this.side.chats.filter((c) => !c.way), ...(this.side.was && { was: this.side.was.doc }), ...this.store.family(this.project, this.canvas) }
   }
 
   /** Write what is not on disk yet, also what failed before. Frames go first, so canvas.json never names one that is not there. */
@@ -482,6 +488,7 @@ export class Board {
     const mine = by === 'agent' && this.made.get(agentOf.getStore() ?? '')
     if (mine) for (const c of changes) mine.add(c.id)
     this.shade(before, by === 'agent' ? agentOf.getStore() : undefined)
+    this.weigh(before, by === 'agent' ? this.careful.get(agentOf.getStore() ?? '') : undefined)
     this.save()
     this.push(by, changes.map((c) => c.id))
     if (by === 'user') for (const w of this.waiters) w()
@@ -490,6 +497,36 @@ export class Board {
   /** Everyone else's changes also happen on the canvas without an agent's turn. */
   private shade(before: Snap, by?: string) {
     for (const [who, s] of this.shadows) if ((this.by.get(who) ?? who) !== by) this.shadows.set(who, carry(s, before, this.snap))
+  }
+  /** What waits for a yes, after a change by an agent that asks, or by anyone else. */
+  private weigh(before: Snap, made?: Set<string>) {
+    const was = made ? suggest(this.side.was, before, this.snap, made) : this.side.was && follow(this.side.was, before, this.snap)
+    // A link that only followed a new name is nobody's change.
+    this.waitFor(was && this.renamed.length ? keepSome(this.renamed.reduce((w, r) => ({ ...w, ...relinked(w, r.map, r.only)[0] }), was), this.snap, []) : was)
+    this.renamed = []
+  }
+  private waitFor(was: Was | undefined) {
+    if (was) this.side.was = was
+    else delete this.side.was
+  }
+  /** Keep what an agent changed, or put it back as it was. ids: only these. */
+  decide(keep: boolean, ids?: string[]) {
+    this.alive()
+    const { was } = this.side
+    if (!was) throw new Oops('There is nothing left to decide.')
+    if (keep) {
+      this.waitFor(keepSome(was, this.snap, ids))
+      this.saveSide()
+      return this.push('user', [])
+    }
+    const got = reject(was, this.snap, ids)
+    if (!got.ids.length) throw new Oops('This was decided already.')
+    const before = this.snap
+    this.remember(before)
+    this.waitFor(got.was)
+    this.become(got.snap, 'user', [], false)
+    this.commit(before, 'user', got.ids.map((id) => ({ id, text: `~ ${id}: the user rejected your change, it is as it was before`, content: true })))
+    this.told()
   }
   shadow(id: string, agent: string) {
     this.shadows.set(id, this.snap)
@@ -552,6 +589,7 @@ export class Board {
   private check(p: Partial<Item>) {
     for (const k of ['x', 'y', 'w', 'h'] as const) if (p[k] !== undefined && !Number.isFinite(p[k])) this.fail(`${k} must be a number`)
     for (const k of ['title', 'text', 'src'] as const) if (p[k] !== undefined && p[k] !== null && typeof p[k] !== 'string') this.fail(`${k} must be text`)
+    if (p.picks && !(Array.isArray(p.picks) && p.picks.every((x) => typeof x === 'string'))) this.fail('picks must be words')
     if (p.beats && !isBeats(p.beats)) this.fail('beats must be lists of ids')
     if (p.facts && (!goodFacts(p.facts) || Object.keys(p.facts).length > MOST)) this.fail(`facts look like {"status": "todo"}: up to ${MOST}, names of letters, values up to 80 characters`)
   }
@@ -669,6 +707,15 @@ export class Board {
             log.push({ id, text: arrow ? `- arrow ${arrowName(arrow)}` : `- ${id}`, content: !arrow })
           }
           break
+        case 'answer': {
+          const q = this.need(doc, o.id)
+          if (!q.asks) this.fail(`"${o.id}" is not a question`)
+          const said = typeof o.text === 'string' ? o.text.trim().slice(0, 2000) : ''
+          doc.items = doc.items.filter((i) => i !== q)
+          used.clear()
+          log.push({ id: o.id, text: `answer to ${o.id}, ${cut(q.text ?? '', 120)}: ${said ? JSON.stringify(said) : 'none. The user leaves it to you'}` })
+          break
+        }
         case 'arrow': {
           const { from, to, id, ...style } = o.arrow
           for (const e of [from, to]) if (typeof e === 'string') this.need(doc, e)
@@ -807,6 +854,7 @@ export class Board {
     const [next, ids] = relinked(before, map, only)
     if (!ids.length) return 0
     this.snap = next
+    this.renamed.push({ map, only })
     const lines = ids.map((id) => ({ id, text: `~ ${id}: links follow a new name, ${[...map.values()].slice(0, 3).map((n) => `[[${n.to}]]`).join(', ')}` }))
     if (this.quiet) this.quiet.push(...lines)
     else {
@@ -898,6 +946,8 @@ export class Board {
     settle(before.doc, doc, (want) => want)
     if (grown.includes('pushed')) tether(before.doc, doc, false)
     this.snap = { ...before, doc }
+    // Making room is nobody's suggestion.
+    if (this.side.was) this.waitFor(follow(this.side.was, before, this.snap, ['x', 'y']))
     this.save()
     this.push('user', [])
   }
@@ -910,6 +960,8 @@ export class Board {
       me.h = Math.ceil(h)
       return 'grown'
     }
+    // People choose how wide a window is. A size from before it was one can still come in late.
+    if (me.view) w = me.w
     if (me.type === 'text' && w && Number.isFinite(w) && Number.isFinite(h) && (Math.abs(w - me.w) > 2 || Math.abs(h - me.h) > 2)) {
       Object.assign(me, { w: Math.ceil(w), h: Math.ceil(h) })
       return 'grown'
@@ -1005,8 +1057,15 @@ export class Board {
   /** What the user asked for by pinning notes to things. */
   marks(ids?: string[]) {
     const { doc } = this.snap
-    const list = doc.items.filter((i) => i.type === 'mark' && (!ids || ids.includes(i.id)))
+    const list = doc.items.filter((i) => i.type === 'mark' && !i.asks && (!ids || ids.includes(i.id)))
     return list.length ? `Marks from the user. Each asks for one change, right where it is pinned. Make the change, then delete the mark (edit, delete: true) so the user sees it is done:\n${list.map((m) => `  ${markLine(doc, m)}`).join('\n')}` : ''
+  }
+
+  /** Questions of agents that are still open. */
+  asked = (who?: string) => this.snap.doc.items.filter((i) => i.type === 'mark' && i.asks && (!who || i.asks === who))
+  private waiting() {
+    const list = this.asked()
+    return list.length ? [`Questions that wait for the user, do not decide these yourself:\n${list.map((q) => `  ${markLine(this.snap.doc, q)}`).join('\n')}`] : []
   }
 
   outline() {
@@ -1021,6 +1080,7 @@ export class Board {
       ...(d.arrows.length ? [`arrows: ${d.arrows.map((a) => `${arrowName(a)}${a.label ? `: ${a.label}` : ''}`).join('; ')}`] : []),
       ...[tellValues(d, this.lives)].filter(Boolean),
       ...(this.marks() ? [this.marks()] : []),
+      ...this.waiting(),
     ].join('\n')
   }
 
@@ -1039,6 +1099,7 @@ export class Board {
       ]),
       ...[tellValues(this.snap.doc, this.lives, undefined, 500)].filter(Boolean),
       ...(this.marks() ? [this.marks()] : []),
+      ...this.waiting(),
     ].join('\n')
   }
 
@@ -1121,6 +1182,7 @@ export class Store {
     const own = path.join(from.dir, 'design.css')
     const b = new Board(this, from.project, canvas)
     b.side.try = { name }
+    if (snap === from.snap && from.side.was) b.side.was = from.side.was
     if (fs.existsSync(own)) writeSafe(path.join(b.dir, 'design.css'), fs.readFileSync(own, 'utf8'))
     b.settleIn(snap, from.lives)
     if (b.unsaved) throw new Oops(`The copy could not be saved: ${b.unsaved}`)
@@ -1183,7 +1245,7 @@ export class Store {
     // What was last said here, so you remember what this was about.
     const last = b.side.chats[0]?.msgs.findLast((m) => m.role === 'user')?.text ?? ''
     return {
-      name, at, news: b.side.log.findLast((l) => l.by === 'agent')?.at ?? 0, count: items.length, parts: parts.slice(0, 12).map(({ id, name, x, y, w, h }) => ({ id, name, x, y, w, h })), lines, last: last.slice(0, 140), busy: [b, ...this.versions(project, name)].some((x) => x.side.chats.some((c) => c.busy)), marks: b.snap.doc.items.length - items.length,
+      name, at, news: b.side.log.findLast((l) => l.by === 'agent')?.at ?? 0, count: items.length, parts: parts.slice(0, 12).map(({ id, name, x, y, w, h }) => ({ id, name, x, y, w, h })), lines, last: last.slice(0, 140), busy: [b, ...this.versions(project, name)].some((x) => x.side.chats.some((c) => c.busy)), marks: b.snap.doc.items.filter((i) => i.type === 'mark' && !i.asks).length,
       mini: items.slice(0, 500).map(mini),
     }
   }

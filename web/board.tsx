@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Copy, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, Shapes, SquareRoundCorner, StickyNote, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag } from 'lucide-react'
+import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Copy, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, Shapes, SquareRoundCorner, StickyNote, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { areas, nameOf, spotOf } from '../src/areas.ts'
 import { beatsOf, pieces, withInner } from '../src/beats.ts'
 import { builds, cast, choices, deck as stopsOf, holds as shows, inStop, seenAt, walk, type At, type Show, type Stop as Shown } from '../src/deck.ts'
-import { cardsIn, counts, factful } from '../src/facts.ts'
+import { cardsIn, counts, factful, has } from '../src/facts.ts'
 import { inside as holds, route, SIDES, sidePoint, spread, type P } from '../src/geometry.ts'
 import { linkName, linksIn, lone, type Ref } from '../src/wiki.ts'
 import { mermaidKind, toMermaid } from '../src/mermaid.ts'
@@ -22,8 +22,10 @@ import { ChatPanel } from './chat.tsx'
 import { cropped } from '../src/crop.ts'
 import { planNames, PlanTags } from './chat/plan.tsx'
 import { choosing, WayTags } from './chat/ways.tsx'
-import { FactsPanel } from './facts.tsx'
+import { FactsPanel, OnlyPill, type Only } from './facts.tsx'
 import { Crew, goToMate } from './crew.tsx'
+import { Asks } from './asks.tsx'
+import { asBefore, SuggestTags, useOlder } from './suggested.tsx'
 import { goVersion, useVersion, Versions } from './versions.tsx'
 import { baseOf } from '../src/names.ts'
 import { brush, brushes, KNOWS, only } from './brush.ts'
@@ -444,7 +446,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const book = chapters(info.tree, spine)
   const frames = useMemo(() => all.filter((i) => i.type === 'html'), [all])
   const tiedTo = useMemo(() => new Set((doc?.arrows ?? []).flatMap((a) => [a.from, a.to]).filter((e) => typeof e === 'string')), [doc?.arrows])
-  const marks = useMemo(() => (doc?.items ?? []).filter((i) => i.type === 'mark'), [doc?.items])
+  const marks = useMemo(() => (doc?.items ?? []).filter((i) => i.type === 'mark' && !i.asks), [doc?.items])
+  const asks = useMemo(() => (doc?.items ?? []).filter((i) => i.type === 'mark' && i.asks), [doc?.items])
   const find = (id: string) => latest.current?.doc.items.find((i) => i.id === id)
   const itemAt = (p: P, pad = 0) => all.findLast((i) => i.type !== 'section' && i.type !== 'ink' && hit(i, p, pad / cam.k)) ?? all.findLast((i) => i.type === 'section' && hit(i, p))
   const withGroup = (ids: string[]) => {
@@ -608,6 +611,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   }, [])
   // Who links here, from any canvas.
   const [back, setBack] = useState<Record<string, Ref[]>>({})
+  const [picks, setPicks] = useState<Only>(null) // the cards that stand out
   const [leadsTo, setLeadsTo] = useState<Record<string, Ref | null>>({}) // where each link here goes
   useEffect(() => {
     if (state && !SHOT) fetch(`/api/links?${new URLSearchParams(where)}`).then((x) => x.json()).then((r) => (setBack(r.back ?? {}), setLeadsTo(r.out ?? {}), setLeads(r.out ?? {})), () => {})
@@ -648,6 +652,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       setMove({})
     },
   })
+  /** A link to a section of this project can show the section itself. */
+  const looksInto = (i: Item) => { const to = leadsTo[lone(i.text) ?? '']; return to?.type === 'section' && to.project === where.project }
   const nextMark = () => `mark-${Math.max(0, ...marks.map((m) => +markNo(m.id))) + 1}`
   const saveMark = async (text: string) => {
     const d = draft!
@@ -1250,10 +1256,10 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   /** The cards meant by what is selected: themselves, or what is in a selected section. */
   const cards = doc ? cardsIn(doc, sel) : []
   const facts = [...counts(cards.length > 1 ? cards : all.filter(factful)).keys()]
-  const byFact: Action[] = facts.flatMap((by) => {
+  const byFact: Action[] = [...facts.flatMap((by): Action[] => {
     const ids = (cards.length > 1 ? cards : all.filter((i) => factful(i) && i.facts)).map((i) => i.id)
     return ids.length > 1 ? [{ name: `Put cards in columns by ${by}`, run: () => run({ op: 'group', ids, by }) }, { name: `Color cards by ${by}`, run: () => run({ op: 'paint', ids, by }) }] : []
-  })
+  }), ...[...counts(all.filter(factful))].flatMap(([k, vs]) => (vs.size > 1 && vs.size <= 12 ? [...vs.keys()].map((v): Action => ({ name: `Show only ${k}: ${v}`, run: () => setPicks({ k, v }) })) : []))]
   const selection: Action[] = [
     { name: 'Edit text', keys: one?.type === 'html' ? undefined : 'Enter', off: !one || !EDITS.has(one.type), run: () => one && enter(one, 'edit') },
     { name: 'Ask the agent about this', keys: '/', run: ask },
@@ -1472,7 +1478,9 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const typing = inside?.mode === 'edit' // using something leaves the handles and toolbar in reach
   const chosen = all.filter((i) => sel.includes(i.id)).map((i) => ({ ...i, ...move[i.id] }))
   const lines = (doc?.arrows ?? []).filter((a) => sel.includes(a.id))
-  const items = all.map((i) => (move[i.id] ? { ...i, ...move[i.id] } : i))
+  const older = useOlder() && !!state?.was
+  const past = older ? asBefore(state!) : null // while Before is held
+  const items = past ? past.items.filter((i) => i.type !== 'mark') : all.map((i) => (move[i.id] ? { ...i, ...move[i.id] } : i))
   const sketches = Object.values(drafts)
   const byId = new Map([...sketches.flatMap((d) => d.items), ...items].map((i) => [i.id, i]))
   const get = (id: string) => byId.get(id)
@@ -1545,12 +1553,14 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     ]
   }
   const tied = (a: Arrow) => typeof a.from === 'string' && typeof a.to === 'string'
-  const [under, above] = [doc.arrows.filter(tied).map(drawArrow), doc.arrows.filter((a) => !tied(a)).map(drawArrow)]
+  const arrows = past?.arrows ?? doc.arrows
+  const [under, above] = [arrows.filter(tied).map(drawArrow), arrows.filter((a) => !tied(a)).map(drawArrow)]
+  const stands = !quiet && picks ? new Set(all.filter((i) => has(i, picks.k, picks.v)).map((i) => i.id)) : null
   const wired = wire && route({ ...wire, ...(wire.id && { ...doc.arrows.find((a) => a.id === wire.id), ...wire }) }, get)
   const view = (i: Item) => (
     <ItemView key={i.id} item={i} where={where} v={state.v[i.id] ?? ''} held={typingIn === i.id && inside?.id === i.id} onDone={done} n={beat ? Math.round(beat.at.get(i.id) ?? 0) : Math.max(0, born.indexOf(i.id))}
       got={i.type !== 'html' && i.text?.includes('{') ? JSON.stringify(arriving(doc, lives, i.id)) : undefined} holes={tool === 'select' && !moving && !wire && !box ? holes[i.id] : undefined} wired={soon.has(i.id) || !!lives[i.id] || (i.type === 'html' && !!Object.keys(arriving(doc, lives, i.id)).length)}
-      cls={`${sel.includes(i.id) && !bare ? 'on' : ''} ${flash.includes(i.id) ? 'flash' : ''} ${born.includes(i.id) && !SHOT ? 'born' : ''} ${showing?.has(i.id) ? `showing ${role(i.id)}` : ''} ${nowIn && (nowIn.get(i.id) ?? 0) > now ? 'ahead' : ''} ${cased && !cased.has(i.id) ? 'spare' : ''} ${later?.has(i.id) ? 'later' : ''} ${wire?.to === i.id || wire?.from === i.id ? 'target' : ''} ${rubbed.includes(i.id) ? 'rubbed' : ''} ${glow.length ? (glow.includes(i.id) ? 'glow' : 'dim') : ''}`}
+      cls={`${sel.includes(i.id) && !bare ? 'on' : ''} ${flash.includes(i.id) ? 'flash' : ''} ${born.includes(i.id) && !SHOT ? 'born' : ''} ${showing?.has(i.id) ? `showing ${role(i.id)}` : ''} ${nowIn && (nowIn.get(i.id) ?? 0) > now ? 'ahead' : ''} ${cased && !cased.has(i.id) ? 'spare' : ''} ${later?.has(i.id) ? 'later' : ''} ${wire?.to === i.id || wire?.from === i.id ? 'target' : ''} ${rubbed.includes(i.id) ? 'rubbed' : ''} ${glow.length ? (glow.includes(i.id) ? 'glow' : 'dim') : stands && i.facts && !stands.has(i.id) ? 'unlike' : ''}`}
       inside={(inside?.id === i.id || !!showing?.has(i.id)) && !DRAWN.has(i.type)} editing={inside?.id === i.id && inside.mode === 'edit'} away={pace.away[i.id]} awake={awake.includes(i.id) ? 2 : step !== null && (sleeps(i) || (showing?.has(i.id) && opens(i))) ? 1 : 0} />
   )
 
@@ -1609,6 +1619,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
           {one && !moving && !quiet && step === null && <svg className="lines kin">{kinOf(one.id).map((id) => { const r = route({ from: one.id, to: id, line: 'curve' }, get); return r && <path key={id} d={r.d} /> })}</svg>}
 
           <div className="over">
+            {!bare && <Asks asks={asks.map((m) => ({ ...m, ...ride(m) }))} where={where} small={small} find={(id) => { const i = find(id); return i && { ...i, ...ride(i) } }} />}
             {step === null && !planning && <Marks marks={marks.map((m) => ({ ...m, ...ride(m) }))} open={draft?.id} doing={working && !SHOT} done={ticked} onOpen={(m) => setDraft({ ...m, text: m.text ?? '' })} />}
             {building && <Pieces items={parted} beats={beats} now={now} />}
             {planning && !building && <Route deck={deck} spare={whole.filter((s) => !deck.includes(s))} first={from} k={cam.k} />}
@@ -1622,6 +1633,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                   {!moving && HANDLES.filter((h) => h.length === 2 || (chosen.length === 1 && !RATIO.has(chosen[0].type))).map((h) => <i key={h} data-handle={h} className={h.length === 2 ? 'corner' : 'side'} />)}
                 </div>
               )}
+              {!SHOT && !older && step === null && <SuggestTags state={state} where={where} k={cam.k} quiet={tool !== 'select' || moving} moved={(i) => ({ ...i, ...move[i.id] })} />}
               {tool === 'select' && !moving && <WayTags state={state} onKeep={(chat, way) => void post('chat-keep', { ...where, chat, way })} />}
               <PlanTags state={state} where={where} quiet={tool !== 'select' || moving} onAdd={async (last, plan) => {
                 const r = await save([{ op: 'add', item: { type: 'shape', shape: last.shape, card: true, dash: 'dashed', fill: last.fill, ...(last.clean && { clean: true, font: last.font }), plan, text: 'New part', w: last.w, h: last.h }, near: last.id }])
@@ -1641,6 +1653,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
 
         {!quiet && PACK && <SentBar onPresent={present} onAll={() => fit()} onMade={watch} />}
         {!quiet && <Chapters where={spine} at={book} />}
+        {stands && <OnlyPill only={picks!} n={stands.size} onClose={() => setPicks(null)} />}
         {made !== null && <Rewind total={order.length} at={made} setAt={setMade} onClose={() => setMade(null)} />}
         {!bare && news.open && <Away news={news} items={all} onShow={(ids) => (news.close(), setSel(ids), fit(ids))} />}
         {!bare && !kept && info.chat && !state.chats.length && !news.open && begins(all) && <Beginning where={where} items={all} onAsked={(c) => (setChat(c), setKept(true))} onClose={() => (localStorage.setItem(`skitter-kept:${spot}`, '1'), setKept(true))} />}
@@ -1661,14 +1674,14 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                     {one?.type === 'html' && <><button onClick={() => enter(one, 'edit')}><Pencil />Edit text</button><button className="icon" title="Code" aria-label="Code" onClick={() => setPop({ code: one.id })}><Code /></button>{info.chat && <button title="Turn this into separate pieces" onClick={() => split(one)}><Ungroup />Split up</button>}</>}
                     {one && inside?.mode === 'use' && APP && isPage(one) && <><button className="icon" title="Back" aria-label="Back" onClick={() => webview(one.id)?.goBack()}><ArrowLeft /></button><button className="icon" title="Reload" aria-label="Reload" onClick={() => webview(one.id)?.reload()}><RotateCw /></button></>}
                     {one && isPage(one) && <button className="icon" title="Open in your browser" aria-label="Open in your browser" onClick={() => openWeb(webview(one.id)?.getURL() || one.src!)}><ExternalLink /></button>}
-                    {(one?.type === 'text' || one?.type === 'note') && lone(one.text) && <><button onClick={() => void follow_(lone(one.text)!, one.id)}><ArrowRight />Open</button><button onClick={() => run({ op: 'set', id: one.id, props: { card: (one.card ? null : true) as true } })}><Eye />{one.card ? 'Words' : 'Card'}</button></>}
+                    {(one?.type === 'text' || one?.type === 'note') && lone(one.text) && <><button onClick={() => void follow_(lone(one.text)!, one.id)}><ArrowRight />Open</button><button onClick={() => run({ op: 'set', id: one.id, props: { card: (one.card ? null : true) as true, view: none } })}><Eye />{one.card ? 'Words' : 'Card'}</button>{looksInto(one) && <button aria-pressed={!!one.view} title="Shows the section itself, and keeps up with it" onClick={() => run({ op: 'set', id: one.id, props: one.view ? { view: none, w: 320 } : { card: true, view: true, w: Math.max(one.w, 800), auto: true } })}><AppWindow />{one.view ? 'Live' : 'Show live'}</button>}</>}
                     {one?.type === 'web' && one.meta && <button onClick={() => { const page = !isPage(one); if (page) wake(one.id); else leave(); run({ op: 'set', id: one.id, props: { meta: { ...one.meta, live: false, page }, ...(page ? { w: 1200, h: 760 } : { w: 420, h: 330 }) } }) }}><Eye />{isPage(one) ? 'Card' : opens({ ...one, meta: { ...one.meta, page: true } }) ? 'Live page' : 'Whole page'}</button>}
                     {one?.type === 'web' && <button onClick={async () => { setBusy('Reading the page…'); const r = await post<{ ids: string[] }>('reader', { ...where, id: one.id }); setBusy(''); if (r) setSel(r.ids) }}><BookOpen />Reader</button>}
                     {!one && lines.length === 1 && sel.length === 1 && <button onClick={() => setInside({ id: sel[0], mode: 'edit' })}><Type />Label</button>}
                     {!!cards.length && !typing && (
                       <div className="part">
                         <button aria-expanded={part === 'facts'} onClick={() => setPart(part === 'facts' ? null : 'facts')}><Tag />Facts</button>
-                        {part === 'facts' && <div className="popover part-pop p-facts"><FactsPanel key={sel.join()} picked={cards} all={all} run={run} /></div>}
+                        {part === 'facts' && <div className="popover part-pop p-facts"><FactsPanel key={sel.join()} picked={cards} all={all} run={run} only={picks} setOnly={setPicks} /></div>}
                       </div>
                     )}
                     {chosen.length > 1 && <><button onClick={tidy}><LayoutGrid />Tidy up</button><button className="icon" title="Group" aria-label="Group" onClick={group}><Group /></button></>}
@@ -1702,7 +1715,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
             )}
             <div className="ui top right">
               <Update short />
-              <Crew onGo={(m) => { const ids = m.ids.filter((id) => find(id)); if (m.project === where.project && m.canvas === where.canvas) return ids.length ? (setSel(ids), fit(ids)) : fit(); goToMate(m) }} />
+              <Crew onGo={(m) => { const ids = (m.asks ? [find(m.asks)?.on ?? ''] : m.ids).filter((id) => find(id)); if (m.project === where.project && m.canvas === where.canvas) return ids.length ? (setSel(ids), fit(ids)) : fit(); goToMate(m) }} />
               <button aria-pressed={pop === 'look'} onClick={() => setPop(pop === 'look' ? null : 'look')}><PaletteIcon /><span>Look</span></button>
               <button onClick={present} disabled={!whole.length}><Play /><span>Present</span></button>
               <button onClick={() => setDialog('send')} disabled={!all.length}><Send /><span>Send</span></button>

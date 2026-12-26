@@ -243,6 +243,43 @@ describe('the chat', () => {
     await soon(() => assert.deepEqual([texts().includes('alpha'), texts().includes('beta')], [false, true]))
   })
 
+  step('asks before it changes what is there, and each change is kept or rejected', async () => {
+    const at = (id: string) => saved().items.find((i) => i.id === id)
+    await click('[aria-label="New thread"]')
+    await write('draw kept')
+    await says(reply, 'Drew kept.')
+    await idle()
+    await write('draw other')
+    await says(reply, 'Drew other.')
+    await idle()
+    const other = saved().items.find((i) => i.text === 'other')!
+    await click('.brain-now')
+    await click('.careful')
+    await page.waitForSelector('.careful[aria-checked="true"]')
+    await press('Escape')
+    await write(`edit ${JSON.stringify([{ id: 'kept', text: 'new words' }, { id: other.id, delete: true }])}`)
+    await says(reply, 'Changed.')
+    await idle()
+    await says('.suggest-row b', '2 changes to your things')
+    await soon(() => assert.deepEqual([at('kept')!.text, at(other.id)], ['new words', undefined]))
+    // Holding the eye shows the old one.
+    const eye = (await (await page.waitForSelector('.suggest-row .icon'))!.boundingBox())!
+    await page.mouse.move(eye.x + 8, eye.y + 8)
+    await page.mouse.down()
+    await says('[data-id="kept"] .label', 'kept')
+    await page.mouse.up()
+    await says('[data-id="kept"] .label', 'new words')
+    await click('.what')
+    await click('[aria-label="Keep the change to new words"], [aria-label="Keep the change to kept"]')
+    await says('.suggest-row b', '1 change to your things')
+    await page.$$eval('.suggest-row button', (all) => (all.find((b) => b.textContent === 'Reject all') as HTMLElement).click())
+    await page.waitForSelector('.suggest-row', { hidden: true })
+    await soon(() => assert.deepEqual([at('kept')!.text, at(other.id)?.text], ['new words', 'other']))
+    // One press turns it off again.
+    await click('.compose [aria-label="Ask before changing my things"]')
+    await page.waitForSelector('.compose [aria-label="Ask before changing my things"]', { hidden: true })
+  })
+
   const paste = async () => {
     await page.focus('#ask')
     await page.evaluate(async () => {
@@ -271,6 +308,23 @@ describe('the chat', () => {
     await page.click('.quick ::-p-text(Use this style)')
     await soon(async () => assert.match(await page.$eval('.msg.agent:last-of-type, .msg.agent', () => [...document.querySelectorAll('.msg.agent')].at(-1)!.textContent!), /Take the look of this project.*\(1 pictures\)/s))
     assert.equal(await page.$('.thumbs'), null)
+  })
+
+  step('answers a question of its agent from the chat', async () => {
+    await idle()
+    await write('ask me')
+    await says(reply, /ask me/)
+    await idle()
+    const on = saved().items.find((i) => i.type !== 'mark')?.id
+    assert.ok(on)
+    const { chats } = JSON.parse(fs.readFileSync(path.join(dir, 'web/chat/.local.json'), 'utf8')) as { chats: { id: string; msgs: { text: string }[] }[] }
+    const id = chats.find((c) => c.msgs.some((m) => m.text === 'ask me'))!.id
+    const r = await fetch(`http://localhost:${port}/api/agent/edit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': id }, body: JSON.stringify({ canvas: 'web/chat', ask: { on, text: 'Which one?', picks: ['Red', 'Blue'] } }) })
+    assert.match(await r.text(), /End your turn now/)
+    await click('.ask-row .picks button')
+    await says('.msg.user .said', 'Which one?Blue')
+    await page.waitForSelector('.ask-row', { hidden: true })
+    await idle()
   })
 
   step('works on a phone', async () => {

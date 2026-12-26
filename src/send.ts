@@ -4,6 +4,7 @@ import path from 'node:path'
 import { isBeats } from './beats.ts'
 import { goodFacts } from './facts.ts'
 import { keep, MIME } from './files.ts'
+import { looksAt, view, type View } from './window.ts'
 import type { Lives } from './live.ts'
 import { apart, baseOf, slug } from './names.ts'
 import { Oops, Store } from './store.ts'
@@ -11,7 +12,7 @@ import { COLORS, FILLS, SHAPES, TYPES, type Arrow, type Item, type Op, type Tree
 import type { Ref } from './wiki.ts'
 
 type Sheet = { name: string; items: Item[]; arrows: Arrow[]; html: Record<string, string>; lives: Lives; leads: Record<string, Ref | null> }
-export type Pack = { skitter: 1; project: string; tree: Tree[number]; design: string; sheets: Sheet[]; files: Record<string, { type: string; data: string }>; frame: { css: string; js: string } }
+export type Pack = { skitter: 1; project: string; tree: Tree[number]; design: string; sheets: Sheet[]; views?: Record<string, View & { html: Record<string, string> }>; files: Record<string, { type: string; data: string }>; frame: { css: string; js: string } }
 
 const OPEN = '<script type="application/json" id="skitter-pack">'
 const local = (src?: string) => (src && !/^https?:/.test(src) ? [src] : [])
@@ -36,9 +37,17 @@ export function pack(store: Store, project: string, canvas: string | undefined, 
     const items = b.snap.doc.items.filter((i) => i.type !== 'mark')
     return { name: baseOf(name), items, arrows: b.snap.doc.arrows, html: b.snap.html, lives: Object.fromEntries(Object.entries(b.lives).filter(([id]) => b.snap.html[id] !== undefined)), leads: Object.fromEntries(Object.entries(store.leads(project, name)).map(([k, r]) => [k, inside(r)])) }
   })
-  fits(sheets)
+  // What a window shows goes along, as it is now. Nothing else of that canvas does.
+  const views = Object.fromEntries(names.flatMap((name) => store.get(project, name).snap.doc.items.flatMap((i) => {
+    const to = looksAt(i)
+    const is = to && view(store, { project, canvas: name }, to)
+    if (!is) return []
+    const { html } = store.get(project, is.canvas).snap
+    return [[`${baseOf(name)} ${to}`, { ...is, canvas: baseOf(is.canvas), html: Object.fromEntries(Object.keys(is.v).map((id) => [id, html[id] ?? ''])) }]]
+  })))
+  fits([...sheets, ...Object.values(views)])
   const files: Pack['files'] = {}
-  const used = [...new Set(sheets.flatMap((s) => s.items.flatMap((i) => [...local(i.src), ...local(i.meta?.snap)])))].map((src) => ({ src, f: path.join(store.assets(project), path.basename(src)) })).filter(({ f }) => fs.existsSync(f)).map((x) => ({ ...x, size: fs.statSync(x.f).size }))
+  const used = [...new Set([...sheets, ...Object.values(views)].flatMap((s) => s.items.flatMap((i) => [...local(i.src), ...local(i.meta?.snap)])))].map((src) => ({ src, f: path.join(store.assets(project), path.basename(src)) })).filter(({ f }) => fs.existsSync(f)).map((x) => ({ ...x, size: fs.statSync(x.f).size }))
   const all = used.reduce((n, u) => n + u.size, 0)
   if (all > ROOM) {
     const big = used.toSorted((a, b) => b.size - a.size)[0]
@@ -48,7 +57,7 @@ export function pack(store: Store, project: string, canvas: string | undefined, 
   // What was last said to an agent is not for others.
   const cards = canvas && canvas !== baseOf(canvas) ? [{ ...store.sketch(project, canvas), name: baseOf(canvas) }] : tree.canvases.filter((c) => names.includes(c.name))
   const canvases = cards.map((c) => ({ ...c, last: '', busy: false, marks: 0 }))
-  return { skitter: 1, project, tree: { ...tree, canvases }, design: store.design(project, canvas), sheets, files, frame }
+  return { skitter: 1, project, tree: { ...tree, canvases }, design: store.design(project, canvas), sheets, ...(Object.keys(views).length && { views }), files, frame }
 }
 
 /** The viewer with a pack in it. */
@@ -66,7 +75,7 @@ const from = (least: number, most: number) => (v: unknown) => typeof v === 'numb
 const of = (...list: readonly unknown[]) => (v: unknown) => list.includes(v)
 const FAR = from(-1e7, 1e7)
 const LINE = { color: of(...COLORS), dash: of('solid', 'dashed', 'dotted'), weight: of(1, 2, 3), clean: yes }
-const ITEM = { ...LINE, id: word, type: of(...TYPES), title: word, text: word, src: word, group: word, x: FAR, y: FAR, w: from(1, 1e6), h: from(1, 1e6), auto: yes, shape: of(...SHAPES), fill: of(...FILLS), font: of('hand', 'clean', 'mono', 'pixel'), size: from(1, 1e5), pts: (v: unknown) => Array.isArray(v) && v.every(Number.isFinite), card: yes, turn: FAR, skip: yes, beats: isBeats, facts: (v: unknown) => goodFacts(v) && Object.values(v).every(word), paint: word, column: (v: unknown) => ['board', 'by', 'is'].every((k) => word((v as Record<string, unknown> | null)?.[k])) }
+const ITEM = { ...LINE, id: word, type: of(...TYPES), title: word, text: word, src: word, group: word, x: FAR, y: FAR, w: from(1, 1e6), h: from(1, 1e6), auto: yes, shape: of(...SHAPES), fill: of(...FILLS), font: of('hand', 'clean', 'mono', 'pixel'), size: from(1, 1e5), pts: (v: unknown) => Array.isArray(v) && v.every(Number.isFinite), card: yes, view: yes, turn: FAR, skip: yes, beats: isBeats, facts: (v: unknown) => goodFacts(v) && Object.values(v).every(word), paint: word, column: (v: unknown) => ['board', 'by', 'is'].every((k) => word((v as Record<string, unknown> | null)?.[k])) }
 const META = { title: word, description: word, image: word, site: word, snap: word, frameable: yes, live: yes, page: yes }
 const SIDE = of('top', 'right', 'bottom', 'left')
 const TIP = of('none', 'arrow', 'dot')

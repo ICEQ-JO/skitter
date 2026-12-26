@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { here, met, nameOf } from '../src/crew.ts'
 
-const all = () => here([], () => false, () => true)
+const all = () => here([], () => false, () => undefined, () => true)
 const of = (id: string) => all().find((m) => m.id === id)
 
 test('an agent has the name its program gives', () => {
@@ -35,12 +35,12 @@ test('those at work are first, and a canvas that is gone takes its agents along'
   met('c', 'C', 'p', 'gone', 'read')([])
   const done = met('d', 'D', 'p', 'c', 'changes')
   met('e', 'E', 'p', 'c', 'read')([])
-  const list = here([], () => false, (_, canvas) => canvas !== 'gone')
+  const list = here([], () => false, () => undefined, (_, canvas) => canvas !== 'gone')
   assert.deepEqual([list[0].id, list[0].did, list[0].now], ['d', 'waits', true])
   assert.ok(!list.some((m) => m.id === 'c'))
   done([])
   // An agent of the chat works as long as its turn runs, also between two requests.
-  const chat = here([{ id: 'e', name: 'Claude Code', project: 'p', canvas: 'c', at: 1 }], (m) => m.id === 'e', () => true)
+  const chat = here([{ id: 'e', name: 'Claude Code', project: 'p', canvas: 'c', at: 1 }], (m) => m.id === 'e', () => undefined, () => true)
   assert.deepEqual([chat[0].id, chat[0].now, chat[0].chat, chat[0].name], ['e', true, true, 'Claude Code'])
 })
 

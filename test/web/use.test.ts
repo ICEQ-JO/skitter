@@ -382,7 +382,7 @@ describe('a person', { concurrency: 4 }, () => {
     await pick('h', 'hand')
     const p = await at('[data-id=one]')
     // Let go while moving and the canvas glides on, so hold still first.
-    const still = () => new Promise((r) => setTimeout(r, 120))
+    const still = () => new Promise((r) => setTimeout(r, 120 * slow * 2))
     await drag(p, { x: p.x + 120, y: p.y + 60 }, still)
     await soon(async () => { const v = await view(); assert.ok(v.x < was.x - 80 && v.y < was.y - 40 && v.k === 1, JSON.stringify(v)) })
     await pick('v', 'select')
@@ -553,7 +553,7 @@ describe('a person', { concurrency: 4 }, () => {
   })
 
   const card = (id: string, y: number, status: string) => box(id, 0, y, { card: true, text: `${id}\nWords`, w: 270, facts: { status } })
-  use('puts cards in columns by a fact, and a card dropped in another column takes it', 'facts', [card('one', 0, 'todo'), card('two', 140, 'done')], async ({ see, click, press, page, at, drag, count }) => {
+  use('puts cards in columns by a fact, and a card dropped in another column takes it', 'facts', [card('one', 0, 'todo'), card('two', 140, 'done')], async ({ see, gone, click, press, page, at, drag, count }) => {
     await click('[data-id="one"]')
     await press('Control a')
     const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`).click()
@@ -572,6 +572,16 @@ describe('a person', { concurrency: 4 }, () => {
     await soon(() => assert.equal(one('facts', 'one').facts!.status, 'done'))
     await press('Control z')
     await soon(() => assert.equal(one('facts', 'one').facts!.status, 'todo'))
+    // Showing some of them changes nothing on the canvas.
+    const was = JSON.stringify(saved('facts'))
+    await click('[data-id="one"]', 40, 20)
+    await button('Facts')
+    await page.select('[aria-label="Show only one status"]', 'done')
+    await see('[data-id="one"].unlike')
+    await see('[data-id="two"]:not(.unlike)')
+    await page.locator('.only-pill button').click()
+    await gone('.unlike')
+    assert.equal(JSON.stringify(saved('facts')), was)
   })
 
   it('says when Skitter stopped, and goes on when it is back', { timeout: 45_000 * slow }, async () => {
@@ -956,16 +966,70 @@ describe('a person', { concurrency: 4 }, () => {
 
   // ---------- who is here ----------
 
-  use('lists the agents that were here, and goes to what one changed', 'crew', [box('a', 0, 0), box('far', 6000, 4000)], async ({ page, see, says, click, view }) => {
+  use('lists the agents that were here, and goes to what one changed', 'crew', [box('a', 0, 0), box('far', 6000, 4000)], async ({ page, see, click, view }) => {
     const r = await fetch(`http://localhost:${main.port}/api/agent/edit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': 'crew-1', 'x-agent-name': 'codex' }, body: JSON.stringify({ canvas: 'web/crew', changes: [{ id: 'far', text: 'Moved on' }] }) })
     assert.ok(r.ok, await r.clone().text())
     await page.reload()
     await click('.crew > button')
     await see('.crew li')
-    const row = await page.$$eval('.crew li button', (all) => all.findIndex((b) => b.textContent!.includes('Codex')) + 1)
-    await says(`.crew li:nth-child(${row})`, /Codex.*Web, Crew.*Changed 1 thing/)
-    await click(`.crew li:nth-child(${row}) button`)
+    // Found by name each time: agents of other tests move up and down in this list.
+    const mine = () => page.$$eval('.crew li button', (all) => { const b = all.find((b) => b.textContent!.includes('Codex')); return b?.textContent ?? '' })
+    await soon(async () => assert.match(await mine(), /Codex.*Web, Crew.*Changed 1 thing/))
+    await page.$$eval('.crew li button', (all) => (all.find((b) => b.textContent!.includes('Codex')) as HTMLElement).click())
     await soon(async () => { const v = await view(); assert.ok(Math.abs(v.x - 6090) < 400 && Math.abs(v.y - 4045) < 400, JSON.stringify(v)) })
+  })
+
+  // ---------- questions of agents ----------
+
+  const askOn = (canvas: string, ask: object) => fetch(`http://localhost:${main.port}/api/agent/edit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': 'asker' }, body: JSON.stringify({ canvas: `web/${canvas}`, ask }) }).then(async (r) => assert.ok(r.ok, await r.text()))
+  const heard = (canvas: string) => fetch(`http://localhost:${main.port}/api/agent/changes`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': 'asker' }, body: JSON.stringify({ canvas: `web/${canvas}`, wait: 20 }) }).then(async (r) => ((await r.json()) as { text: string }).text)
+  use('answers what an agent asks, by a choice and in words', 'asked', [box('db', 0, 0), box('api', 600, 0)], async ({ page, see, gone, says, click }) => {
+    await askOn('asked', { on: 'db', text: 'Which one?', picks: ['Postgres', 'SQLite'] })
+    await askOn('asked', { on: 'api', text: 'For whom?' })
+    await says('.asks.open h4', 'Which one?')
+    const answer = heard('asked')
+    await click('.asks .picks button:nth-child(2)')
+    assert.match(await answer, /answer to ask, "Which one\?": "SQLite"/)
+    // The next one opens by itself.
+    await says('.asks.open h4', 'For whom?')
+    const words = heard('asked')
+    await page.type('.asks input', 'Only students')
+    await page.keyboard.press('Enter')
+    assert.match(await words, /"For whom\?": "Only students"/)
+    await gone('.asks')
+    await see('[data-id="db"]')
+    assert.deepEqual(saved('asked').items.map((i) => i.id), ['db', 'api'])
+  })
+  use('a phone shows a question above the chat', 'asked-phone', [box('db', 0, 0)], async ({ page, says, gone, click }) => {
+    await askOn('asked-phone', { on: 'db', text: 'Which one?', picks: ['Postgres'] })
+    await says('.ask-sheet h4', 'Which one?')
+    await page.reload()
+    await says('.ask-sheet h4', 'Which one?')
+    await click('.ask-sheet .picks button')
+    await gone('.ask-sheet')
+  }, { width: 390, height: 780 })
+
+  // ---------- a part of another canvas ----------
+
+  const link = (id: string, text: string, y: number): Op => ({ op: 'add', item: { id, type: 'text', title: '', text, card: true, x: 0, y, w: 320, h: 120 } })
+  use('shows a section of another canvas live, also when both show each other', 'window', [{ op: 'add', item: { id: 'here', type: 'section', title: 'Here', x: 0, y: 0, w: 900, h: 700 } }, box('a', 60, 60), link('to-two', '[[window-2#There]]', 260)], async ({ page, see, says, click, count }) => {
+    await post('create', { project: 'web', canvas: 'window-2' })
+    const two = (...ops: Op[]) => post('ops', { project: 'web', canvas: 'window-2', ops })
+    await two({ op: 'add', item: { id: 'there', type: 'section', title: 'There', x: 0, y: 0, w: 900, h: 700 } }, box('b', 60, 60), { op: 'add', item: { id: 'to-one', type: 'text', title: '', text: '[[window#Here]]', card: true, view: true, x: 60, y: 260, w: 700, h: 300 } })
+    await page.reload()
+    await click('[data-id="to-two"]')
+    await (await page.waitForSelector('button ::-p-text(Show live)'))!.click()
+    await soon(() => assert.equal(one('window', 'to-two').view, true))
+    await see('[data-id="to-two"] .window .pane .is-shape')
+    await says('.window .is-shape .label', 'b')
+    // The window in the window is a card, so this ends.
+    assert.equal(await count('.window .window'), 0)
+    assert.equal(await count('.window .linkcard'), 1)
+    assert.equal(await count('[data-id="b"]'), 0)
+    await two({ op: 'set', id: 'b', props: { text: 'Changed' } })
+    await says('.window .is-shape .label', 'Changed')
+    // It takes the height of what it shows.
+    await soon(() => assert.ok(one('window', 'to-two').h > 500, String(one('window', 'to-two').h)))
   })
 
   // ---------- getting there ----------

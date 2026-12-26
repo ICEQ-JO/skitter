@@ -10,7 +10,7 @@ import { cardSize, headSize, layoutBoard, layoutFlow, parseDiagram, sizeFor, typ
 import { factful } from './facts.ts'
 import { fromMermaid } from './mermaid.ts'
 import { keep, pictureType, textOf, toPdf, typeOf } from './files.ts'
-import { bounds, inside, type P, type Rect } from './geometry.ts'
+import { bounds, inside, route, type P, type Rect } from './geometry.ts'
 import { tellValues } from './live.ts'
 import { idOf } from './names.ts'
 import { article, download, nameOf, preview, recognise, CARD, PAGE } from './links.ts'
@@ -352,10 +352,10 @@ function each(b: Board, { id, ...c }: Change): (Omit<Change, 'id'> & { id: strin
   return [...new Set(names)].map((n) => ({ ...c, id: n }))
 }
 
-export async function edit(b: Board, changes: Change[] = [], links?: string[], arrange?: { ids: string[]; as: Arrange }, design?: string, note: { remember?: string; forget?: string; talk?: string[]; steps?: string[]; cards?: { ids?: string[]; group?: string; color?: string } } = {}) {
+export async function edit(b: Board, changes: Change[] = [], links?: string[], arrange?: { ids: string[]; as: Arrange }, design?: string, note: { remember?: string; forget?: string; talk?: string[]; steps?: string[]; cards?: { ids?: string[]; group?: string; color?: string }; ask?: Question } = {}) {
   const memorize = noting(b, note) // refuses now, writes once everything else is in
   const ops: Op[] = []
-  if ((note.forget || note.remember) && !changes.length && !links?.length && !arrange && design === undefined && !note.talk && !note.steps && !note.cards) return memorize(), join('ok', b.news())
+  if ((note.forget || note.remember) && !changes.length && !links?.length && !arrange && design === undefined && !note.talk && !note.steps && !note.cards && !note.ask) return memorize(), join('ok', b.news())
   if (design !== undefined) {
     const css = PRESETS[Object.keys(PRESETS).find((k) => k.toLowerCase() === design.trim().toLowerCase()) ?? ''] ?? design
     if (!css.includes('{')) throw new Oops(`design is CSS text, or a preset: ${Object.keys(PRESETS).join(', ')}`)
@@ -390,6 +390,7 @@ export async function edit(b: Board, changes: Change[] = [], links?: string[], a
     if (color !== undefined) ops.push({ op: 'paint', ids, by: color })
     if (group) ops.push({ op: 'group', ids, by: group })
   }
+  if (note.ask) ops.push(pinned(b, note.ask))
   const rev = b.side.rev
   const full = (items: Item[]) => items.filter((s) => s.type === 'section' && items.some((i) => i !== s && i.type !== 'mark' && inside(s, i))).map((s) => s.id)
   // Headings too, when what they were about has gone.
@@ -401,6 +402,7 @@ export async function edit(b: Board, changes: Change[] = [], links?: string[], a
   const empty = was.filter((id) => !held.includes(id) && now.some((s) => s.id === id && !s.column))
   const by = note.cards?.group
   const more = join(by ? `In columns by ${by}: ${now.filter((s) => s.column?.by === by.trim().toLowerCase()).map((s) => `${s.id} (${now.filter((i) => factful(i) && inside(s, i)).length})`).join(', ')}` : '', empty.length ? `Nothing is left in or under ${empty.join(', ')}. Delete what is not needed.` : '')
+  if (note.ask) return memorize(), join(await finish(b, touched, rev), more, `Asked. ${b.side.chats.some((c) => c.id === agentOf.getStore()) ? 'End your turn now: the answer comes as the next message.' : 'changes(wait: 55) tells you the answer. Until then, do only what does not depend on it.'} If it holds for the whole project, keep it with remember.`)
   if (!note.talk && !note.steps) return memorize(), join(await finish(b, touched, rev), more)
   const said = touched.length ? join(await finish(b, touched, rev), more) : ''
   const plan = join(note.talk ? talk(b, note.talk) : '', note.steps ? steps(b, note.steps) : '')
@@ -422,6 +424,26 @@ function talk(b: Board, ids: string[]) {
   const under = [...new Set(ids)].flatMap((id) => { const s = now.find((s) => s.slide && s.more.some((m) => m.id === id || m.ids.includes(id))); return s ? [`${id} is beside ${s.id}: press down there to see it`] : [] })
   const same = chosen.flatMap((s) => { const all = [...new Set(ids.filter((_, n) => asked[n] === s))]; return all.length > 1 && !under.some((u) => all.some((id) => u.startsWith(`${id} `))) ? [`${all.join(' and ')} are one stop: an arrow or a section joins them`] : [] })
   return join(`The talk: ${now.map((s, n) => `${n + 1} ${s.id}`).join(', ')}`, ...under, ...same)
+}
+
+export type Question = { on: string; text: string; picks?: string[] }
+const OPEN = 3 // questions. More than this is an interview
+/** A question at the corner of what it is about, beside others that are there. */
+function pinned(b: Board, q: Question): Op {
+  const { doc } = b.snap
+  const me = agentOf.getStore() ?? 'agent'
+  const text = String(q.text ?? '').trim()
+  if (!text || text.length > 300) throw new Oops('A question is one or two sentences, up to 300 characters')
+  const picks = [...new Set((q.picks ?? []).map((p) => p.trim()).filter(Boolean))]
+  if (picks.length > 3 || picks.some((p) => p.length > 80)) throw new Oops('Give up to 3 picks, each up to 80 characters. The user can always write something else')
+  if (b.asked(me).length >= OPEN) throw new Oops('You have 3 questions open. Wait for an answer first')
+  const [from, to] = q.on.split('>').map((s) => s.trim())
+  const line = to ? doc.arrows.find((a) => a.from === from && a.to === to) : undefined
+  const mid = line && route(line, (id) => doc.items.find((i) => i.id === id))?.mid
+  const on = line ? undefined : b.need(doc, q.on)
+  const at = mid ? { ...mid } : { x: on!.x + on!.w, y: on!.y }
+  while (doc.items.some((i) => i.type === 'mark' && Math.abs(i.x - at.x) < 24 && Math.abs(i.y - at.y) < 24)) at.x += 34
+  return { op: 'add', item: { id: 'ask', type: 'mark', title: '', text, asks: me, ...(picks.length && { picks }), on: line?.id ?? on!.id, x: Math.round(at.x), y: Math.round(at.y), w: 4, h: 4 } }
 }
 
 /** Which stops build up. "flow", "flow: a, b c" for an order of its own, or "flow: off". */

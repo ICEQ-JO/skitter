@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUp, ImagePlus, ListOrdered, MapPin, PanelRight, Split, Square, X } from 'lucide-react'
 import type { Chat } from '../../src/types.ts'
 import { post, type Where } from '../api.ts'
-import { BrainPicker, brainNow, settle } from '../brain.tsx'
+import { BrainPicker, brainNow, Careful, settle } from '../brain.tsx'
 import { addPicture, drop, isPicture, picUrl, uploads } from './pics.ts'
 import { Pop } from './pop.tsx'
 import { draftKey, draftOf, plural, setDraft, useStore } from './store.ts'
@@ -134,6 +134,7 @@ export function Composer(p: Props) {
         {!busy && <button type="button" className="icon" title="Get 3 different answers side by side" aria-label="Try 3 ways" aria-pressed={!!n} onClick={() => (setN(n ? 0 : 3), setPlan(false), input.current?.focus())}><Split /></button>}
         {!busy && <button type="button" className="icon" title="See the parts as cards first, change them, then press Go" aria-label="Plan first" aria-pressed={plan} onClick={() => (setPlan(!plan), setN(0), input.current?.focus())}><ListOrdered /></button>}
         <BrainPicker chat={chat} />
+        <Careful />
         <span className="gap" />
         {full > 0.6 && (
           <Pop role="dialog" className="icon full" label={`Memory ${Math.round(full * 100)}% full`} button={<svg viewBox="0 0 20 20" aria-hidden><circle cx="10" cy="10" r="7" /><circle cx="10" cy="10" r="7" pathLength="100" strokeDasharray={`${Math.min(100, full * 100)} 100`} /></svg>}>

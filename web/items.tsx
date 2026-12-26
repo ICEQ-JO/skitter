@@ -13,6 +13,7 @@ import { hasLinks, Pdf, rich, TextFile, useSpot, Video } from './docs.tsx'
 import { Suggest } from './suggest.tsx'
 import { useTyping } from './typing.ts'
 import { LinkCard } from './wl.tsx'
+import { useShown, Window } from './window.tsx'
 
 
 /** Loads the new version behind the old one, so edits never flash white. While someone types in it, the old one stays. */
@@ -154,11 +155,13 @@ const PAD: Partial<Record<string, number>> = { diamond: 0.5, triangle: 0.5, elli
 
 /** Text you can edit in place: notes, headings, and labels inside shapes. */
 function Words({ item, where, got, editing, onDone }: { item: Item; where: Where; got?: string; editing: boolean; onDone: Typed }) {
+  const shown = useShown()
   const { ref, text, key } = useTyping<HTMLDivElement>(item.text ?? '', editing, onDone)
   const shape = item.type === 'shape'
   const grow = 1 / (PAD[item.shape ?? ''] ?? 1)
   const extra = (item.shape === 'person' ? 110 : item.shape === 'cylinder' ? 44 : 20) + (item.facts ? FACTS : 0)
   useEffect(() => {
+    if (shown) return
     const el = ref.current!
     const ro = new ResizeObserver(() => {
       const [w, h] = [el.offsetWidth, el.offsetHeight]
@@ -171,7 +174,7 @@ function Words({ item, where, got, editing, onDone }: { item: Item; where: Where
     ro.observe(el)
     return () => ro.disconnect()
     // `editing` too: starting to type puts a fresh element here, and the old one is no longer measured.
-  }, [item.auto, item.h, item.w, item.id, item.text, item.type, shape, grow, extra, where, editing])
+  }, [item.auto, item.h, item.w, item.id, item.text, item.type, shape, grow, extra, where, editing, shown])
   const font = item.font ?? (shape ? (item.clean ? 'clean' : 'hand') : 'clean')
   const size = item.size ?? (shape ? (item.card ? 19 : 22) : item.type === 'note' ? 20 : 52)
   // While typing, links stay as written.
@@ -186,7 +189,7 @@ function Words({ item, where, got, editing, onDone }: { item: Item; where: Where
   const box = (
     <div
       // A fresh element per text keeps React and contentEditable from fighting. While typing it stays.
-      key={key} ref={ref} dir="auto" className={`${shape ? 'label' : item.type} ${item.facts && !shape ? 'has-facts' : ''} ${item.card && shape ? 'card' : ''} ${to ? 'links-to' : ''} ${font}`} style={{ fontSize: size }} role={editing ? 'textbox' : undefined} aria-label={editing ? 'Text' : undefined}
+      key={key} ref={ref} dir="auto" className={`${shape ? 'label' : item.type} ${item.facts && !shape ? 'has-facts' : ''} ${item.card && shape ? 'card' : ''} ${to ? 'links-to' : ''} ${to && item.view ? 'views' : ''} ${font}`} style={{ fontSize: size, ...(to && item.view && { width: item.w }) }} role={editing ? 'textbox' : undefined} aria-label={editing ? 'Text' : undefined}
       contentEditable={editing ? 'plaintext-only' : undefined} suppressContentEditableWarning spellCheck={editing}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return // Enter and Escape belong to the keyboard that is still making a word
@@ -196,13 +199,18 @@ function Words({ item, where, got, editing, onDone }: { item: Item; where: Where
         if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) e.preventDefault(), e.currentTarget.blur()
       }}
     >
-      {to ? <LinkCard to={to} where={where} h={item.type === 'text' ? item.h : item.h - 36} /> : item.card && shape && !editing && item.text?.includes('\n') ? <><b>{show(item.text.slice(0, item.text.indexOf('\n')))}</b><span>{show(item.text.slice(item.text.indexOf('\n') + 1))}</span></> : show(text)}
+      {to ? (item.view && !shown ? <Window to={to} where={where} w={item.w} draw={still} none={<LinkCard to={to} where={where} />} /> : <LinkCard to={to} where={where} h={item.type === 'text' ? item.h : item.h - 36} />) : item.card && shape && !editing && item.text?.includes('\n') ? <><b>{show(item.text.slice(0, item.text.indexOf('\n')))}</b><span>{show(item.text.slice(item.text.indexOf('\n') + 1))}</span></> : show(text)}
     </div>
   )
   const facts = item.facts && <Facts of={item.facts} />
   const list = editing && <Suggest field={ref} keys={suggest} where={where} id={item.id} />
   return shape ? <><Shape i={item} /><div className={`words in-${item.shape ?? 'round'} ${item.fill === 'solid' ? 'on-solid' : ''} ${facts ? 'has-facts' : ''}`}>{box}{facts}</div>{list}</> : <>{box}{facts}{list}</>
 }
+
+const nothing = () => {}
+/** An item as it is drawn in a window. */
+/** A thing to look at only. */
+export const still = (i: Item, where: Where, v: string, got?: string) => <ItemView key={i.id} item={i} where={where} v={v} got={got} cls="" awake={0} inside={false} editing={false} onDone={nothing} />
 
 /** Its thumbnail until clicked. A link can ask for a moment, so the player starts there. */
 function YouTube({ item, live, woken }: { item: Item; live: boolean; woken: boolean }) {
@@ -216,10 +224,12 @@ function YouTube({ item, live, woken }: { item: Item; live: boolean; woken: bool
 }
 
 function Body({ item, where, v, held, away, got, editing, awake, onDone }: { item: Item; where: Where; v: string; held: boolean; away?: string; got?: string; editing: boolean; awake: Awake; onDone: Typed }) {
+  const shown = useShown()
   const live = awake > 0
   const src = item.src ?? ''
   switch (item.type) {
-    case 'html': return <Frame item={item} where={where} v={v} held={held} away={away} />
+    // Without a name, so the canvas around it does not take it for one of its own.
+    case 'html': return shown ? <iframe key={v} {...(PACK ? { srcDoc: framePage(where.canvas, item.id) } : { src: `/frame/${where.project}/${where.canvas}/${item.id}?v=${v}` })} title={item.title || item.id} sandbox="allow-scripts" tabIndex={-1} /> : <Frame item={item} where={where} v={v} held={held} away={away} />
     case 'ink': return <Ink i={item} />
     case 'section': return null
     case 'shape':
@@ -264,6 +274,7 @@ type Props = { item: Item; where: Where; v: string; held?: boolean; got?: string
 export const DRAWN = new Set(['shape', 'ink', 'note', 'text', 'section'])
 
 export const ItemView = memo(function ItemView({ item, where, v, held = false, got, wired, holes, cls, awake, away, n = 0, inside, editing, onDone }: Props) {
+  const shown = useShown()
   const ref = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
   // Heavy things load the first time they come near the screen.
@@ -276,7 +287,7 @@ export const ItemView = memo(function ItemView({ item, where, v, held = false, g
   const light = DRAWN.has(item.type)
   const color = item.color || (item.type === 'note' ? 'yellow' : item.type === 'section' ? 'gray' : 'ink')
   return (
-    <div ref={ref} className={`item is-${item.type} ${cls} ${inside ? 'inside' : ''}`} data-id={item.id} style={{ left: item.x, top: item.y, width: item.w, height: item.h, '--c': `var(--c-${color})`, '--n': n } as React.CSSProperties}>
+    <div ref={ref} className={`item is-${item.type} ${cls} ${inside ? 'inside' : ''}`} data-id={shown ? undefined : item.id} style={{ left: item.x, top: item.y, width: item.w, height: item.h, '--c': `var(--c-${color})`, '--n': n } as React.CSSProperties}>
       {(!light || item.type === 'section') && <Tag item={item} editing={editing && item.type === 'section'} onDone={(t, was) => onDone(item.id, 'title', t, was)} />}
       {item.type === 'section' && ['t', 'r', 'b', 'l'].map((s) => <i key={s} className={`edge ${s}`} />)}
       <div className="body">{(near || light || wired) && <Body item={item} where={where} v={v} held={held} away={away} got={got} editing={editing} awake={awake} onDone={(t, was) => onDone(item.id, 'text', t, was)} />}</div>

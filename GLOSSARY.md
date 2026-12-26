@@ -28,6 +28,12 @@ One word for each thing, in the code, the app, the docs and issues. If the right
 
 **Column**: a section that stands for one fact. A card dropped in it takes the fact.
 
+**Suggestion**: a change by an agent to something that was there already, until a person keeps or rejects it. Not the list that opens when you type `[[`.
+
+**Window**: a link card that shows the section it leads to, live. Only in code and docs, people read "Show live".
+
+**Question**: a mark the other way around. An agent pins it to one thing and waits for your answer.
+
 **Section**: a named area. What is inside moves with it, and it is one stop when you present, unless the canvas has slides.
 
 **Talk**: what is shown when you present, made of **stops**: a slide, a section, a diagram or a frame. Not "slideshow" or "deck", which is only in code. A stop can build up in **steps**, each with the next key.

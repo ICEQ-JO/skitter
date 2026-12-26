@@ -2,8 +2,12 @@
 
 What people will notice in each version. The newest is first.
 
-## Next
+## 0.9.0, 27 December 2026
 
+- **Show only some cards.** Under **Facts**, pick a value, such as owner: Sam. Those cards stand out and the others fade, until you press **Show all**. Only you see it, and nothing changes on the canvas. Dates are now shown short, like 31 Jan, and one that has gone by is marked until the card is done.
+- **Look over changes before you keep them.** Turn on **Ask before changing my things** where you pick the agent. What it changes, moves or deletes then shows as a suggestion: the new one is marked, the old one is faded. Keep or reject each one, or all. New drawings beside your work still appear right away.
+- **Show a part of one canvas on another.** Link to a section, select the card and press **Show live**. You see the section itself, and when the original changes, so does this. It is to look at: a click leads to the original.
+- **Agents can ask you.** Instead of guessing, an agent pins a question to the thing it is about, with up to three choices. Click one, say it in your own words, or let the agent decide. It also shows in the chat, and works for agents in other programs.
 - **Step by step.** When you present, a diagram can build itself up: first what starts it, then each arrow with what it leads to. Press the steps button on a stop to turn it on and to change the order. Agents can set it too, and a sent file does the same.
 - **See which agents are here.** A small list of every agent, from the chat or another program: its canvas, what it did last and when. Click one to go to what it changed.
 - **Draw it rough, get it clean.** With the pen, draw a box, circle, diamond, arrow or line and hold still at the end. It becomes the real thing, and an arrow is tied to what it starts and ends on. One undo gives your pen line back.

@@ -17,7 +17,8 @@ export function packed(src: string) {
 const sheet = (canvas: string) => PACK!.sheets.find((s) => s.name === canvas)
 /** The page of a frame. The server would send the same one, with the same limits. */
 export function framePage(canvas: string, id: string) {
-  const s = sheet(canvas)
+  // Of a canvas that was not sent, only what a window shows is here.
+  const s = sheet(canvas) ?? Object.values(PACK!.views ?? {}).find((v) => v.canvas === canvas && v.html[id] !== undefined)
   if (!s) return ''
   return page(s.html[id] ?? '', { ...PACK!.frame, design: PACK!.design, began: { ...s.lives[id], got: arriving(s, s.lives, id) }, head: `<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">` })
 }
@@ -32,6 +33,7 @@ if (PACK) {
     if (action === 'tree') return { tree: [PACK.tree], chat: false, brains: [], presets: {}, mcp: [], mcpEnv: {}, dir: '' }
     if (action === 'links') return { back: {}, out: s?.leads ?? {} }
     if (action === 'resolve') return { to: s?.leads[q.get('to') ?? ''] ?? null }
+    if (action === 'view') return q.get('tag') ? { view: null, same: true } : { view: PACK.views?.[`${q.get('canvas')} ${q.get('to')}`] ?? null }
     if (action === 'search') return { found: [] }
     return { ok: true, ids: [], peek: null, link: null }
   }
