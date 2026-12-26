@@ -449,6 +449,17 @@ describe('a person', { concurrency: 4 }, () => {
     await soon(() => assert.ok(saved('copy-to').items.some((i) => i.type === 'note' && i.text === 'Words from elsewhere')))
   })
 
+  use('pastes a Mermaid flowchart as shapes, and keeps other kinds as a note', 'mermaid', [], async ({ page, see, count, press }) => {
+    await see('.hello')
+    await clipboard(page, 'paste', '```mermaid\nflowchart LR\n  a["<img src=x> Ask"] -->|then| b{Sure?}\n```')
+    await soon(async () => assert.deepEqual([await count('.item.on'), await count('g.arrow')], [2, 1]))
+    assert.deepEqual(saved('mermaid').items.map((i) => [i.shape, i.text]), [['rect', 'Ask'], ['diamond', 'Sure?']])
+    await press('Control z')
+    await soon(() => assert.equal(saved('mermaid').items.length, 0))
+    await clipboard(page, 'paste', 'sequenceDiagram\n  A->>B: hi')
+    await soon(() => assert.deepEqual(saved('mermaid').items.map((i) => i.type), ['note']))
+  })
+
   // ---------- others change it too ----------
 
   use('sees what an agent does at once, also while typing', 'agent', [box('one', 0, 0), box('two', 0, 200)], async ({ page, see, says, at, press }) => {
