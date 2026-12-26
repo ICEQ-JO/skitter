@@ -6,15 +6,16 @@ import path from 'node:path'
 import test from 'node:test'
 import { outside } from '../web/cull.ts'
 import { parseHash } from '../web/hash.ts'
-import { diagram, edit, pictureOf, read, see, write, linkOp } from '../src/agent.ts'
+import { diagram, edit, paste, pictureOf, read, see, write, linkOp } from '../src/agent.ts'
 import { areas, heading, reading } from '../src/areas.ts'
 import { pack, safe, unpack, wrap } from '../src/send.ts'
 import { paces } from '../web/pace.ts'
 import { cast, choices, deck, walk, type Stop } from '../src/deck.ts'
 import { draft, partial } from '../src/draft.ts'
 import { parseDiagram, sizeFor } from '../src/diagram.ts'
+import { fromMermaid, mermaidKind, toMermaid } from '../src/mermaid.ts'
 import { idOf, SLUG, slug } from '../src/names.ts'
-import { inside, route, wide } from '../src/geometry.ts'
+import { inside, route, spread, wide } from '../src/geometry.ts'
 import type { Item, ItemType, Op } from '../src/types.ts'
 import { article, fetchPublic, recognise } from '../src/links.ts'
 import { arriving, carried, clean, fill, targets, tellValues } from '../src/live.ts'
@@ -98,11 +99,18 @@ test('canvases survive a restart, and bad names are refused', async () => {
 test('a frame that grows pushes down what it would cover', async () => {
   const b = board()
   await write(b, [{ id: 'a', html: 'x', size: [500] }], undefined, false)
-  await write(b, [{ id: 'b', html: 'y', size: [500, 200] }], undefined, false)
+  await write(b, [{ id: 'b', html: 'y', size: [500, 200], x: 0, y: 800 }], undefined, false)
   b.measure('a', 2000)
   const [a, c] = b.snap.doc.items
   assert.equal(a.h, 2000)
   assert.ok(c.y >= a.y + a.h)
+})
+
+test('a frame that grows past two rows leaves nothing covered', async () => {
+  const b = board()
+  b.apply(['a', 'b', 'c'].map((id, n): Op => ({ op: 'add', item: { type: 'html', id, x: 0, y: n * 800, w: 960, h: 720, auto: true }, html: 'x' })), 'user')
+  b.measure('a', 2200)
+  assert.deepEqual(covers(b), [])
 })
 
 test('diagram text becomes shapes, arrows and groups', async () => {
@@ -141,6 +149,16 @@ test('arrows meet the outline of what they touch', () => {
   assert.deepEqual(route({ from: 'a', to: 'c', line: 'elbow' }, get)!.pts.map((p) => p.x), [50, 50])
   assert.equal(route({ from: 'a', to: { x: 500, y: 50 }, line: 'straight' }, get)!.b.x, 500)
   assert.equal(route({ from: 'a', to: 'gone' }, get), null)
+})
+
+test('things spread with equal gaps, keeping the outer two and their different sizes', () => {
+  const row = [{ x: 0, y: 0, w: 10, h: 5 }, { x: 50, y: 0, w: 20, h: 5 }, { x: 130, y: 0, w: 30, h: 5 }]
+  assert.deepEqual(spread(row, 'x'), [0, 60, 130])
+  const column = [{ x: 0, y: 10, w: 5, h: 20 }, { x: 0, y: 90, w: 5, h: 10 }, { x: 0, y: 200, w: 5, h: 30 }]
+  assert.deepEqual(spread(column, 'y'), [10, 110, 200])
+  const overlapping = [{ x: 0, y: 0, w: 10, h: 5 }, { x: 2, y: 0, w: 10, h: 5 }, { x: 5, y: 0, w: 10, h: 5 }]
+  assert.deepEqual(spread(overlapping, 'x'), [0, 3, 5])
+  assert.deepEqual(spread(row.slice(0, 2), 'x'), [0, 50])
 })
 
 test('collections become cards in sections, not one block', async () => {
@@ -613,6 +631,49 @@ test('new things leave room for headings, wires and sections', async () => {
   for (const id of ['after-title', 'a', 'b']) assert.ok(at(id).x >= s.x + s.w || at(id).y >= s.y + s.h, id) // outside the section
 })
 
+const covers = (b: ReturnType<typeof board>) => b.snap.doc.items.filter((a) => a.type !== 'section').flatMap((a, n, all) => all.slice(n + 1).filter((o) => a.x < o.x + o.w && o.x < a.x + a.w && a.y < o.y + o.h && o.y < a.y + a.h).map((o) => `${a.id} covers ${o.id}`))
+const shapeOf = (b: ReturnType<typeof board>) => {
+  const all = b.snap.doc.items
+  return (Math.max(...all.map((i) => i.x + i.w)) - Math.min(...all.map((i) => i.x))) / (Math.max(...all.map((i) => i.y + i.h)) - Math.min(...all.map((i) => i.y)))
+}
+const TITLES = ['Sign in', 'Orders', 'Payment', 'Shipping', 'Returns', 'Search', 'Reviews', 'Support']
+const tall = (n: number) => `direction down\nin${n}: Request arrives\nin${n} > a${n}: Check it\nin${n} > b${n}: Find them\na${n} > c${n} > d${n} > e${n} > f${n}`
+const long = (n: number) => `direction right\na${n} > b${n} > c${n} > d${n} > e${n}`
+const cards = (n: number) => `group One ${n} {\n  x${n} | first\n  y${n} | second\n}\ngroup Two ${n} {\n  z${n} | third\n}`
+
+test('a canvas of many diagrams grows as wide as a screen, and reads in the order it was made', async () => {
+  const mixed = (n: number) => [long, tall, cards][n % 3](n)
+  for (const [name, make] of Object.entries({ tall, long, mixed })) {
+    const b = board()
+    const own = new Map<string, string>()
+    for (const [n, title] of TITLES.entries()) {
+      const was = structuredClone(b.snap.doc.items)
+      await diagram(b, make(n), { title })
+      assert.deepEqual(b.snap.doc.items.filter((i) => was.some((o) => o.id === i.id)), was, `${name}: nothing already there moves`)
+      for (const i of b.snap.doc.items) if (!own.has(i.id)) own.set(i.id, title)
+    }
+    assert.ok(shapeOf(b) >= 1 && shapeOf(b) <= 2.5, `${name}: ${shapeOf(b)}`)
+    assert.deepEqual(covers(b), [], name)
+    assert.deepEqual(areas(b.snap.doc.items).map((a) => [a.name, [...a.sections, ...a.rest].every((i) => own.get(i.id) === a.name)]), TITLES.map((t) => [t, true]), `${name}: each title keeps its own things`)
+    const told = deck(b.snap.doc.items, b.snap.doc.arrows).map((s) => [...new Set(s.ids.map((id) => own.get(id)))].join(' and '))
+    assert.deepEqual(told.filter((t, n) => t !== told[n - 1]), TITLES, `${name}: the talk goes in the same order`)
+  }
+})
+
+test('things added one at a time stand side by side, and what is far away does not count', async () => {
+  const b = board()
+  const at = (id: string) => b.need(b.snap.doc, id)
+  b.apply([{ op: 'add', item: { type: 'note', id: 'stray', text: 'Later', x: -20000, y: 9000 } }], 'user')
+  b.apply([{ op: 'add', item: { type: 'note', id: 'mine', text: 'Mine', x: 0, y: 0 } }, { op: 'add', item: { type: 'note', id: 'too', text: 'Too', x: 340, y: 0 } }], 'user')
+  await write(b, [{ id: 'one', text: 'One' }], undefined, false)
+  await write(b, [{ id: 'two', text: 'Two' }], undefined, false)
+  assert.ok(at('one').y === 0 && at('one').x >= at('too').x + at('too').w && at('two').y === 0 && at('two').x >= at('one').x + at('one').w)
+  await write(b, [{ id: 'topic', text: 'A new topic', big: true }], undefined, false)
+  await diagram(b, 'a > b')
+  assert.ok(at('a').y >= at('topic').y + at('topic').h && at('a').x === at('topic').x) // under the heading that waits for it
+  assert.deepEqual(covers(b), [])
+})
+
 test('frames with no values leave no file behind', async () => {
   const b = board()
   await write(b, [{ id: 'slide', html: '<h1>Hi</h1>' }], undefined, false)
@@ -641,9 +702,10 @@ test('without slides, what belongs together is presented together', async () => 
   await diagram(b, 'a > b > c', { title: 'Why' })
   await diagram(b, 'group One {\n  x | 1\n}\ngroup Two {\n  y | 2\n}', {})
   const stops = deck(b.snap.doc.items, b.snap.doc.arrows)
-  assert.deepEqual(stops.map((s) => s.id), ['head', 'why-title', 'one', 'two'])
+  // The last cards start a new row, under the first heading, so they are told with it.
+  assert.deepEqual(stops.map((s) => s.id), ['head', 'one', 'two', 'why-title'])
   assert.deepEqual(stops[0].more.map((s) => s.id), ['knobs', 'chart'])
-  assert.deepEqual(stops[1].ids.toSorted(), ['a', 'b', 'c', 'why-title'])
+  assert.deepEqual(stops[3].ids.toSorted(), ['a', 'b', 'c', 'why-title'])
 })
 
 test('a talk goes topic by topic, and says which topic it is in', () => {
@@ -940,6 +1002,12 @@ test('what an agent is writing shows before it is finished, where it will stand'
   assert.equal(d.arrows.length, 1)
   assert.equal(b.snap.doc.items.length, 2) // nothing was saved
   assert.equal(draft(b, 'edit', '{"canvas":"demo/main"}'), null)
+  // A half written diagram already stands where the whole one will, however big it gets.
+  const flow = JSON.stringify({ canvas: 'demo/main', title: 'Flow', text: `${long(1)}\ne1 > f1 > g1 > h1 > i1 > j1 > k1\n` })
+  const early = draft(b, 'diagram', flow.slice(0, flow.indexOf('e1 > f1') + 4))!.items[0]
+  await diagram(b, JSON.parse(flow).text, { title: 'Flow' })
+  const title = b.need(b.snap.doc, 'flow-title')
+  assert.deepEqual([early.x, early.y], [title.x, title.y])
 })
 
 test('a note an agent resizes keeps fitting its text', async () => {
@@ -1217,4 +1285,104 @@ test('an agent is not told again about a problem it has fixed', async () => {
   await write(b, [{ id: 'tall', html: '<p>hi', size: [300, 200] }], undefined, false)
   b.problems.set('tall', 'frame says: content is 68px taller than the 300x200 frame')
   assert.doesNotMatch(await edit(b, [{ id: 'tall', h: 300 }]), /68px/)
+})
+
+/** What a canvas shows, by the words on things rather than their ids. */
+const pictured = (items: Item[], arrows: import('../src/types.ts').Arrow[]) => {
+  const word = (id: unknown) => ((i) => i.text ?? i.title)(items.find((i) => i.id === id)!)
+  return {
+    boxes: items.filter((i) => i.type === 'shape').map((i) => [i.text, i.shape, !!i.card]).sort(),
+    arrows: arrows.map((a) => [word(a.from), word(a.to), a.label ?? '', a.start ?? 'none', a.end ?? 'arrow', a.dash ?? 'solid', a.weight ?? 2]).sort(),
+    sections: items.filter((s) => s.type === 'section').map((s) => [s.title, items.filter((i) => i.type === 'shape' && inside(s, i)).map((i) => i.text).sort()]),
+  }
+}
+
+test('the flowchart in the architecture page comes in whole, as one step', () => {
+  const text = fs.readFileSync(path.join(import.meta.dirname, '../docs/architecture.md'), 'utf8').match(/```mermaid\r?\n[\s\S]*?\n```/)![0]
+  assert.equal(mermaidKind(text), 'flowchart')
+  const b = board()
+  const { ids, box } = paste(b, text, { x: 1000, y: 500 })
+  const { items, arrows } = b.snap.doc
+  assert.deepEqual(items.map((i) => `${i.text} (${i.shape})`), ['You (round)', 'Page, web/ (rect)', 'Agent in the chat (rect)', 'MCP server, src/mcp.ts (rect)', 'Claude Code, Codex, Cursor... (rect)', 'Server, src/server.ts (rect)', 'Open canvas, src/store.ts (rect)', 'Plain files (cylinder)'])
+  assert.equal(arrows.length, 7)
+  assert.deepEqual(arrows.filter((a) => a.start === 'arrow').map((a) => [a.from, a.to]), [['page-web', 'server-src-server-ts']])
+  assert.equal(ids.length, 15)
+  assert.ok(Math.abs(box!.x + box!.w / 2 - 1000) < 2 && Math.abs(box!.y + box!.h / 2 - 500) < 2)
+  assert.deepEqual([...new Set(b.side.log.map((e) => e.by))], ['user'])
+  b.undo()
+  assert.equal(b.snap.doc.items.length + b.snap.doc.arrows.length, 0)
+})
+
+test('mermaid shapes, lines, chains, labels and subgraphs are read', () => {
+  const d = fromMermaid(`---
+title: Orders
+---
+%% a comment
+graph TD;
+  a[Box] --> b(Round) --> c([Stadium]) ;
+  d[[Sub]] --- e[(Data)] -.-> f((Circle)) ==> g{Choice}
+  g <--> h{{Hex}} -->|yes| i & j --> k
+  k -- "say (this)" --> a
+  subgraph one [First: part]
+    direction LR
+    l["a &amp; b<br/>**bold** #quot;x#quot;"]:::loud
+    subgraph two
+      m[الخادم] -. maybe .-> n[服务器]
+    end
+  end
+  classDef loud fill:#f00,stroke:#333;
+  style a fill:#bbf
+  linkStyle 0 stroke:#f00
+  click a "https://example.com/a;b" "Tip"
+  l --> two`)
+  const text = (id: string) => d.nodes.find((n) => n.id === id)?.text ?? d.groups.find((g) => g.id === id)!.title
+  assert.equal(d.down, true)
+  assert.equal(d.title, 'Orders')
+  assert.deepEqual(d.nodes.map((n) => n.style.shape), ['rect', 'round', 'round', 'rect', 'cylinder', 'ellipse', 'diamond', 'hexagon', 'rect', 'rect', 'rect', 'rect', 'rect', 'rect'])
+  assert.equal(d.nodes[11].text, 'a & b\nbold "x"')
+  assert.deepEqual(d.links.map((l) => `${text(l.from)}>${text(l.to)}${l.label ? `:${l.label}` : ''}${l.dash ? ' dashed' : ''}${l.weight ? ' thick' : ''}${l.start ? ' both' : ''}${l.end ? ` ${l.end}` : ''}`), [
+    'Box>Round', 'Round>Stadium', 'Sub>Data none', 'Data>Circle dashed', 'Circle>Choice thick', 'Choice>Hex both', 'Hex>i:yes', 'Hex>j:yes', 'i>k', 'j>k', 'k>Box:say (this)', 'الخادم>服务器:maybe dashed', 'a & b\nbold "x">two',
+  ])
+  assert.deepEqual(d.groups.map((g) => [g.title, g.ids.map(text)]), [['First: part', ['a & b\nbold "x"']], ['two', ['الخادم', '服务器']]])
+  for (const way of ['LR', 'RL']) assert.equal(fromMermaid(`flowchart ${way}\n a`).down, false)
+  for (const way of ['TB', 'BT']) assert.equal(fromMermaid(`flowchart ${way}\n a`).down, true)
+  // Labels stay words, never markup.
+  assert.equal(fromMermaid('flowchart LR\n a["<img src=x onerror=alert(1)>List#lt;T#gt;"]').nodes[0].text, 'List<T>')
+})
+
+test('a pasted flowchart takes over nothing that is there, and a broken one changes nothing', async () => {
+  const b = board()
+  await diagram(b, 'server: Old server\ndb: Old data\nserver > db')
+  const before = structuredClone(b.snap.doc)
+  paste(b, 'flowchart LR\n  server[Server] --> db[DB]\n  subgraph server2 [Server]\n    x[A very long name that goes on and on and on] --> y[A very long name that goes on and on and on]\n  end\n  x --> x', { x: 0, y: 0 })
+  assert.deepEqual(b.snap.doc.items.filter((i) => before.items.some((o) => o.id === i.id)), before.items)
+  assert.equal(b.snap.doc.arrows.length, 3)
+  for (const a of b.snap.doc.arrows) assert.ok([a.from, a.to].every((e) => b.snap.doc.items.some((i) => i.id === e)))
+  const now = JSON.stringify(b.snap.doc)
+  for (const bad of ['flowchart LR\n a[open --> b', 'flowchart LR\n a -->', 'flowchart LR\n subgraph s\n a', 'flowchart LR', 'graph theory is fun'])
+    assert.throws(() => paste(b, bad, { x: 0, y: 0 }), Oops, bad)
+  assert.equal(JSON.stringify(b.snap.doc), now)
+  assert.equal(mermaidKind('sequenceDiagram\n  A->>B: hi'), 'other')
+  assert.equal(mermaidKind('```mermaid\n%% note\nclassDiagram\n  A <|-- B\n```'), 'other')
+  for (const words of ['timeline', 'graph', 'pie is good', 'A graph of sales', 'journey to the west\nchapter one', 'flowcharts help']) assert.equal(mermaidKind(words), null)
+})
+
+test('copy as Mermaid and paste gives the same boxes, arrows and sections', () => {
+  const b = board()
+  paste(b, `flowchart LR
+  subgraph s [Back "end"]
+    a("say #quot;hi#quot; #35;1 [x] (y) {z} a|b <b> &amp;amp; **no** \\n fa:fa-car") -->|"a|b"| b[(Data)]
+  end
+  a --- c{Why?}:::x
+  c o--o d((Round)) -.-> e{{Six}}:::cloud
+  e ==> f[Two<br/>lines]:::card
+  f --x s
+  d <--> a
+  g[" "] === a`, { x: 0, y: 0 })
+  const { items, arrows } = b.snap.doc
+  const text = toMermaid(items, arrows)
+  assert.match(text, /^```mermaid\nflowchart LR\n  subgraph s1\["Back #quot;end#quot;"\]/)
+  const c = board()
+  paste(c, text, { x: 0, y: 0 })
+  assert.deepEqual(pictured(c.snap.doc.items, c.snap.doc.arrows), pictured(items, arrows))
 })
