@@ -37,6 +37,14 @@ export function merge(i: Item, f: Record<string, string | null>) {
   else delete i.facts
 }
 
+/** A day, as 2027-01-31. */
+export const isDay = (v: string) => /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v))
+const OVER = ['done', 'closed', 'yes']
+/** A day by which something should be done that has gone by, on a card that is not done. today: as 2027-01-31, where the person is. */
+export const late = (f: Facts, k: string, today: string) => /^(due|deadline|until|by)\b/.test(k) && isDay(f[k]) && f[k] < today && !Object.values(f).some((v) => OVER.includes(v.toLowerCase()))
+/** Whether a card has this value. '': it has none. */
+export const has = (i: Item, k: string, v: string) => same(i.facts?.[k], v)
+
 const STEPS = ['idea', 'backlog', 'todo', 'to do', 'open', 'next', 'doing', 'in progress', 'review', 'in review', 'waiting', 'blocked', 'done', 'closed']
 /** Steps of work in their usual order, then numbers and dates, then as they were met. */
 const order = (values: string[]) => {

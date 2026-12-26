@@ -553,7 +553,7 @@ describe('a person', { concurrency: 4 }, () => {
   })
 
   const card = (id: string, y: number, status: string) => box(id, 0, y, { card: true, text: `${id}\nWords`, w: 270, facts: { status } })
-  use('puts cards in columns by a fact, and a card dropped in another column takes it', 'facts', [card('one', 0, 'todo'), card('two', 140, 'done')], async ({ see, click, press, page, at, drag, count }) => {
+  use('puts cards in columns by a fact, and a card dropped in another column takes it', 'facts', [card('one', 0, 'todo'), card('two', 140, 'done')], async ({ see, gone, click, press, page, at, drag, count }) => {
     await click('[data-id="one"]')
     await press('Control a')
     const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`).click()
@@ -572,6 +572,16 @@ describe('a person', { concurrency: 4 }, () => {
     await soon(() => assert.equal(one('facts', 'one').facts!.status, 'done'))
     await press('Control z')
     await soon(() => assert.equal(one('facts', 'one').facts!.status, 'todo'))
+    // Showing some of them changes nothing on the canvas.
+    const was = JSON.stringify(saved('facts'))
+    await click('[data-id="one"]', 40, 20)
+    await button('Facts')
+    await page.select('[aria-label="Show only one status"]', 'done')
+    await see('[data-id="one"].unlike')
+    await see('[data-id="two"]:not(.unlike)')
+    await page.locator('.only-pill button').click()
+    await gone('.unlike')
+    assert.equal(JSON.stringify(saved('facts')), was)
   })
 
   it('says when Skitter stopped, and goes on when it is back', { timeout: 45_000 * slow }, async () => {
@@ -956,15 +966,16 @@ describe('a person', { concurrency: 4 }, () => {
 
   // ---------- who is here ----------
 
-  use('lists the agents that were here, and goes to what one changed', 'crew', [box('a', 0, 0), box('far', 6000, 4000)], async ({ page, see, says, click, view }) => {
+  use('lists the agents that were here, and goes to what one changed', 'crew', [box('a', 0, 0), box('far', 6000, 4000)], async ({ page, see, click, view }) => {
     const r = await fetch(`http://localhost:${main.port}/api/agent/edit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': 'crew-1', 'x-agent-name': 'codex' }, body: JSON.stringify({ canvas: 'web/crew', changes: [{ id: 'far', text: 'Moved on' }] }) })
     assert.ok(r.ok, await r.clone().text())
     await page.reload()
     await click('.crew > button')
     await see('.crew li')
-    const row = await page.$$eval('.crew li button', (all) => all.findIndex((b) => b.textContent!.includes('Codex')) + 1)
-    await says(`.crew li:nth-child(${row})`, /Codex.*Web, Crew.*Changed 1 thing/)
-    await click(`.crew li:nth-child(${row}) button`)
+    // Found by name each time: agents of other tests move up and down in this list.
+    const mine = () => page.$$eval('.crew li button', (all) => { const b = all.find((b) => b.textContent!.includes('Codex')); return b?.textContent ?? '' })
+    await soon(async () => assert.match(await mine(), /Codex.*Web, Crew.*Changed 1 thing/))
+    await page.$$eval('.crew li button', (all) => (all.find((b) => b.textContent!.includes('Codex')) as HTMLElement).click())
     await soon(async () => { const v = await view(); assert.ok(Math.abs(v.x - 6090) < 400 && Math.abs(v.y - 4045) < 400, JSON.stringify(v)) })
   })
 

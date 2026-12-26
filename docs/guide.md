@@ -104,6 +104,9 @@ From two cards on, you can:
 
 - **Put them in columns** by any fact. Drag a card to another column and its fact changes. Change the fact and the card moves. Give a column a new name and its cards follow.
 - **Color them** by any fact. The colors follow when a fact changes. A color you pick yourself stays.
+- **Show only** the cards with one value, such as `owner: Sam`. The others fade until you press **Show all**. Only you see it, and nothing on the canvas changes. It is also in the search with Ctrl K.
+
+Write a date as `due: 2027-01-31`. The card shows it short, like 31 Jan. When the day has gone by and the card is not done, it is marked.
 
 One undo takes back a whole regroup. The sections the cards came from go when nothing is left in them, and each card keeps the name of its old one as a fact, so you can group by `section` to go back.
 

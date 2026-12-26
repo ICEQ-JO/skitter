@@ -271,6 +271,13 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .facts span { flex: none; max-width: 60%; padding: 0 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 3px; background: color-mix(in oklab, currentColor 9%, transparent); }
 .facts span:last-child { flex-shrink: 1; min-width: 28px; }
 .facts i { font-style: normal; opacity: 0.65; }
+.facts .late { background: var(--hot); color: var(--on-hot); }
+.item.unlike { opacity: 0.14; }
+.only-pill { position: absolute; z-index: 5; top: 68px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 24px); padding: 3px 3px 3px 12px; background: var(--panel); border-radius: var(--r); box-shadow: var(--float); white-space: nowrap; }
+.only-pill span { overflow: hidden; text-overflow: ellipsis; }
+.only-pill b { font-weight: 580; }
+.only-pill button { min-height: 32px; color: var(--hot-text); }
+.fact-by select { max-width: 150px; min-height: 30px; padding: 0 8px; border: 0; border-radius: var(--r); background: var(--raise); color: var(--ink); font: inherit; font-size: 13px; }
 .words.has-facts { padding-bottom: 26px; }
 .words:not(.in-round, .in-rect) .facts { justify-content: center; }
 .on-solid .facts { color: oklch(from var(--c) clamp(0.16, (0.66 - l) * 1000, 0.99) 0 0); }
@@ -880,6 +887,7 @@ p.trail, .trail summary { display: flex; align-items: center; gap: 7px; min-heig
 .suggested { outline: calc(1.5px * var(--ik)) dashed var(--hot); outline-offset: calc(5px * var(--ik)); border-radius: 4px; }
 .ghost { opacity: 0.35; }
 .ghost.place { display: grid; place-items: center; overflow: hidden; opacity: 1; border: calc(1.5px * var(--ik)) dashed var(--soft); border-radius: 6px; color: var(--soft); }
+@media (max-width: 760px) { .only-pill { top: 122px; } }
 @media (max-width: 760px) { .suggest-row .what { flex-basis: 100%; } .suggest-row small { display: none; } }
 @media (pointer: coarse) { .suggest-tag .icon { width: 40px; min-height: 40px; } }
 .careful { width: 100%; height: auto; margin-top: 6px; padding: 8px; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); border-radius: 0; text-align: left; white-space: normal; }
