@@ -1397,7 +1397,7 @@ const pictured = (items: Item[], arrows: import('../src/types.ts').Arrow[]) => {
 }
 
 test('the flowchart in the architecture page comes in whole, as one step', () => {
-  const text = fs.readFileSync(path.join(import.meta.dirname, '../docs/architecture.md'), 'utf8').match(/```mermaid\n[\s\S]*?\n```/)![0]
+  const text = fs.readFileSync(path.join(import.meta.dirname, '../docs/architecture.md'), 'utf8').match(/```mermaid\r?\n[\s\S]*?\n```/)![0]
   assert.equal(mermaidKind(text), 'flowchart')
   const b = board()
   const { ids, box } = paste(b, text, { x: 1000, y: 500 })
