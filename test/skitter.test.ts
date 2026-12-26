@@ -99,11 +99,18 @@ test('canvases survive a restart, and bad names are refused', async () => {
 test('a frame that grows pushes down what it would cover', async () => {
   const b = board()
   await write(b, [{ id: 'a', html: 'x', size: [500] }], undefined, false)
-  await write(b, [{ id: 'b', html: 'y', size: [500, 200] }], undefined, false)
+  await write(b, [{ id: 'b', html: 'y', size: [500, 200], x: 0, y: 800 }], undefined, false)
   b.measure('a', 2000)
   const [a, c] = b.snap.doc.items
   assert.equal(a.h, 2000)
   assert.ok(c.y >= a.y + a.h)
+})
+
+test('a frame that grows past two rows leaves nothing covered', async () => {
+  const b = board()
+  b.apply(['a', 'b', 'c'].map((id, n): Op => ({ op: 'add', item: { type: 'html', id, x: 0, y: n * 800, w: 960, h: 720, auto: true }, html: 'x' })), 'user')
+  b.measure('a', 2200)
+  assert.deepEqual(covers(b), [])
 })
 
 test('diagram text becomes shapes, arrows and groups', async () => {
@@ -624,6 +631,49 @@ test('new things leave room for headings, wires and sections', async () => {
   for (const id of ['after-title', 'a', 'b']) assert.ok(at(id).x >= s.x + s.w || at(id).y >= s.y + s.h, id) // outside the section
 })
 
+const covers = (b: ReturnType<typeof board>) => b.snap.doc.items.filter((a) => a.type !== 'section').flatMap((a, n, all) => all.slice(n + 1).filter((o) => a.x < o.x + o.w && o.x < a.x + a.w && a.y < o.y + o.h && o.y < a.y + a.h).map((o) => `${a.id} covers ${o.id}`))
+const shapeOf = (b: ReturnType<typeof board>) => {
+  const all = b.snap.doc.items
+  return (Math.max(...all.map((i) => i.x + i.w)) - Math.min(...all.map((i) => i.x))) / (Math.max(...all.map((i) => i.y + i.h)) - Math.min(...all.map((i) => i.y)))
+}
+const TITLES = ['Sign in', 'Orders', 'Payment', 'Shipping', 'Returns', 'Search', 'Reviews', 'Support']
+const tall = (n: number) => `direction down\nin${n}: Request arrives\nin${n} > a${n}: Check it\nin${n} > b${n}: Find them\na${n} > c${n} > d${n} > e${n} > f${n}`
+const long = (n: number) => `direction right\na${n} > b${n} > c${n} > d${n} > e${n}`
+const cards = (n: number) => `group One ${n} {\n  x${n} | first\n  y${n} | second\n}\ngroup Two ${n} {\n  z${n} | third\n}`
+
+test('a canvas of many diagrams grows as wide as a screen, and reads in the order it was made', async () => {
+  const mixed = (n: number) => [long, tall, cards][n % 3](n)
+  for (const [name, make] of Object.entries({ tall, long, mixed })) {
+    const b = board()
+    const own = new Map<string, string>()
+    for (const [n, title] of TITLES.entries()) {
+      const was = structuredClone(b.snap.doc.items)
+      await diagram(b, make(n), { title })
+      assert.deepEqual(b.snap.doc.items.filter((i) => was.some((o) => o.id === i.id)), was, `${name}: nothing already there moves`)
+      for (const i of b.snap.doc.items) if (!own.has(i.id)) own.set(i.id, title)
+    }
+    assert.ok(shapeOf(b) >= 1 && shapeOf(b) <= 2.5, `${name}: ${shapeOf(b)}`)
+    assert.deepEqual(covers(b), [], name)
+    assert.deepEqual(areas(b.snap.doc.items).map((a) => [a.name, [...a.sections, ...a.rest].every((i) => own.get(i.id) === a.name)]), TITLES.map((t) => [t, true]), `${name}: each title keeps its own things`)
+    const told = deck(b.snap.doc.items, b.snap.doc.arrows).map((s) => [...new Set(s.ids.map((id) => own.get(id)))].join(' and '))
+    assert.deepEqual(told.filter((t, n) => t !== told[n - 1]), TITLES, `${name}: the talk goes in the same order`)
+  }
+})
+
+test('things added one at a time stand side by side, and what is far away does not count', async () => {
+  const b = board()
+  const at = (id: string) => b.need(b.snap.doc, id)
+  b.apply([{ op: 'add', item: { type: 'note', id: 'stray', text: 'Later', x: -20000, y: 9000 } }], 'user')
+  b.apply([{ op: 'add', item: { type: 'note', id: 'mine', text: 'Mine', x: 0, y: 0 } }, { op: 'add', item: { type: 'note', id: 'too', text: 'Too', x: 340, y: 0 } }], 'user')
+  await write(b, [{ id: 'one', text: 'One' }], undefined, false)
+  await write(b, [{ id: 'two', text: 'Two' }], undefined, false)
+  assert.ok(at('one').y === 0 && at('one').x >= at('too').x + at('too').w && at('two').y === 0 && at('two').x >= at('one').x + at('one').w)
+  await write(b, [{ id: 'topic', text: 'A new topic', big: true }], undefined, false)
+  await diagram(b, 'a > b')
+  assert.ok(at('a').y >= at('topic').y + at('topic').h && at('a').x === at('topic').x) // under the heading that waits for it
+  assert.deepEqual(covers(b), [])
+})
+
 test('frames with no values leave no file behind', async () => {
   const b = board()
   await write(b, [{ id: 'slide', html: '<h1>Hi</h1>' }], undefined, false)
@@ -652,9 +702,10 @@ test('without slides, what belongs together is presented together', async () => 
   await diagram(b, 'a > b > c', { title: 'Why' })
   await diagram(b, 'group One {\n  x | 1\n}\ngroup Two {\n  y | 2\n}', {})
   const stops = deck(b.snap.doc.items, b.snap.doc.arrows)
-  assert.deepEqual(stops.map((s) => s.id), ['head', 'why-title', 'one', 'two'])
+  // The last cards start a new row, under the first heading, so they are told with it.
+  assert.deepEqual(stops.map((s) => s.id), ['head', 'one', 'two', 'why-title'])
   assert.deepEqual(stops[0].more.map((s) => s.id), ['knobs', 'chart'])
-  assert.deepEqual(stops[1].ids.toSorted(), ['a', 'b', 'c', 'why-title'])
+  assert.deepEqual(stops[3].ids.toSorted(), ['a', 'b', 'c', 'why-title'])
 })
 
 test('a talk goes topic by topic, and says which topic it is in', () => {
@@ -951,6 +1002,12 @@ test('what an agent is writing shows before it is finished, where it will stand'
   assert.equal(d.arrows.length, 1)
   assert.equal(b.snap.doc.items.length, 2) // nothing was saved
   assert.equal(draft(b, 'edit', '{"canvas":"demo/main"}'), null)
+  // A half written diagram already stands where the whole one will, however big it gets.
+  const flow = JSON.stringify({ canvas: 'demo/main', title: 'Flow', text: `${long(1)}\ne1 > f1 > g1 > h1 > i1 > j1 > k1\n` })
+  const early = draft(b, 'diagram', flow.slice(0, flow.indexOf('e1 > f1') + 4))!.items[0]
+  await diagram(b, JSON.parse(flow).text, { title: 'Flow' })
+  const title = b.need(b.snap.doc, 'flow-title')
+  assert.deepEqual([early.x, early.y], [title.x, title.y])
 })
 
 test('a note an agent resizes keeps fitting its text', async () => {

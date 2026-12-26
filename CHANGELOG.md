@@ -7,6 +7,8 @@ What people will notice in each version. The newest is first.
 - Align right and bottom, and space things evenly, from the menu of what is selected.
 - Round charts fill the space they are given, and can be read from a distance.
 - Paste a Mermaid flowchart and it becomes shapes and arrows you can move. **Copy as Mermaid**, in the menu of selected shapes, writes it back for a README.
+- New things use the width: what an agent adds goes beside what is there, then on a new row, so a canvas grows about as wide as a screen instead of into one tall column.
+- A frame that grows a lot no longer covers what is further down.
 
 ## 0.8.1, 26 December 2026
 

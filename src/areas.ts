@@ -90,7 +90,8 @@ export function areas(all: Item[], topics = false): Area[] {
     for (const h of heads) {
       const [dx, dy] = [i.x - h.x, i.y - h.y]
       if (dy < -40 || dx < -900) continue
-      const c = Math.max(0, dy) + Math.abs(dx) * 0.5
+      // What is under a heading starts where it does, so one further right is most likely about something else.
+      const c = Math.max(0, dy) + (dx < -40 ? -dx * 3 : Math.abs(dx) * 0.5)
       if (c < cost) [best, cost] = [h, c]
     }
     groups.set(best, [...(groups.get(best) ?? []), i])
