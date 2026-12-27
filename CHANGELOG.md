@@ -2,6 +2,26 @@
 
 What people will notice in each version. The newest is first.
 
+## 0.9.0, 27 December 2026
+
+- **Show only some cards.** Under **Facts**, pick a value, such as owner: Sam. Those cards stand out and the others fade, until you press **Show all**. Only you see it, and nothing changes on the canvas. Dates are now shown short, like 31 Jan, and one that has gone by is marked until the card is done.
+- **Look over changes before you keep them.** Turn on **Ask before changing my things** where you pick the agent. What it changes, moves or deletes then shows as a suggestion: the new one is marked, the old one is faded. Keep or reject each one, or all. New drawings beside your work still appear right away.
+- **Show a part of one canvas on another.** Link to a section, select the card and press **Show live**. You see the section itself, and when the original changes, so does this. It is to look at: a click leads to the original.
+- **Agents can ask you.** Instead of guessing, an agent pins a question to the thing it is about, with up to three choices. Click one, say it in your own words, or let the agent decide. It also shows in the chat, and works for agents in other programs.
+- **Step by step.** When you present, a diagram can build itself up: first what starts it, then each arrow with what it leads to. Press the steps button on a stop to turn it on and to change the order. Agents can set it too, and a sent file does the same.
+- **See which agents are here.** A small list of every agent, from the chat or another program: its canvas, what it did last and when. Click one to go to what it changed.
+- **Draw it rough, get it clean.** With the pen, draw a box, circle, diamond, arrow or line and hold still at the end. It becomes the real thing, and an arrow is tied to what it starts and ends on. One undo gives your pen line back.
+- **Open an Obsidian canvas.** Drop a `.canvas` file and get its cards, groups, links, colors and arrows, each in its place. Your Obsidian file is only read.
+- **Copy as picture** and **Save as picture**, in the menu of what is selected, or of the canvas for all of it. Sharp, in the colors you see, and see-through if you like.
+- **Plan first.** Ask for something big and see its parts as numbered cards before anything is made. Rename, move, delete or add cards, then press **Go**. Each finished part takes the place of its card. Stop when you like, and **Go on** picks up from there.
+- **Cards know their facts.** Give a card a status, an owner or anything else, with **Facts** in the bar above what is selected. Then put cards in columns, or color them, by any of these. Drop a card in another column and its fact changes.
+- Agents change many cards with one short line, so grouping or coloring 64 cards takes about 8 seconds. They also hear when a section is left empty.
+- Align right and bottom, and space things evenly, from the menu of what is selected.
+- Round charts fill the space they are given, and can be read from a distance.
+- Paste a Mermaid flowchart and it becomes shapes and arrows you can move. **Copy as Mermaid**, in the menu of selected shapes, writes it back for a README.
+- New things use the width: what an agent adds goes beside what is there, then on a new row, so a canvas grows about as wide as a screen instead of into one tall column.
+- A frame that grows a lot no longer covers what is further down.
+
 ## 0.8.1, 26 December 2026
 
 - OpenCode in the chat: the list shows only models that can draw, says which are free, and is complete each time. OpenCode's own free models only work inside OpenCode, so they are greyed out. When your usual model is one of those, Default is too.

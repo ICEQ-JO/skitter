@@ -299,10 +299,54 @@ describe('a person', { concurrency: 4 }, () => {
     assert.deepEqual(place(one('slide', 'out')), [540, 100, 180, 90])
   })
 
+  use('makes a real shape or arrow of a rough one when you hold still, and undo gives the pen line back', 'rough', [box('one', 0, 0), box('two', 0, 300)], async ({ page, see, gone, at, press, pick }) => {
+    const [a, b] = [await at('[data-id=one]'), await at('[data-id=two]')]
+    const kinds = () => saved('rough').items.map((i) => i.shape ?? i.type).slice(2)
+    const draw = async (...way: [number, number][]) => {
+      await page.mouse.move(...way[0])
+      await page.mouse.down()
+      for (const [x, y] of way.slice(1)) await page.mouse.move(x, y, { steps: 12 })
+    }
+    await pick('p', 'pen')
+    const [x, y] = [a.x + 200, a.y]
+    await draw([x, y], [x + 150, y + 4], [x + 146, y + 90], [x + 3, y + 86], [x + 2, y + 6])
+    await see('.marquee.shape')
+    await gone('.live-ink')
+    // Going on after all: it is a pen line again.
+    await page.mouse.move(x + 60, y + 40, { steps: 4 })
+    await see('.live-ink')
+    await gone('.marquee.shape')
+    await page.mouse.move(x + 2, y + 6, { steps: 4 })
+    await page.mouse.up()
+    await soon(() => assert.deepEqual(kinds(), ['ink']))
+    await press('Control z')
+    await soon(() => assert.deepEqual(kinds(), []))
+
+    await draw([x, y], [x + 150, y + 4], [x + 146, y + 90], [x + 3, y + 86], [x + 2, y + 6])
+    await see('.marquee.shape')
+    await page.mouse.up()
+    await soon(() => assert.deepEqual(kinds(), ['round']))
+    await gone('.marquee')
+    await press('Control z')
+    await soon(() => assert.deepEqual(kinds(), ['ink']))
+    await press('Control z')
+    await soon(() => assert.deepEqual(kinds(), []))
+
+    await draw([a.x, a.y], [b.x, b.y], [b.x - 16, b.y - 22], [b.x, b.y], [b.x + 16, b.y - 22])
+    await gone('.live-ink')
+    await page.mouse.up()
+    await soon(() => assert.deepEqual(saved('rough').arrows.map((r) => [r.from, r.to, r.end]), [['one', 'two', 'arrow']]))
+    assert.deepEqual(kinds(), [])
+  })
   use('draws with the pen, and rubs it out', 'pen', [box('one', 0, 0), box('two', 0, 300)], async ({ page, see, gone, at, drag, pick }) => {
     const [a, b] = [await at('[data-id=one]', 300, 20), await at('[data-id=one]', 420, 90)]
     await pick('p', 'pen')
-    await drag(a, b, () => see('.live-ink'))
+    // A zigzag, because a straight line on a slow computer is held still long enough to become a real line.
+    await page.mouse.move(a.x, a.y)
+    await page.mouse.down()
+    for (const [x, y] of [[b.x, a.y], [a.x, b.y], [b.x, b.y]]) await page.mouse.move(x, y, { steps: 4 })
+    await see('.live-ink')
+    await page.mouse.up()
     const ink = await soon(() => saved('pen').items.find((i) => i.type === 'ink') ?? assert.fail('no drawing is saved'))
     assert.ok(Math.abs(ink.w - 120) < 3 && Math.abs(ink.h - 70) < 3 && ink.pts!.length >= 9, JSON.stringify(ink))
     await see('.item.is-ink path')
@@ -343,7 +387,7 @@ describe('a person', { concurrency: 4 }, () => {
     await pick('h', 'hand')
     const p = await at('[data-id=one]')
     // Let go while moving and the canvas glides on, so hold still first.
-    const still = () => new Promise((r) => setTimeout(r, 120))
+    const still = () => new Promise((r) => setTimeout(r, 120 * slow * 2))
     await drag(p, { x: p.x + 120, y: p.y + 60 }, still)
     await soon(async () => { const v = await view(); assert.ok(v.x < was.x - 80 && v.y < was.y - 40 && v.k === 1, JSON.stringify(v)) })
     await pick('v', 'select')
@@ -449,6 +493,17 @@ describe('a person', { concurrency: 4 }, () => {
     await soon(() => assert.ok(saved('copy-to').items.some((i) => i.type === 'note' && i.text === 'Words from elsewhere')))
   })
 
+  use('pastes a Mermaid flowchart as shapes, and keeps other kinds as a note', 'mermaid', [], async ({ page, see, count, press }) => {
+    await see('.hello')
+    await clipboard(page, 'paste', '```mermaid\nflowchart LR\n  a["<img src=x> Ask"] -->|then| b{Sure?}\n```')
+    await soon(async () => assert.deepEqual([await count('.item.on'), await count('g.arrow')], [2, 1]))
+    assert.deepEqual(saved('mermaid').items.map((i) => [i.shape, i.text]), [['rect', 'Ask'], ['diamond', 'Sure?']])
+    await press('Control z')
+    await soon(() => assert.equal(saved('mermaid').items.length, 0))
+    await clipboard(page, 'paste', 'sequenceDiagram\n  A->>B: hi')
+    await soon(() => assert.deepEqual(saved('mermaid').items.map((i) => i.type), ['note']))
+  })
+
   // ---------- others change it too ----------
 
   use('sees what an agent does at once, also while typing', 'agent', [box('one', 0, 0), box('two', 0, 200)], async ({ page, see, says, at, press }) => {
@@ -466,6 +521,8 @@ describe('a person', { concurrency: 4 }, () => {
     await press('Escape')
     await soon(() => assert.equal(one('agent', 'one').text, 'Mine and more'))
     await says('[data-id=one]', 'Mine and more')
+    // The new note is saved once more with the height it turned out to have. Writing in that same moment would be lost.
+    await soon(() => assert.notEqual(one('agent', 'three').h, 180))
     // Another program, such as git, changes the file.
     fs.writeFileSync(path.join(main.dir, 'web/agent/canvas.json'), file('agent').replace('Changed', 'From the file'))
     await says('[data-id=two]', 'From the file')
@@ -498,6 +555,38 @@ describe('a person', { concurrency: 4 }, () => {
     assert.deepEqual(saved('two').items, [])
     await post('trash', { project: 'web', canvas: 'two' })
     await me.says('.toast', /renamed or moved to the trash/)
+  })
+
+  const card = (id: string, y: number, status: string) => box(id, 0, y, { card: true, text: `${id}\nWords`, w: 270, facts: { status } })
+  use('puts cards in columns by a fact, and a card dropped in another column takes it', 'facts', [card('one', 0, 'todo'), card('two', 140, 'done')], async ({ see, gone, click, press, page, at, drag, count }) => {
+    await click('[data-id="one"]')
+    await press('Control a')
+    const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`).click()
+    await button('Facts')
+    await page.type('[aria-label="Name of the fact"]', 'owner')
+    await page.type('[aria-label="What it is"]', 'Sam')
+    await press('Enter')
+    await soon(() => assert.deepEqual([one('facts', 'one').facts, one('facts', 'two').facts], [{ status: 'todo', owner: 'Sam' }, { status: 'done', owner: 'Sam' }]))
+    await page.locator('[aria-label="Group by"] button').click()
+    await see('[data-id="done"]')
+    await press('Escape')
+    await press('Escape')
+    await press('Shift 1')
+    assert.equal(await count('.facts'), 2)
+    await drag(await at('[data-id="one"]', 40, 20), await at('[data-id="done"]'))
+    await soon(() => assert.equal(one('facts', 'one').facts!.status, 'done'))
+    await press('Control z')
+    await soon(() => assert.equal(one('facts', 'one').facts!.status, 'todo'))
+    // Showing some of them changes nothing on the canvas.
+    const was = JSON.stringify(saved('facts'))
+    await click('[data-id="one"]', 40, 20)
+    await button('Facts')
+    await page.select('[aria-label="Show only one status"]', 'done')
+    await see('[data-id="one"].unlike')
+    await see('[data-id="two"]:not(.unlike)')
+    await page.locator('.only-pill button').click()
+    await gone('.unlike')
+    assert.equal(JSON.stringify(saved('facts')), was)
   })
 
   it('says when Skitter stopped, and goes on when it is back', { timeout: 45_000 * slow }, async () => {
@@ -645,9 +734,13 @@ describe('a person', { concurrency: 4 }, () => {
       await f.$eval(el, (e) => getSelection()!.selectAllChildren(e))
       await page.keyboard.type(text)
     }
+    const copy = () => page.$eval('[data-frame=card][data-current]', (f) => (f as HTMLIFrameElement).src)
+    const was = await copy()
     await type('h1', 'New title')
     await press('Enter')
     await soon(() => assert.equal(file('text', 'card.html'), '<h1>New title</h1><p>Old words</p>'))
+    // The old copy says the same words, and goes a moment later. Typing in it then would be lost.
+    await soon(async () => assert.notEqual(await copy(), was))
     await soon(async () => assert.equal(await (await inside('card')).$eval('h1', (e) => e.textContent), 'New title'))
     // A click elsewhere saves too.
     await type('p', 'New words')
@@ -767,6 +860,18 @@ describe('a person', { concurrency: 4 }, () => {
     assert.deepEqual(tree.flatMap((t) => t.canvases).filter((c) => /^(letter|bad)/.test(c.name)).map((c) => [c.name, c.count]), [['letter', 1]])
     fs.rmSync(dir, { recursive: true })
   })
+  use('opens an Obsidian canvas dropped on a canvas, and says which files are not in it', 'vault', [box('a', 0, 0)], async ({ page, see }) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitter-vault-'))
+    const at = { y: 0, width: 260, height: 80 }
+    fs.writeFileSync(path.join(dir, 'Trip.canvas'), JSON.stringify({ nodes: [{ id: '1', type: 'text', text: 'Hello', x: 0, ...at }, { id: '2', type: 'file', file: 'Notes/Packing.md', x: 400, ...at }], edges: [{ id: 'e', fromNode: '1', toNode: '2' }] }))
+    await ((await page.waitForSelector('input[type=file]:not([accept])')) as ElementHandle<HTMLInputElement>).uploadFile(path.join(dir, 'Trip.canvas'))
+    await see('[data-id=hello]')
+    await see('[data-id=packing]')
+    await soon(async () => assert.match(await page.$eval('.toast', (e) => e.textContent), /1 file is not in the Obsidian canvas itself: Packing/))
+    assert.match(page.url(), /#trip\/trip$/)
+    assert.equal(one('vault', 'a').id, 'a') // what was open is as it was
+    fs.rmSync(dir, { recursive: true })
+  })
   use('lets go of a value when its only arrow is deleted, right after opening', 'unplug', [frame('knob', 0, '<input type=range name=light value=70>', [300, 160]), frame('lamp', 500, '<p>none</p><script>live(({ light = 0 }) => { document.querySelector("p").textContent = "light " + light })</script>', [300, 160]), { op: 'arrow', arrow: { id: 'cord', from: 'knob', to: 'lamp' } }], async ({ page, see, inside }) => {
     const lamp = async (says: string) => soon(async () => assert.equal(await (await inside('lamp')).$eval('p', (p) => p.textContent), says))
     await lamp('light 70')
@@ -792,6 +897,145 @@ describe('a person', { concurrency: 4 }, () => {
     await page.click('.away [aria-label=Close]')
     await gone('.away')
   }, { width: 390, height: 780 })
+
+  // ---------- pictures to send ----------
+
+  const png = (b: Buffer) => { assert.equal(b.subarray(1, 4).toString(), 'PNG'); return [b.readUInt32BE(16), b.readUInt32BE(20)] }
+  use('copies what is selected as a picture', 'picture', [box('a', 0, 0), box('b', 400, 0), box('far', 0, 900)], async ({ page, context, click, at, see }) => {
+    await context.overridePermissions(`http://localhost:${main.port}`, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write'])
+    const menu = async (name: string) => {
+      const all = await page.$$('.menu button')
+      for (const b of all) if ((await b.evaluate((e) => e.textContent))?.startsWith(name)) return b.click()
+      assert.fail(`no "${name}" in the menu`)
+    }
+    await click('[data-id="a"]')
+    await page.keyboard.down('Shift')
+    await click('[data-id="b"]')
+    await page.keyboard.up('Shift')
+    const p = await at('[data-id="a"]')
+    await page.mouse.click(p.x, p.y, { button: 'right' })
+    await see('.menu')
+    await menu('Copy as picture')
+    const size = await soon(() => page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read()
+      const img = await createImageBitmap(await item.getType('image/png'))
+      return [img.width, img.height]
+    }), 15_000)
+    // Both boxes, some room around them, at twice the size. Not the one further down.
+    assert.deepEqual(size, [(580 + 64) * 2, (90 + 64) * 2])
+  })
+  use('takes a picture of everything, see-through or not, and says when there is nothing', 'whole', [box('a', 0, 0)], async () => {
+    const get = (q: string) => fetch(`http://localhost:${main.port}/api/picture?project=web&canvas=whole&${q}`)
+    const [solid, clear] = await Promise.all(['', 'clear=1'].map(async (q) => Buffer.from(await (await get(q)).arrayBuffer())))
+    assert.deepEqual([png(solid), png(clear)], [[488, 308], [488, 308]])
+    // The first point of the picture, read by the browser: canvas color, or nothing.
+    const alpha = (b: Buffer) => browser.newPage().then(async (p) => {
+      const a = await p.evaluate(async (d) => {
+        const img = await createImageBitmap(await (await fetch(d)).blob())
+        const c = new OffscreenCanvas(1, 1).getContext('2d')!
+        c.drawImage(img, 0, 0)
+        return c.getImageData(0, 0, 1, 1).data[3]
+      }, `data:image/png;base64,${b.toString('base64')}`)
+      await p.close()
+      return a
+    })
+    assert.deepEqual([await alpha(solid), await alpha(clear)], [255, 0])
+    const none = await get('ids=nope')
+    assert.match(((await none.json()) as { error: string }).error, /nothing here/)
+  })
+
+  use('builds a diagram up step by step, in an order you can change', 'steps', [box('a', 0, 0), box('b', 400, 0), box('c', 800, 0), { op: 'arrow', arrow: { id: 'ab', from: 'a', to: 'b' } }, { op: 'arrow', arrow: { id: 'bc', from: 'b', to: 'c' } }], async ({ page, see, gone, says, click, press, count }) => {
+    await press('Shift P')
+    await see('.board.planning')
+    await press('s')
+    await see('.board.ordering')
+    await soon(async () => assert.equal(await count('.in-steps li.in'), 3))
+    assert.deepEqual(one('steps', 'a').beats, [])
+    // c joins what comes first.
+    await click('[data-piece="c"]')
+    await soon(() => assert.deepEqual(one('steps', 'a').beats, [['a', 'c'], ['b']]))
+    await press('Escape')
+    await see('.board.planning:not(.ordering)')
+    await press('Enter')
+    await see('.board.presenting')
+    await says('.deeper', 'Step 1 of 2')
+    const seen = () => page.$$eval('.item.showing', (all) => all.map((e) => (e as HTMLElement).dataset.id).sort().join())
+    await soon(async () => assert.equal(await seen(), 'a,c'))
+    await press('ArrowRight')
+    await soon(async () => assert.equal(await seen(), 'a,b,c'))
+    await press('ArrowLeft')
+    await soon(async () => assert.equal(await seen(), 'a,c'))
+    await press('Escape')
+    await gone('.board.presenting')
+  })
+
+  // ---------- who is here ----------
+
+  use('lists the agents that were here, and goes to what one changed', 'crew', [box('a', 0, 0), box('far', 6000, 4000)], async ({ page, see, click, view }) => {
+    const r = await fetch(`http://localhost:${main.port}/api/agent/edit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': 'crew-1', 'x-agent-name': 'codex' }, body: JSON.stringify({ canvas: 'web/crew', changes: [{ id: 'far', text: 'Moved on' }] }) })
+    assert.ok(r.ok, await r.clone().text())
+    await page.reload()
+    await click('.crew > button')
+    await see('.crew li')
+    // Found by name each time: agents of other tests move up and down in this list.
+    const mine = () => page.$$eval('.crew li button', (all) => { const b = all.find((b) => b.textContent!.includes('Codex')); return b?.textContent ?? '' })
+    await soon(async () => assert.match(await mine(), /Codex.*Web, Crew.*Changed 1 thing/))
+    await page.$$eval('.crew li button', (all) => (all.find((b) => b.textContent!.includes('Codex')) as HTMLElement).click())
+    await soon(async () => { const v = await view(); assert.ok(Math.abs(v.x - 6090) < 400 && Math.abs(v.y - 4045) < 400, JSON.stringify(v)) })
+  })
+
+  // ---------- questions of agents ----------
+
+  const askOn = (canvas: string, ask: object) => fetch(`http://localhost:${main.port}/api/agent/edit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': 'asker' }, body: JSON.stringify({ canvas: `web/${canvas}`, ask }) }).then(async (r) => assert.ok(r.ok, await r.text()))
+  const heard = (canvas: string) => fetch(`http://localhost:${main.port}/api/agent/changes`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': 'asker' }, body: JSON.stringify({ canvas: `web/${canvas}`, wait: 20 }) }).then(async (r) => ((await r.json()) as { text: string }).text)
+  use('answers what an agent asks, by a choice and in words', 'asked', [box('db', 0, 0), box('api', 600, 0)], async ({ page, see, gone, says, click }) => {
+    await askOn('asked', { on: 'db', text: 'Which one?', picks: ['Postgres', 'SQLite'] })
+    await askOn('asked', { on: 'api', text: 'For whom?' })
+    await says('.asks.open h4', 'Which one?')
+    const answer = heard('asked')
+    await click('.asks .picks button:nth-child(2)')
+    assert.match(await answer, /answer to ask, "Which one\?": "SQLite"/)
+    // The next one opens by itself.
+    await says('.asks.open h4', 'For whom?')
+    const words = heard('asked')
+    await page.type('.asks input', 'Only students')
+    await page.keyboard.press('Enter')
+    assert.match(await words, /"For whom\?": "Only students"/)
+    await gone('.asks')
+    await see('[data-id="db"]')
+    assert.deepEqual(saved('asked').items.map((i) => i.id), ['db', 'api'])
+  })
+  use('a phone shows a question above the chat', 'asked-phone', [box('db', 0, 0)], async ({ page, says, gone, click }) => {
+    await askOn('asked-phone', { on: 'db', text: 'Which one?', picks: ['Postgres'] })
+    await says('.ask-sheet h4', 'Which one?')
+    await page.reload()
+    await says('.ask-sheet h4', 'Which one?')
+    await click('.ask-sheet .picks button')
+    await gone('.ask-sheet')
+  }, { width: 390, height: 780 })
+
+  // ---------- a part of another canvas ----------
+
+  const link = (id: string, text: string, y: number): Op => ({ op: 'add', item: { id, type: 'text', title: '', text, card: true, x: 0, y, w: 320, h: 120 } })
+  use('shows a section of another canvas live, also when both show each other', 'window', [{ op: 'add', item: { id: 'here', type: 'section', title: 'Here', x: 0, y: 0, w: 900, h: 700 } }, box('a', 60, 60), link('to-two', '[[window-2#There]]', 260)], async ({ page, see, says, click, count }) => {
+    await post('create', { project: 'web', canvas: 'window-2' })
+    const two = (...ops: Op[]) => post('ops', { project: 'web', canvas: 'window-2', ops })
+    await two({ op: 'add', item: { id: 'there', type: 'section', title: 'There', x: 0, y: 0, w: 900, h: 700 } }, box('b', 60, 60), { op: 'add', item: { id: 'to-one', type: 'text', title: '', text: '[[window#Here]]', card: true, view: true, x: 60, y: 260, w: 700, h: 300 } })
+    await page.reload()
+    await click('[data-id="to-two"]')
+    await (await page.waitForSelector('button ::-p-text(Show live)'))!.click()
+    await soon(() => assert.equal(one('window', 'to-two').view, true))
+    await see('[data-id="to-two"] .window .pane .is-shape')
+    await says('.window .is-shape .label', 'b')
+    // The window in the window is a card, so this ends.
+    assert.equal(await count('.window .window'), 0)
+    assert.equal(await count('.window .linkcard'), 1)
+    assert.equal(await count('[data-id="b"]'), 0)
+    await two({ op: 'set', id: 'b', props: { text: 'Changed' } })
+    await says('.window .is-shape .label', 'Changed')
+    // It takes the height of what it shows.
+    await soon(() => assert.ok(one('window', 'to-two').h > 500, String(one('window', 'to-two').h)))
+  })
 
   // ---------- getting there ----------
 

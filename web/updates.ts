@@ -70,7 +70,7 @@ export function useUpdates(where: Where, cam: Camera, on: Board) {
       if (p.by !== 'agent') return
       for (const id of p.touched) made.current.add(id)
       const had = new Set([...(old?.doc.items ?? []), ...(old?.doc.arrows ?? [])].map((i) => i.id))
-      const finished = (old?.doc.items ?? []).filter((i) => i.type === 'mark' && !all.has(i.id))
+      const finished = (old?.doc.items ?? []).filter((i) => i.type === 'mark' && !i.asks && !all.has(i.id))
       if (finished.length) setTicked(finished), setTimeout(() => setTicked([]), 1500)
       const shown = new Set(Object.values(drafted.current).flatMap((d) => d.items.filter((i) => i.type !== 'html').map((i) => i.id)))
       setBorn(p.touched.filter((id) => !had.has(id) && !shown.has(id)))

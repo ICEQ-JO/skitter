@@ -13,7 +13,11 @@ import { keep, MIME, pictureType } from './files.ts'
 import { arriving } from './live.ts'
 import { baseOf } from './names.ts'
 import { FRAME_CSP, page } from './page.ts'
+import { view } from './window.ts'
+import * as crew from './crew.ts'
+import { openObsidian } from './obsidian.ts'
 import { facts, pack, unpack, wrap } from './send.ts'
+import { takePicture } from './picture.ts'
 import { closeBrowser } from './shot.ts'
 import { agentOf, Oops, Store } from './store.ts'
 import { SHAPES, type Item, type Op } from './types.ts'
@@ -55,7 +59,8 @@ async function body(req: http.IncomingMessage, limit: number) {
   return Buffer.concat(parts)
 }
 
-const server = http.createServer(async (req, res) => {
+// Which things a picture is of stands in its address, and that can be a long list.
+const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res) => {
   const json = (data: unknown, code = 200) => {
     res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' })
     res.end(JSON.stringify(data))
@@ -100,11 +105,20 @@ const server = http.createServer(async (req, res) => {
         return json({ found: store.search(q.get('q') ?? '', q.has('canvas') ? { project: q.get('project')!, canvas: q.get('canvas')! } : undefined) })
       }
       if (a === 'models') return json(await models(q.get('brain')).then((list) => ({ models: list }), (e) => ({ models: [], error: e.message })))
+      if (a === 'agents') {
+        const there = new Set(store.names().flatMap((t) => t.canvases.map((c) => `${t.project}/${c}`)))
+        const board = (m: crew.Mate) => { try { return store.get(m.project, m.canvas) } catch { return null } }
+        return json({ agents: crew.here(chat.working(), (m) => !!board(m)?.side.chats.some((c) => c.id === m.id), (m) => board(m)?.asked(m.id)[0]?.id, (p, c) => there.has(`${p}/${baseOf(c)}`)) })
+      }
       if (a === 'joined') return json({ joined: joined(MINE) })
       if (a === 'links') return json({ back: store.backlinks(q.get('project')!, q.get('canvas')!), out: store.leads(q.get('project')!, q.get('canvas')!) })
       const from = { project: q.get('project') ?? '', canvas: q.get('canvas') ?? '' }
       if (a === 'picks') return json(picks(store.all(from), store.links(from), { project: q.get('project')!, canvas: q.get('canvas')! }, q.get('q') ?? '', q.get('not') || undefined))
       if (a === 'address') return json({ link: address(store.get(q.get('project')!, q.get('canvas')!), q.get('id') ?? '', store.all(from), store.links(from).go) })
+      if (a === 'view') {
+        const is = view(store, from, q.get('to') ?? '')
+        return json(is && is.tag === q.get('tag') ? { view: null, same: true } : { view: is })
+      }
       if (a === 'peek') {
         const is = peek(store.resolve(q.get('project')!, q.get('canvas')!, q.get('to') ?? ''), store.all(from), store.links(from))
         // Words say what a note is. Anything else is easier to recognise as a picture.
@@ -122,6 +136,11 @@ const server = http.createServer(async (req, res) => {
         const name = `${baseOf(canvas ?? project)}.html`
         res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="canvas.html"; filename*=UTF-8''${encodeURIComponent(name)}` })
         return res.end(wrap(viewer, p))
+      }
+      if (a === 'picture') {
+        const png = await takePicture(store.get(q.get('project')!, q.get('canvas')!), (q.get('ids') ?? '').split(',').filter(Boolean), { dark: q.has('dark'), clear: q.has('clear') }, BASE)
+        res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' })
+        return res.end(png)
       }
       if (a === 'events') {
         const board = store.get(q.get('project')!, q.get('canvas')!)
@@ -148,7 +167,13 @@ const server = http.createServer(async (req, res) => {
       return json({ ids: board.apply([await agent.fileOp(board, q.get('name') || 'file', data, { x: n('x'), y: n('y'), w: n('w'), h: n('h'), free: true })], 'user') })
     }
 
-    if (a === 'open') return json(unpack(store, (await body(req, 400e6)).toString()))
+    if (a === 'open') {
+      const text = (await body(req, 400e6)).toString()
+      if (!/\.canvas$/i.test(q.get('name') ?? '')) return json(unpack(store, text))
+      const got = openObsidian(store, text, q.get('name')!)
+      void agent.nameLinks(store.get(got.project, got.canvas))
+      return json(got)
+    }
     if (a === 'chat-picture') return json({ name: chat.addPicture(store.get(q.get('project')!, q.get('canvas')!), String(req.headers['content-type']), await body(req, 10e6)) })
 
     let d: any
@@ -163,10 +188,13 @@ const server = http.createServer(async (req, res) => {
       const [p, name, extra] = String(d.canvas ?? '').split('/')
       if (!name || extra) throw new Oops('canvas must be "project/canvas"')
       const board = chat.homeOf(String(req.headers['x-agent'] ?? ''), p, name) ?? store.get(p, name, b === 'write' || b === 'edit' || b === 'diagram')
+      const [me, rev] = [String(req.headers['x-agent'] ?? 'someone').slice(0, 60), board.side.rev]
+      const done = crew.met(me, crew.nameOf(req.headers['x-agent-name']), board.project, board.canvas, String(b))
+      res.on('close', () => done([...new Set(board.side.log.filter((e) => e.who === me && e.rev > rev).map((e) => e.id))]))
       if (b === 'read') return json({ text: await agent.read(board, d.ids) })
       if (b === 'write') return json({ text: await agent.write(board, d.items ?? [], d.arrows, d.localFiles === true) })
       if (b === 'diagram') return json({ text: await agent.diagram(board, String(d.text ?? ''), d) })
-      if (b === 'edit') return json({ text: await agent.edit(board, d.changes, d.arrows, d.arrange, d.design, { remember: d.remember, forget: d.forget, talk: d.talk }) })
+      if (b === 'edit') return json({ text: await agent.edit(board, d.changes, d.arrows, d.arrange, d.design, { remember: d.remember, forget: d.forget, talk: d.talk, steps: d.steps, cards: d.cards, ask: d.ask }) })
       if (b === 'see') return json(await agent.see(board, d.ids, BASE))
       if (b === 'changes') {
         const gone = new AbortController()
@@ -189,6 +217,9 @@ const server = http.createServer(async (req, res) => {
     switch (a) {
       case 'create': return json({ ok: true })
       case 'ops': return json({ ids: board.apply(d.ops as Op[], 'user'), links: board.followed, rev: board.side.rev })
+      case 'decide': board.decide(!!d.keep, Array.isArray(d.ids) ? d.ids.map(String) : undefined); return json({ ok: true })
+      case 'answer': return json(chat.answer(board, d, PORT))
+      case 'mermaid': return json(agent.paste(board, String(d.text ?? ''), { x: Number(d.at?.x) || 0, y: Number(d.at?.y) || 0 }))
       case 'link-mention': return json({ ok: linkMention(board, String(d.id), store.get(d.to.project, d.to.canvas), d.to.id, store.links(d).go) })
       case 'live': board.hearLive(d.lives ?? {}, String(d.from)); return json({ ok: true })
       case 'undo':

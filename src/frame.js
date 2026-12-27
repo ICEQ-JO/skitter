@@ -142,14 +142,18 @@
     const label = `role="img" aria-label="${esc(text.trim())}"`
     if (type === 'donut') {
       const sum = data.reduce((a, d) => a + Math.max(0, d.value), 0) || 1
+      // Strong and weak take turns, so neighbours differ in black and white too, and even the weakest stands out from the background.
+      const pair = Math.max(1, Math.ceil(data.length / 2) - 1)
+      const shade = (i) => `${Math.round((i % 2 ? 40 : 0) + (18 * (i >> 1)) / pair)}%`
       let turn = 0
       const arcs = data.map((d, i) => {
         const part = Math.max(0, d.value) / sum
-        const s = `<circle r="70" cx="100" cy="100" pathLength="100" stroke-dasharray="${Math.max(0, part * 100 - 0.8)} 100" stroke-dashoffset="${-turn * 100}" class="arc${d.hot ? ' hot' : ''}" style="--i:${data.length > 1 ? i / (data.length - 1) : 0}"><title>${esc(d.label)}: ${d.value}</title></circle>`
+        const len = part * 100, gap = data.length > 1 ? Math.min(2, len * 0.4) : 0
+        const s = `<circle r="70" cx="100" cy="100" pathLength="100" stroke-dasharray="${Math.max(0, len - gap)} 100" stroke-dashoffset="${-turn * 100}" class="arc${d.hot ? ' hot' : ''}" style="--shade:${shade(i)}"><title>${esc(d.label)}: ${d.value}</title></circle>`
         turn += part
         return s
       })
-      return `<div class="donut"><svg viewBox="0 0 200 200" ${label}><g transform="rotate(-90 100 100)">${arcs.join('')}</g></svg><ul>${data.map((d, i) => `<li class="${d.hot ? 'hot' : ''}" style="--i:${data.length > 1 ? i / (data.length - 1) : 0}">${esc(d.label)} <b>${d.value}</b></li>`).join('')}</ul></div>`
+      return `<div class="donut"><svg viewBox="12 12 176 176" ${label}><g transform="rotate(-90 100 100)">${arcs.join('')}</g></svg><ul>${data.map((d, i) => `<li class="${d.hot ? 'hot' : ''}" style="--shade:${shade(i)}">${esc(d.label)} <b>${d.value}</b></li>`).join('')}</ul></div>`
     }
     const W = 800, H = 340, top = 34, foot = 34
     const max = Math.max(0, ...data.map((d) => d.value)), min = Math.min(0, ...data.map((d) => d.value))
@@ -187,7 +191,11 @@
     draw(t) { return flow(t, this.getAttribute('dir') === 'down', getComputedStyle(this).fontFamily) }
   })
   customElements.define('sk-chart', class extends Drawn {
-    draw(t) { return chart(t, this.getAttribute('type') ?? 'bar') }
+    draw(t) {
+      const type = this.getAttribute('type') ?? 'bar'
+      this.classList.toggle('donut-chart', type === 'donut')
+      return chart(t, type)
+    }
   })
 
   // ---------- values ----------

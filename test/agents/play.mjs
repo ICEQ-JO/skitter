@@ -45,15 +45,40 @@ export async function play(t) {
     if (/\bslow\b/.test(q)) await say('one two three four five six')
     throw new Error('fake: the model said no')
   }
-  const draw = q.match(/\bdraw\s+([\p{L}\p{N}_-]+)/u)?.[1]
-  if (draw) {
-    const canvas = t.text.match(/^Canvas: (.+)$/m)?.[1] ?? 'fake/canvas'
-    const input = { canvas, text: `${draw}: ${draw}` }
-    await t.tool('diagram', input, async () => {
-      const r = await fetch(`http://127.0.0.1:${t.mcp.SKITTER_PORT}/api/agent/diagram`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': t.mcp.SKITTER_AGENT ?? 'fake' }, body: JSON.stringify(input) })
+  const canvas = t.text.match(/^Canvas: (.+)$/m)?.[1] ?? 'fake/canvas'
+  const diagram = (input) => t.tool('diagram', input, async () => {
+    const r = await fetch(`http://127.0.0.1:${t.mcp.SKITTER_PORT}/api/agent/diagram`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': t.mcp.SKITTER_AGENT ?? 'fake' }, body: JSON.stringify(input) })
+    const j = await r.json()
+    return j.text ?? j.error
+  })
+  if (q.startsWith('edit ')) {
+    const input = { canvas, changes: JSON.parse(q.slice(5)) }
+    await t.tool('edit', input, async () => {
+      const r = await fetch(`http://127.0.0.1:${t.mcp.SKITTER_PORT}/api/agent/edit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': t.mcp.SKITTER_AGENT ?? 'fake' }, body: JSON.stringify(input) })
       const j = await r.json()
       return j.text ?? j.error
     })
+    await say('Changed.')
+    return reply
+  }
+  // A plan is drawn as cards. Go makes a box for each card, slowly enough to be stopped.
+  if (/wants to see a plan/.test(t.text) && /\bparts\b/.test(q)) {
+    await diagram({ canvas, title: 'The plan', text: q.split('parts')[1].trim().split(/\s+/).map((w) => `${w} | About ${w}`).join('\n') })
+    await say('Here is a plan.')
+    return reply
+  }
+  if (/The user pressed Go/.test(t.text)) {
+    for (const [, id, name] of t.text.matchAll(/^\d+\. (\S+): ([^|\n]+)/gm)) {
+      if (t.stopped()) return reply
+      await diagram({ canvas, near: id, text: `made ${name.trim()} (rect)` })
+      await sleep(TICK * 4)
+    }
+    if (!t.stopped()) await say('All made.')
+    return reply
+  }
+  const draw = q.match(/\bdraw\s+([\p{L}\p{N}_-]+)/u)?.[1]
+  if (draw) {
+    await diagram({ canvas, text: `${draw}: ${draw}` })
     await say(`Drew ${draw}.`)
   } else if (/\btools\b/.test(q)) {
     const read = []

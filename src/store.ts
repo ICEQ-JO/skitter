@@ -2,15 +2,19 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { areas, mini, nameOf, slides } from './areas.ts'
+import { areas, heading, mini, nameOf, slides } from './areas.ts'
+import { isBeats } from './beats.ts'
 import { cachedText } from './files.ts'
 import { keep, relinked, Web, type Links, type Relink } from './backlinks.ts'
 import { eachText } from './html.ts'
+import { follow, keepSome, reject, suggest, type Was } from './suggest.ts'
 import { linkName, type Place, type Ref } from './wiki.ts'
 import { PRESETS } from './design.ts'
 import { arrange } from './diagram.ts'
-import { inside, route } from './geometry.ts'
+import { cardsIn, factful, goodFacts, group, inColumn, merge, MOST, paint, sayFacts, settle, tellCounts } from './facts.ts'
+import { bounds, hits, inside, route, type Rect } from './geometry.ts'
 import { baseOf, idOf, SLUG, versionOf } from './names.ts'
+import { makeRoom } from './plan.ts'
 import { clean, empty, tellValues, type Lives } from './live.ts'
 import { loose } from './types.ts'
 import type { Arrow, ArrowStyle, By, Chat, Doc, Draft, End, Entry, Item, Op, Push, State, Sketch, Tree, Version } from './types.ts'
@@ -21,12 +25,15 @@ export class Oops extends Error {}
 const hash = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 10)
 const GAP = 80
 const WIRED = 150 // between live frames, so the values on an arrow can be read
+const ROW = GAP * 2 // between rows of new blocks, wider than the gaps inside a diagram, so a row can be told apart
+const FAR = 1000 // what stands further than this from the rest does not decide where new things go
 const LIVE = /\blive\(|<(input|select|textarea|output)\b[^>]*\bname=/i
 
 export type Snap = { doc: Doc; html: Record<string, string> }
 /** What makes a folder a version. old: this is what the canvas was before a version took its place. brought: the threads that came along then. */
 export type Try = { name: string; old?: boolean; brought?: string[] }
-type Side = { rev: number; seen: number; log: Entry[]; chats: Chat[]; try?: Try }
+/** was: how things were before an agent changed them, as long as nobody kept or rejected that. */
+type Side = { rev: number; seen: number; log: Entry[]; chats: Chat[]; try?: Try; was?: Was }
 
 export const SIZES: Record<string, { w: number; h: number; auto?: boolean }> = {
   slide: { w: 1280, h: 720, auto: false },
@@ -42,9 +49,6 @@ const DEFAULT: Record<string, { w: number; h: number }> = {
   pdf: { w: 720, h: 940 }, docx: { w: 820, h: 940 }, file: { w: 320, h: 110 }, youtube: { w: 960, h: 540 }, x: { w: 520, h: 420 }, linkedin: { w: 504, h: 680 }, embed: { w: 960, h: 600 }, web: { w: 420, h: 330 },
 }
 
-const hits = (a: Item, b: { x: number; y: number; w: number; h: number }, pad = 0) =>
-  a.x < b.x + b.w + pad && a.x + a.w + pad > b.x && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y
-
 /** The nearest open place, spiralling out from where it was asked for. */
 function clear(doc: Doc, item: Item) {
   const things = doc.items.filter((o) => o.type !== 'section' && !loose(o))
@@ -55,6 +59,42 @@ function clear(doc: Doc, item: Item) {
       if (!things.some((o) => hits(o, at, 64))) return { x: at.x, y: at.y }
     }
   return { x: item.x, y: item.y }
+}
+
+/** Moves a place along, or down, until nothing is in the way. */
+function past(doc: Doc, at: { x: number; y: number }, { w, h }: Item, gap: number, down = false) {
+  for (let o; (o = doc.items.find((o) => hits(o, { ...at, w, h }, 20))); )
+    if (down) at.y = o.y + o.h + gap
+    else at.x = o.x + o.w + gap
+  return at
+}
+
+/**
+ * A place for something new that belongs nowhere: after the last row, or in a row under everything, so a canvas grows as wide as a screen.
+ * The new thing's size has no say, so a sketch of it stands where it will.
+ */
+function open(doc: Doc, item: Item) {
+  let groups: Item[][] = []
+  for (const i of doc.items.filter((i) => i.type !== 'mark')) {
+    const by = groups.filter((g) => g.some((o) => hits(o, i, FAR)))
+    groups = [...groups.filter((g) => !by.includes(g)), [...by.flat(), i]]
+  }
+  const main = groups.reduce((a, b) => (b.length >= a.length ? b : a)).sort((a, b) => a.y - b.y)
+  let [top, bottom] = [main[0].y, main[0].y]
+  for (const i of main) {
+    if (i.y - bottom > WIRED) top = i.y
+    bottom = Math.max(bottom, i.y + i.h)
+  }
+  const row = main.filter((i) => i.y >= top)
+  const left = Math.min(...main.map((i) => i.x))
+  const last = row.reduce((a, b) => (b.x + b.w > a.x + a.w ? b : a))
+  const end = last.x + last.w
+  // What a heading is about goes under it.
+  const head = item.type !== 'text' && heading(last) && !main.some((o) => o.y >= last.y + last.h && o.x < end && o.x + o.w > last.x)
+  const down = head || end - left >= (bottom - main[0].y) * 1.3 + 1000
+  const at = head ? { x: last.x, y: last.y + last.h + GAP } : down ? { x: left, y: bottom + ROW } : { x: end + GAP, y: top }
+  // Only what stands far off can still be in the way.
+  return past(doc, at, item, GAP, down)
 }
 
 /** Say what a pen stroke was drawn on, so an agent knows without seeing it. */
@@ -76,7 +116,7 @@ function markLine(doc: Doc, m: Item) {
   const where = arrow ? `on arrow ${arrowName(arrow)}`
     : on ? `on ${on.id}${m.el ? `, element ${m.el}${m.quote ? ` ${cut(m.quote)}` : ''}` : ''}${on.type === 'shape' || on.type === 'note' ? '' : ` (${Math.round(((c.x - on.x) / on.w) * 100)}% across, ${Math.round(((c.y - on.y) / on.h) * 100)}% down${area ? `, area ${m.w}x${m.h}` : ''})`}`
     : under.length ? `around ${under.join(', ')}` : `on empty canvas at ${m.x},${m.y}${area ? ` ${m.w}x${m.h}` : ''}`
-  return `${m.id} ${where}: ${JSON.stringify(m.text ?? '')}`
+  return `${m.id} ${where}: ${JSON.stringify(m.text ?? '')}${m.picks?.length ? ` (${m.picks.join(' / ')})` : ''}`
 }
 
 /** Marks stay on what they are pinned to: they follow it, and go when it goes. */
@@ -258,6 +298,18 @@ export class Board {
   private by = new Map<string, string>()
   /** Everything an agent made that works beside others on the same question. */
   made = new Map<string, Set<string>>()
+  /** Agents whose changes to existing things wait for a yes, with what they made themselves in this turn. */
+  careful = new Map<string, Set<string>>()
+  /** Links that got new words in the change that is being made. */
+  private renamed: { map: Relink; only?: Set<string> }[] = []
+  /** Agents with a plan: the one they are making, or '' while they draw one. */
+  plans = new Map<string, string>()
+  /** Cards that the last change put a part in the place of. */
+  swapped: string[] = []
+  /** What took the place of a card, by plan and card. */
+  private parts = new Map<string, Map<string, { was: Rect; ids: string[] }>>()
+  /** The same, for the change that is being made. */
+  private making = new Map<string, { plan: string; card: string; was: Rect; ids: string[] }>()
 
   constructor(store: Store, project: string, canvas: string) {
     this.store = store
@@ -359,7 +411,7 @@ export class Board {
   state(): State {
     const design = this.store.design(this.project, this.canvas)
     const v = Object.fromEntries(Object.entries(this.snap.html).map(([id, h]) => [id, hash(h + design)]))
-    return { project: this.project, canvas: this.canvas, rev: this.side.rev, doc: this.snap.doc, v, design, notes: this.store.notes(this.project), canUndo: this.past.length > 0, canRedo: this.future.length > 0, log: this.side.log.slice(-60), chats: this.side.chats.filter((c) => !c.way), ...this.store.family(this.project, this.canvas) }
+    return { project: this.project, canvas: this.canvas, rev: this.side.rev, doc: this.snap.doc, v, design, notes: this.store.notes(this.project), canUndo: this.past.length > 0, canRedo: this.future.length > 0, log: this.side.log.slice(-60), chats: this.side.chats.filter((c) => !c.way), ...(this.side.was && { was: this.side.was.doc }), ...this.store.family(this.project, this.canvas) }
   }
 
   /** Write what is not on disk yet, also what failed before. Frames go first, so canvas.json never names one that is not there. */
@@ -436,6 +488,7 @@ export class Board {
     const mine = by === 'agent' && this.made.get(agentOf.getStore() ?? '')
     if (mine) for (const c of changes) mine.add(c.id)
     this.shade(before, by === 'agent' ? agentOf.getStore() : undefined)
+    this.weigh(before, by === 'agent' ? this.careful.get(agentOf.getStore() ?? '') : undefined)
     this.save()
     this.push(by, changes.map((c) => c.id))
     if (by === 'user') for (const w of this.waiters) w()
@@ -444,6 +497,36 @@ export class Board {
   /** Everyone else's changes also happen on the canvas without an agent's turn. */
   private shade(before: Snap, by?: string) {
     for (const [who, s] of this.shadows) if ((this.by.get(who) ?? who) !== by) this.shadows.set(who, carry(s, before, this.snap))
+  }
+  /** What waits for a yes, after a change by an agent that asks, or by anyone else. */
+  private weigh(before: Snap, made?: Set<string>) {
+    const was = made ? suggest(this.side.was, before, this.snap, made) : this.side.was && follow(this.side.was, before, this.snap)
+    // A link that only followed a new name is nobody's change.
+    this.waitFor(was && this.renamed.length ? keepSome(this.renamed.reduce((w, r) => ({ ...w, ...relinked(w, r.map, r.only)[0] }), was), this.snap, []) : was)
+    this.renamed = []
+  }
+  private waitFor(was: Was | undefined) {
+    if (was) this.side.was = was
+    else delete this.side.was
+  }
+  /** Keep what an agent changed, or put it back as it was. ids: only these. */
+  decide(keep: boolean, ids?: string[]) {
+    this.alive()
+    const { was } = this.side
+    if (!was) throw new Oops('There is nothing left to decide.')
+    if (keep) {
+      this.waitFor(keepSome(was, this.snap, ids))
+      this.saveSide()
+      return this.push('user', [])
+    }
+    const got = reject(was, this.snap, ids)
+    if (!got.ids.length) throw new Oops('This was decided already.')
+    const before = this.snap
+    this.remember(before)
+    this.waitFor(got.was)
+    this.become(got.snap, 'user', [], false)
+    this.commit(before, 'user', got.ids.map((id) => ({ id, text: `~ ${id}: the user rejected your change, it is as it was before`, content: true })))
+    this.told()
   }
   shadow(id: string, agent: string) {
     this.shadows.set(id, this.snap)
@@ -506,6 +589,9 @@ export class Board {
   private check(p: Partial<Item>) {
     for (const k of ['x', 'y', 'w', 'h'] as const) if (p[k] !== undefined && !Number.isFinite(p[k])) this.fail(`${k} must be a number`)
     for (const k of ['title', 'text', 'src'] as const) if (p[k] !== undefined && p[k] !== null && typeof p[k] !== 'string') this.fail(`${k} must be text`)
+    if (p.picks && !(Array.isArray(p.picks) && p.picks.every((x) => typeof x === 'string'))) this.fail('picks must be words')
+    if (p.beats && !isBeats(p.beats)) this.fail('beats must be lists of ids')
+    if (p.facts && (!goodFacts(p.facts) || Object.keys(p.facts).length > MOST)) this.fail(`facts look like {"status": "todo"}: up to ${MOST}, names of letters, values up to 80 characters`)
   }
 
   /** Apply a list of changes. All or nothing. Returns the ids that were touched. */
@@ -513,6 +599,8 @@ export class Board {
     this.alive()
     const me = by === 'agent' && agentOf.getStore()
     if (me) this.outside(ops, me)
+    this.swapped = []
+    const [parts, swapped, aside] = [(this.making = new Map()), [] as string[], new Set<string>()]
     const before = this.snap
     const doc = structuredClone(before.doc)
     const html = { ...before.html }
@@ -537,6 +625,7 @@ export class Board {
           const size = Object.hasOwn(DEFAULT, o.item.type) ? DEFAULT[o.item.type] : this.fail(`unknown type "${o.item.type}"`)
           this.check(o.item)
           if (o.html !== undefined && typeof o.html !== 'string') this.fail('html must be text')
+          const part = this.partOf(o.near, doc)
           const given = Object.fromEntries(Object.entries(o.item).filter(([, v]) => v !== undefined)) as Partial<Item>
           const item = { title: '', x: 0, y: 0, ...size, ...given, id: fresh(o.item.id || o.item.title || o.item.type) } as Item
           if (given.x === undefined || given.y === undefined) Object.assign(item, this.spot(doc, item, o.near, batch, o.html && LIVE.test(o.html) ? WIRED : GAP))
@@ -548,6 +637,19 @@ export class Board {
           else doc.items.push(item)
           used.add(item.id)
           batch.push(item)
+          if (part) {
+            // It takes the place of its card, and the cards that wait make room.
+            const mine = [...(parts.get(part.card)?.ids ?? []), item.id]
+            parts.set(part.card, { ...part, ids: mine })
+            if (doc.items.some((i) => i.id === part.card)) {
+              doc.items = doc.items.filter((i) => i.id !== part.card)
+              doc.arrows = doc.arrows.filter((a) => a.from !== part.card && a.to !== part.card)
+              swapped.push(part.card)
+              log.push({ id: part.card, text: `- ${part.card}: made`, content: true })
+            }
+            const box = bounds(doc.items.filter((i) => mine.includes(i.id)))!
+            for (const [id, to] of makeRoom(doc.items.filter((i) => i.plan === part.plan), part.was, box, GAP)) Object.assign(this.need(doc, id), to), aside.add(id)
+          }
           if (item.type === 'html') (html[item.id] = o.html ?? ''), reborn.push(item.id)
           log.push({ id: item.id, text: item.type === 'mark' ? `+ ${markLine(doc, item)}` : `+ ${item.id} (${item.shape ?? item.type}${item.title || item.text ? ` ${JSON.stringify((item.title || item.text)!.slice(0, 80))}` : ''}) at ${item.x},${item.y} ${item.w}x${item.h}${item.type === 'ink' ? over(doc, item) : ''}` })
           break
@@ -558,13 +660,18 @@ export class Board {
           const { id: _, type: __, ...p } = o.props as Partial<Item>
           this.check(p)
           const was = { ...item }
-          Object.assign(item, p)
+          const { facts, ...plain } = p
+          Object.assign(item, plain)
+          if (facts) merge(item, facts)
+          else if ('facts' in p) delete item.facts
+          // A color picked by hand stays.
+          if (p.color && p.color !== was.color) delete item.paint
           for (const k of Object.keys(item) as (keyof Item)[]) if (item[k] === undefined || item[k] === null) delete item[k]
           item.w = Math.max(4, item.w)
           item.h = Math.max(4, item.h)
           const moved = was.x !== item.x || was.y !== item.y
           const sized = was.w !== item.w || was.h !== item.h
-          const parts = [moved && `moved to ${item.x},${item.y}`, sized && `resized to ${item.w}x${item.h}`, was.title !== item.title && `title "${item.title}"`, was.text !== item.text && `text ${JSON.stringify(item.text)}`, was.color !== item.color && `color ${item.color}`, was.shape !== item.shape && `shape ${item.shape}`].filter(Boolean)
+          const parts = [moved && `moved to ${item.x},${item.y}`, sized && `resized to ${item.w}x${item.h}`, was.title !== item.title && `title "${item.title}"`, was.text !== item.text && `text ${JSON.stringify(item.text)}`, was.color !== item.color && `color ${item.color}`, was.shape !== item.shape && `shape ${item.shape}`, JSON.stringify(was.facts) !== JSON.stringify(item.facts) && `facts ${sayFacts(item.facts ?? {})}`].filter(Boolean)
           if (parts.length || JSON.stringify(was) !== JSON.stringify(item)) log.push({ id: o.id, text: item.type === 'mark' ? `~ ${markLine(doc, item)}` : `~ ${o.id}: ${parts.join(', ') || 'settings'}`, content: was.text !== item.text })
           break
         }
@@ -600,6 +707,15 @@ export class Board {
             log.push({ id, text: arrow ? `- arrow ${arrowName(arrow)}` : `- ${id}`, content: !arrow })
           }
           break
+        case 'answer': {
+          const q = this.need(doc, o.id)
+          if (!q.asks) this.fail(`"${o.id}" is not a question`)
+          const said = typeof o.text === 'string' ? o.text.trim().slice(0, 2000) : ''
+          doc.items = doc.items.filter((i) => i !== q)
+          used.clear()
+          log.push({ id: o.id, text: `answer to ${o.id}, ${cut(q.text ?? '', 120)}: ${said ? JSON.stringify(said) : 'none. The user leaves it to you'}` })
+          break
+        }
         case 'arrow': {
           const { from, to, id, ...style } = o.arrow
           for (const e of [from, to]) if (typeof e === 'string') this.need(doc, e)
@@ -629,6 +745,26 @@ export class Board {
           }
           break
         }
+        case 'group': {
+          const by = String(o.by).trim().toLowerCase()
+          for (const id of o.ids) this.need(doc, id)
+          const got = group(doc, o.ids, by, { name: (w) => { const id = fresh(w); used.add(id); return id }, spot: (size, d) => this.spot(d, { ...size, type: 'section' } as Item, undefined, []) })
+          if (!got) this.fail(`No card here has a fact called "${by}". ${tellCounts(cardsIn(doc, o.ids)) ? `Facts: ${tellCounts(cardsIn(doc, o.ids))}` : 'Give them facts first'}`)
+          for (const id of got.gone) log.push({ id, text: `- ${id}: empty after grouping`, content: true })
+          for (const c of got.cols) log.push({ id: c.id, text: `+ ${c.id} (section "${c.title}"): ${got.cards.get(c)!.length} cards by ${by}` })
+          used.clear()
+          break
+        }
+        case 'paint': {
+          const by = String(o.by).trim().toLowerCase()
+          for (const id of o.ids) this.need(doc, id)
+          const list = cardsIn(doc, o.ids)
+          if (by && !list.some((i) => i.facts?.[by])) this.fail(`No card here has a fact called "${by}". ${tellCounts(list) ? `Facts: ${tellCounts(list)}` : 'Give them facts first'}`)
+          if (by) paint(doc, o.ids, by)
+          else for (const i of list) delete i.paint
+          log.push({ id: list[0]?.id ?? o.ids[0], text: by ? `~ ${list.length} cards colored by ${by}` : `~ ${list.length} cards: colors follow nothing` })
+          break
+        }
         case 'order': {
           const some = doc.items.filter((i) => o.ids.includes(i.id))
           const rest = doc.items.filter((i) => !o.ids.includes(i.id))
@@ -641,6 +777,8 @@ export class Board {
           log.push({ id: 'design', text: '~ design changed', content: true })
       }
     }
+    for (const i of settle(before.doc, doc, (w) => { const id = fresh(w); used.add(id); return id })) log.push({ id: i.id, text: `~ ${i.id}: facts ${sayFacts(i.facts ?? {})}`, content: true })
+    for (const i of doc.items) if (aside.has(i.id)) log.push({ id: i.id, text: `~ ${i.id}: moved to ${i.x},${i.y}` })
     if (by === 'agent') this.guard(log.filter((l) => l.content).map((l) => l.id))
     for (const id of tether(before.doc, doc)) log.push({ id, text: `- ${id}` })
     if (!log.length) return []
@@ -652,14 +790,35 @@ export class Board {
     if (design !== undefined) this.store.setDesign(this.project, design, this)
     this.commit(before, by, log)
     this.told()
-    return [...new Set(log.map((l) => l.id))]
+    this.swapped = swapped
+    for (const { plan, card, was, ids } of parts.values()) {
+      const got = this.parts.get(plan) ?? this.parts.set(plan, new Map()).get(plan)!
+      got.set(card, { was, ids: [...(got.get(card)?.ids ?? []), ...ids] })
+    }
+    return [...new Set(log.map((l) => l.id))].filter((id) => !aside.has(id) && !parts.has(id))
+  }
+
+  /** The card a new thing is made for, when an agent is making a plan. What already stands for that card counts too. */
+  partOf(near: string | undefined, doc = this.snap.doc) {
+    const plan = this.plans.get(agentOf.getStore() ?? '')
+    if (!near || !plan) return
+    const card = doc.items.find((i) => i.id === near && i.plan === plan)
+    if (card) return { plan, card: near, was: { x: card.x, y: card.y, w: card.w, h: card.h } }
+    const got = [...this.making, ...(this.parts.get(plan) ?? [])].find(([id, p]) => id === near || p.ids.includes(near))
+    return got && { plan, card: got[0], was: got[1].was }
+  }
+
+  /** Whether this is a card of the plan that this agent is making. */
+  waits(id: string | undefined) {
+    const plan = this.plans.get(agentOf.getStore() ?? '')
+    return !!plan && !!id && this.snap.doc.items.some((i) => i.id === id && i.plan === plan)
   }
 
   /** The place and size a new item would get, without making it. */
   guess(item: Partial<Item> & Pick<Item, 'id' | 'type'>, near: string | undefined, before: Item[], html = ''): Item {
     const full = { title: '', x: 0, y: 0, ...DEFAULT[item.type], ...item } as Item
     const doc = { ...this.snap.doc, items: [...this.snap.doc.items, ...before] }
-    return item.x === undefined ? { ...full, ...this.spot(doc, full, doc.items.some((o) => o.id === near) ? near : undefined, before, LIVE.test(html) ? WIRED : GAP) } : full
+    return item.x === undefined ? { ...full, ...this.spot(doc, full, doc.items.some((o) => o.id === near) || this.partOf(near) ? near : undefined, before, LIVE.test(html) ? WIRED : GAP) } : full
   }
   /** Shown while it is being written. Nothing is saved. */
   pushDraft(draft: Draft) {
@@ -695,6 +854,7 @@ export class Board {
     const [next, ids] = relinked(before, map, only)
     if (!ids.length) return 0
     this.snap = next
+    this.renamed.push({ map, only })
     const lines = ids.map((id) => ({ id, text: `~ ${id}: links follow a new name, ${[...map.values()].slice(0, 3).map((n) => `[[${n.to}]]`).join(', ')}` }))
     if (this.quiet) this.quiet.push(...lines)
     else {
@@ -724,9 +884,15 @@ export class Board {
     this.push('user', [])
   }
 
-  /** New things go beside what they relate to, or in a row under everything else. */
+  /** New things go beside what they relate to, or where there is room in reading order. */
   private spot(doc: Doc, item: Item, near: string | undefined, batch: Item[], gap = GAP) {
     const small = item.type === 'note' || item.type === 'text'
+    const part = this.partOf(near, doc)
+    if (part) {
+      // Where its card is. The other cards make room, so they are not in the way.
+      const others = doc.items.filter((i) => i.plan !== part.plan && i.type !== 'mark' && !(i.type === 'section' && inside(i, part.was)))
+      return past({ ...doc, items: others }, { x: part.was.x, y: part.was.y }, item, gap, true)
+    }
     if (near) {
       const it = this.need(doc, near)
       const holds = (s: Item) => s.type === 'section' && s !== it && it.x >= s.x && it.y >= s.y && it.x + it.w <= s.x + s.w && it.y + it.h <= s.y + s.h
@@ -749,16 +915,14 @@ export class Board {
       if (n.type === 'text' && !small && below.far < 900) return below.at
       return right.far > 900 && below.far < right.far ? below.at : right.at
     }
-    const things = doc.items.filter((i) => i.type !== 'mark')
-    if (!things.length) return { x: 0, y: 0 }
+    if (!doc.items.some((i) => i.type !== 'mark')) return { x: 0, y: 0 }
     const last = batch.at(-1)
-    const left = Math.min(...things.map((i) => i.x))
     if (last) {
       const row = batch.filter((b) => b.y === last.y)
       const x = last.x + last.w + gap
-      if (x + item.w - row[0].x <= 4400) return { x, y: last.y }
+      if (x + item.w - row[0].x <= 4400) return past(doc, { x, y: last.y }, item, gap)
     }
-    return { x: left, y: Math.max(...things.map((i) => i.y + i.h)) + (small ? GAP : GAP * 1.5) }
+    return open(doc, item)
   }
 
   /** Refuse to overwrite something the user edited that the agent has not seen. */
@@ -779,8 +943,11 @@ export class Board {
     const doc = structuredClone(before.doc)
     const grown = list.map((m) => this.fit(doc, m.id, m.h, m.w))
     if (!grown.some(Boolean)) return
+    settle(before.doc, doc, (want) => want)
     if (grown.includes('pushed')) tether(before.doc, doc, false)
     this.snap = { ...before, doc }
+    // Making room is nobody's suggestion.
+    if (this.side.was) this.waitFor(follow(this.side.was, before, this.snap, ['x', 'y']))
     this.save()
     this.push('user', [])
   }
@@ -793,6 +960,8 @@ export class Board {
       me.h = Math.ceil(h)
       return 'grown'
     }
+    // People choose how wide a window is. A size from before it was one can still come in late.
+    if (me.view) w = me.w
     if (me.type === 'text' && w && Number.isFinite(w) && Number.isFinite(h) && (Math.abs(w - me.w) > 2 || Math.abs(h - me.h) > 2)) {
       Object.assign(me, { w: Math.ceil(w), h: Math.ceil(h) })
       return 'grown'
@@ -802,12 +971,16 @@ export class Board {
     h = Math.max(me.type === 'html' ? 80 : 20, Math.min(me.type === 'html' ? 12000 : 100_000, Math.round(h)))
     if (Math.abs(me.h - h) < 3) return
     const clear = doc.items.filter((o) => o !== me && !hits(me, o)).map((o) => o.id)
+    const housed = inColumn(doc, me)
     me.h = h
+    if (housed) return 'grown' // its column makes room
+    // What was below stays below, also when what stood above it has just been pushed past it.
+    const was = new Map(doc.items.map((o) => [o, o.y]))
     const queue = [me]
     for (let n = 0; queue.length && n < 300; n++) {
       const top = queue.shift()!
       for (const o of doc.items)
-        if (o !== top && o !== me && o.type !== 'section' && !loose(o) && clear.includes(o.id) && o.y > top.y && hits(top, o)) {
+        if (o !== top && o !== me && o.type !== 'section' && !loose(o) && clear.includes(o.id) && was.get(o)! > was.get(top)! && hits(top, o)) {
           o.y = top.y + top.h + GAP
           queue.push(o)
         }
@@ -884,8 +1057,15 @@ export class Board {
   /** What the user asked for by pinning notes to things. */
   marks(ids?: string[]) {
     const { doc } = this.snap
-    const list = doc.items.filter((i) => i.type === 'mark' && (!ids || ids.includes(i.id)))
+    const list = doc.items.filter((i) => i.type === 'mark' && !i.asks && (!ids || ids.includes(i.id)))
     return list.length ? `Marks from the user. Each asks for one change, right where it is pinned. Make the change, then delete the mark (edit, delete: true) so the user sees it is done:\n${list.map((m) => `  ${markLine(doc, m)}`).join('\n')}` : ''
+  }
+
+  /** Questions of agents that are still open. */
+  asked = (who?: string) => this.snap.doc.items.filter((i) => i.type === 'mark' && i.asks && (!who || i.asks === who))
+  private waiting() {
+    const list = this.asked()
+    return list.length ? [`Questions that wait for the user, do not decide these yourself:\n${list.map((q) => `  ${markLine(this.snap.doc, q)}`).join('\n')}`] : []
   }
 
   outline() {
@@ -893,13 +1073,14 @@ export class Board {
     const items = d.items.filter((i) => i.type !== 'mark')
     if (items.length > 60) return this.overview(items)
     const line = (i: Item) =>
-      `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}`
+      `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.facts ? ` ${sayFacts(i.facts)}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}`
     return [
       `${this.name}: ${items.length} items`,
       ...items.map(line),
       ...(d.arrows.length ? [`arrows: ${d.arrows.map((a) => `${arrowName(a)}${a.label ? `: ${a.label}` : ''}`).join('; ')}`] : []),
       ...[tellValues(d, this.lives)].filter(Boolean),
       ...(this.marks() ? [this.marks()] : []),
+      ...this.waiting(),
     ].join('\n')
   }
 
@@ -910,6 +1091,7 @@ export class Board {
     const at = (i: { x: number; y: number; w: number; h: number }) => `@${i.x},${i.y} ${i.w}x${i.h}`
     return [
       `${this.name}: ${items.length} items, ${this.snap.doc.arrows.length} arrows. This is a map of it. read(ids: ["a-section-id"]) lists what is inside: ids, sizes and arrows.`,
+      ...(tellCounts(items) ? [`facts on cards: ${tellCounts(items)}`] : []),
       ...areas(items).flatMap((a) => [
         `# ${a.name || 'Other'}${a.id ? ` (${a.id})` : ''} ${at(a)}`,
         ...a.sections.map((s) => `  ${s.id} "${s.title}" ${at(s)}: ${names(items.filter((i) => i !== s && i.type !== 'section' && inside(s, i)))}`),
@@ -917,6 +1099,7 @@ export class Board {
       ]),
       ...[tellValues(this.snap.doc, this.lives, undefined, 500)].filter(Boolean),
       ...(this.marks() ? [this.marks()] : []),
+      ...this.waiting(),
     ].join('\n')
   }
 
@@ -926,7 +1109,7 @@ export class Board {
     const mine = d.items.filter((i) => i !== s && i.type !== 'mark' && inside(s, i))
     const ids = new Set(mine.map((i) => i.id))
     return [
-      ...mine.map((i) => `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h} ${JSON.stringify((i.text || i.title || '').slice(0, 200))}`),
+      ...mine.map((i) => `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h} ${JSON.stringify((i.text || i.title || '').slice(0, 200))}${i.facts ? ` ${sayFacts(i.facts)}` : ''}`),
       `arrows: ${d.arrows.filter((a) => ids.has(a.from as string) || ids.has(a.to as string)).map((a) => `${arrowName(a)}${a.label ? `: ${a.label}` : ''}`).join('; ') || 'none'}`,
     ].join('\n')
   }
@@ -999,6 +1182,7 @@ export class Store {
     const own = path.join(from.dir, 'design.css')
     const b = new Board(this, from.project, canvas)
     b.side.try = { name }
+    if (snap === from.snap && from.side.was) b.side.was = from.side.was
     if (fs.existsSync(own)) writeSafe(path.join(b.dir, 'design.css'), fs.readFileSync(own, 'utf8'))
     b.settleIn(snap, from.lives)
     if (b.unsaved) throw new Oops(`The copy could not be saved: ${b.unsaved}`)
@@ -1061,7 +1245,7 @@ export class Store {
     // What was last said here, so you remember what this was about.
     const last = b.side.chats[0]?.msgs.findLast((m) => m.role === 'user')?.text ?? ''
     return {
-      name, at, news: b.side.log.findLast((l) => l.by === 'agent')?.at ?? 0, count: items.length, parts: parts.slice(0, 12).map(({ id, name, x, y, w, h }) => ({ id, name, x, y, w, h })), lines, last: last.slice(0, 140), busy: [b, ...this.versions(project, name)].some((x) => x.side.chats.some((c) => c.busy)), marks: b.snap.doc.items.length - items.length,
+      name, at, news: b.side.log.findLast((l) => l.by === 'agent')?.at ?? 0, count: items.length, parts: parts.slice(0, 12).map(({ id, name, x, y, w, h }) => ({ id, name, x, y, w, h })), lines, last: last.slice(0, 140), busy: [b, ...this.versions(project, name)].some((x) => x.side.chats.some((c) => c.busy)), marks: b.snap.doc.items.filter((i) => i.type === 'mark' && !i.asks).length,
       mini: items.slice(0, 500).map(mini),
     }
   }

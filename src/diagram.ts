@@ -1,12 +1,13 @@
 // A few words of text become real shapes and arrows, laid out automatically.
 import dagre from '@dagrejs/dagre'
+import { takeFacts, type Facts } from './facts.ts'
 import { wide } from './geometry.ts'
 import { idOf } from './names.ts'
 import { COLORS, FILLS, SHAPES, type Arrange, type ArrowStyle, type Doc, type Item } from './types.ts'
 
 export type Node = { id: string; text: string; style: Partial<Item>; explicit: boolean }
 export type Link = { from: string; to: string } & ArrowStyle
-export type Parsed = { nodes: Node[]; links: Link[]; groups: { title: string; ids: string[]; color?: string }[]; down: boolean }
+export type Parsed = { nodes: Node[]; links: Link[]; groups: { title: string; ids: string[]; color?: string; id?: string }[]; down: boolean }
 
 const has = <T extends string>(l: readonly T[], w: string): w is T => (l as readonly string[]).includes(w)
 const LINES = ['curve', 'straight', 'elbow'] as const
@@ -44,7 +45,7 @@ export function parseDiagram(text: string): Parsed {
     throw new Error(m)
   }
   text.split(/\r?\n/).forEach((raw, i) => {
-    const line = raw.trim()
+    const { line, facts } = takeFacts(raw.trim())
     if (!line || line.startsWith('//') || line.startsWith('#')) return
     const dir = line.match(/^direction:?\s+(right|down)$/i)
     if (dir) return void (out.down = dir[1].toLowerCase() === 'down')
@@ -65,7 +66,7 @@ export function parseDiagram(text: string): Parsed {
       // The same name in two groups is two cards.
       const first = id
       for (let k = 2; !m && nodes.get(id)!.explicit; k++) nodes.has((id = `${first}-${k}`)) || nodes.set(id, { id, text: name, style: {}, explicit: false })
-      nodes.set(id, { id, text: `${name.trim()}\n${rest}`, style: { card: true, ...style }, explicit: true })
+      nodes.set(id, { id, text: `${name.trim()}\n${rest}`, style: { card: true, ...(facts && { facts }), ...style }, explicit: true })
       block?.push(id)
       return
     }
@@ -89,7 +90,7 @@ export function parseDiagram(text: string): Parsed {
     const m = line.match(/^([^:：]+)[:：]\s*(.+)$/)
     const { rest, style } = options(m ? m[2] : line, false)
     const id = node(m ? m[1] : rest)
-    nodes.set(id, { id, text: rest || nodes.get(id)!.text, style, explicit: true })
+    nodes.set(id, { id, text: rest || nodes.get(id)!.text, style: { ...(facts && { facts }), ...style }, explicit: true })
     block?.push(id)
   })
   out.nodes = [...nodes.values()]
@@ -97,12 +98,12 @@ export function parseDiagram(text: string): Parsed {
 }
 
 /** Room for the text, in the hand-drawn font. */
-export function sizeFor(text: string, size = 22, shape = 'round') {
+export function sizeFor(text: string, size = 22, shape = 'round', facts?: Facts) {
   const words = text.split('\n').map((l) => wide(l) * size * 0.56)
   const w = Math.min(300, Math.max(...words))
   const lines = words.reduce((a, l) => a + Math.max(1, Math.ceil(l / 270)), 0)
   const roomy = shape === 'diamond' || shape === 'triangle' ? 1.7 : shape === 'ellipse' || shape === 'hexagon' || shape === 'cloud' ? 1.35 : 1
-  const head = shape === 'cylinder' ? 26 : 0
+  const head = (shape === 'cylinder' ? 26 : 0) + (facts ? FACTS : 0)
   if (shape === 'person') return { w: Math.max(110, Math.round((w + 20) / 10) * 10), h: 150 }
   return { w: Math.max(130, Math.round(((w + 48) * roomy) / 10) * 10), h: Math.max(70, Math.round(((lines * size * 1.3 + 34) * roomy + head) / 10) * 10) }
 }
@@ -114,10 +115,12 @@ export function headSize(text: string, size = 52) {
 }
 
 export const CARD = 270
-export function cardSize(text: string) {
+/** Room for the line of facts under the words. */
+export const FACTS = 26
+export function cardSize(text: string, facts?: Facts) {
   const [name, ...rest] = text.split('\n')
   const lines = (s: string, px: number) => Math.max(1, Math.ceil((wide(s) * px) / (CARD - 40)))
-  return { w: CARD, h: 30 + lines(name, 11.2) * 26 + (rest.length ? lines(rest.join(' '), 8.4) * 21 : 0) }
+  return { w: CARD, h: 30 + lines(name, 11.2) * 26 + (rest.length ? lines(rest.join(' '), 8.4) * 21 : 0) + (facts ? FACTS : 0) }
 }
 
 /** Sets of things with no arrows: each set is a stack, and the stacks fill a wide board. */

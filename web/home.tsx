@@ -5,6 +5,7 @@ import type { Info } from './App.tsx'
 import { BrainPicker, brainNow } from './brain.tsx'
 import { slug } from '../src/names.ts'
 import { AddPicture, Pics, usePictures } from './pictures.tsx'
+import { Crew, goToMate } from './crew.tsx'
 import { openSent, post, upload, type Where } from './api.ts'
 import { Book, SendDialog } from './book.tsx'
 import { calm } from './camera.ts'
@@ -174,6 +175,7 @@ export function Home({ info, refresh, open, say }: { info: Info; refresh: () => 
           if (e.key === 'Enter') document.querySelector<HTMLElement>('.results li a')?.click()
         }} />{q ? <button className="icon" aria-label="Clear search" onClick={() => setQ('')}><X /></button> : <kbd>{keys('Ctrl K')}</kbd>}</label>
         <Update short />
+        <Crew onGo={goToMate} />
         <button aria-label="Connect an agent" onClick={() => setConnect(true)}><Plug /><span>Connect an agent</span></button>
         <button className="icon" title="Light or dark" aria-label="Light or dark" onClick={flipTheme}><Moon /></button>
         <AppMenu />

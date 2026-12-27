@@ -1,9 +1,9 @@
 // Where you write, the same in the bar and in the panel.
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUp, ImagePlus, MapPin, PanelRight, Split, Square, X } from 'lucide-react'
+import { ArrowUp, ImagePlus, ListOrdered, MapPin, PanelRight, Split, Square, X } from 'lucide-react'
 import type { Chat } from '../../src/types.ts'
 import { post, type Where } from '../api.ts'
-import { BrainPicker, brainNow, settle } from '../brain.tsx'
+import { BrainPicker, brainNow, Careful, settle } from '../brain.tsx'
 import { addPicture, drop, isPicture, picUrl, uploads } from './pics.ts'
 import { Pop } from './pop.tsx'
 import { draftKey, draftOf, plural, setDraft, useStore } from './store.ts'
@@ -41,6 +41,7 @@ export function Composer(p: Props) {
   const busy = !!chat?.busy
   const [without, setWithout] = useState<string>('') // the marks that were left out
   const [n, setN] = useState(0) // ways to try side by side
+  const [plan, setPlan] = useState(false) // see a plan before anything is made
   const [error, setError] = useState('')
   const sending = busy || without === marks.join() ? [] : marks // sent ones are with the agent already
   const sent = useRef(false)
@@ -62,7 +63,7 @@ export function Composer(p: Props) {
     setError('')
     const r = await post<{ chat: string }>('chat', {
       ...where, chat: chat?.id, text: words, marks: sending, about: about.map((i) => i.id), pics: pics.length ? pics : undefined, ...brainNow(chat),
-      pick: pick ? `${pick.el} in ${pick.id}${pick.text ? `, "${pick.text}"` : ''}` : undefined, now: busy && now ? true : undefined, ways: n && !busy ? n : undefined,
+      pick: pick ? `${pick.el} in ${pick.id}${pick.text ? `, "${pick.text}"` : ''}` : undefined, now: busy && now ? true : undefined, ways: n && !busy ? n : undefined, plan: plan && !busy ? true : undefined,
     }, setError)
     sent.current = false
     if (!r) return
@@ -71,6 +72,7 @@ export function Composer(p: Props) {
     const d = draftOf(key)
     setDraft(key, { text: d.text === words ? '' : d.text, pics: d.pics.filter((x) => !pics.includes(x)) })
     setN(0)
+    setPlan(false)
     p.onSent(r.chat)
   }
 
@@ -91,9 +93,10 @@ export function Composer(p: Props) {
   return (
     <form className="composer" onSubmit={(e) => (e.preventDefault(), send())}>
       {!!quick.length && !busy && !waiting && <div className={`quick ${pics.length ? 'stay' : ''}`}>{quick.map(([name, say]) => <button type="button" key={name} onClick={() => send(say)}>{name}</button>)}</div>}
-      {(!!about.length || pick || !!sending.length || !!n) && (
+      {(!!about.length || pick || !!sending.length || ((!!n || plan) && !busy)) && (
         <div className="chips">
           {!!n && !busy && <span className="hot ways-n">Try {[2, 3].map((x) => <button type="button" key={x} aria-pressed={n === x} aria-label={`${x} ways`} onClick={() => setN(x)}>{x}</button>)} ways<button type="button" aria-label="Just one way" onClick={() => (setN(0), input.current?.focus())}><X /></button></span>}
+          {plan && !busy && <span className="hot">Plan first<button type="button" aria-label="No plan" onClick={() => (setPlan(false), input.current?.focus())}><X /></button></span>}
           {!!sending.length && <span className="hot"><MapPin aria-hidden />{plural(sending.length, 'mark')}<button type="button" aria-label="Leave marks out" onClick={() => (setWithout(marks.join()), input.current?.focus())}><X /></button></span>}
           {about.length > 3 ? <span>{about.length} things<button type="button" aria-label="Clear selection" onClick={() => (onDrop(), input.current?.focus())}><X /></button></span>
             : about.map((i) => <span key={i.id}><em>{i.title || i.id}</em><button type="button" aria-label={`Remove ${i.id}`} onClick={() => (onDrop(i.id), input.current?.focus())}><X /></button></span>)}
@@ -115,7 +118,7 @@ export function Composer(p: Props) {
       {(error || going.some((u) => u.error)) && <p className="wrong" role="alert">{error || going.find((u) => u.error)!.error}</p>}
       <textarea
         id="ask" ref={input} rows={1} value={text} dir="auto" aria-label="Message" enterKeyHint="send"
-        placeholder={!ready ? 'Chat needs Claude Code, Codex or OpenCode' : busy ? 'Working. Write what comes next' : sending.length ? 'Add a note, or just send the marks' : pics.length ? 'What is it for?' : about.length ? 'What should change?' : chat?.msgs.some((m) => m.ways && !m.kept) ? 'Ask for a mix, or keep one' : chat ? 'Reply' : 'Ask for a diagram, slides, anything'}
+        placeholder={!ready ? 'Chat needs Claude Code, Codex or OpenCode' : busy ? 'Working. Write what comes next' : sending.length ? 'Add a note, or just send the marks' : pics.length ? 'What is it for?' : plan ? 'What should be planned?' : about.length ? 'What should change?' : chat?.msgs.some((m) => m.ways && !m.kept) ? 'Ask for a mix, or keep one' : chat ? 'Reply' : 'Ask for a diagram, slides, anything'}
         onChange={(e) => (setError(''), setDraft(key, { text: e.target.value }))} onKeyDown={keys} onPaste={paste}
       />
       {busy && something && (
@@ -128,8 +131,10 @@ export function Composer(p: Props) {
       <div className="compose">
         <button type="button" className="icon" title="Add a picture or file" aria-label="Add a picture or file" onClick={() => file.current!.click()}><ImagePlus /></button>
         <input ref={file} type="file" multiple hidden onChange={(e) => (take(p, [...e.target.files!]), (e.target.value = ''), input.current?.focus())} />
-        {!busy && <button type="button" className="icon" title="Get 3 different answers side by side" aria-label="Try 3 ways" aria-pressed={!!n} onClick={() => (setN(n ? 0 : 3), input.current?.focus())}><Split /></button>}
+        {!busy && <button type="button" className="icon" title="Get 3 different answers side by side" aria-label="Try 3 ways" aria-pressed={!!n} onClick={() => (setN(n ? 0 : 3), setPlan(false), input.current?.focus())}><Split /></button>}
+        {!busy && <button type="button" className="icon" title="See the parts as cards first, change them, then press Go" aria-label="Plan first" aria-pressed={plan} onClick={() => (setPlan(!plan), setN(0), input.current?.focus())}><ListOrdered /></button>}
         <BrainPicker chat={chat} />
+        <Careful />
         <span className="gap" />
         {full > 0.6 && (
           <Pop role="dialog" className="icon full" label={`Memory ${Math.round(full * 100)}% full`} button={<svg viewBox="0 0 20 20" aria-hidden><circle cx="10" cy="10" r="7" /><circle cx="10" cy="10" r="7" pathLength="100" strokeDasharray={`${Math.min(100, full * 100)} 100`} /></svg>}>

@@ -20,6 +20,8 @@ Pick who answers next to the message box: [Claude Code](https://claude.com/claud
 - **Try something else from here** opens a copy of the canvas, with a chat that remembers everything up to that point. **Edit** and **Try again** do the same, and start from the canvas as it was at that message. The original is never touched.
 - The copies stand as tabs above the canvas. Click one to look, click its name again to rename it. **Use this one** puts it in the place of the original, and **Go back to the original** undoes that. The `×` deletes a copy.
 - **Undo what this drew** takes back one reply, also an older one. What you and others did since stays. It works for the last eight replies that drew something, until Skitter restarts.
+- **Plan first** shows the parts of something big as numbered cards before anything is made. Rename, move, delete or add cards: their order on the canvas is the order they are made in. Press **Go**, above the cards or in the chat, and each finished part takes the place of its card. If you stop halfway, the other cards stay and **Go on** makes the rest.
+- **Ask before changing my things** is a switch where you pick the agent. With it on, what the agent changes, moves or deletes is marked, with the old one faded. Press ✓ or ✕ on each, or **Keep all** and **Reject all** in the chat. Hold the eye to see how it was. You can go on working meanwhile: what you change yourself stays, also when you reject. New things appear right away, and so does a new look of the project. An agent that works from its own program does not ask.
 - **Try 3 ways** asks three agents at once. Their drawings stand side by side, each with a name that says how it differs. **Keep** the one you like, and bring the others back if you change your mind. Or ask for a mix. Three agents also use three times the tokens.
 
 #### Showing it a picture
@@ -74,6 +76,8 @@ Agents keep lasting decisions in `notes.md`, one per project, and read it before
 
 Press `C`, then click anything or drag around an area, and write what should change. Inside a slide or page, a mark lands on the exact heading, button or picture. Make as many as you like and send them together from the chat, or send one straight away with `Ctrl+Enter`.
 
+It also works the other way around. When a choice is really yours, an agent pins a question to the thing it is about. Click one of its choices, write your own answer, or press **You decide**. The same question stands in the chat, and at the top of the list of agents.
+
 The agent gets each mark with what it is pinned to, makes the change and clears it. Marks follow what they are on when you move it. Agents connected through MCP see them too, in `read` and `changes`.
 
 ## Diagrams from text
@@ -89,6 +93,22 @@ group Your servers (gray): app, hit, db
 app > hit
 hit > db: no (dashed red)
 ```
+
+Paste a Mermaid flowchart on the canvas and it becomes shapes and arrows too. To take one out, select shapes and choose **Copy as Mermaid** in their menu; colors and places are not kept.
+
+## Cards that know their facts
+
+A card can hold small facts, such as `status: todo` and `owner: Sam`. Select one card or many, or a section with cards in it, and press **Facts** in the bar above them. Agents write facts in braces: `Fix login | Fails on Safari {status: todo, owner: Sam}`.
+
+From two cards on, you can:
+
+- **Put them in columns** by any fact. Drag a card to another column and its fact changes. Change the fact and the card moves. Give a column a new name and its cards follow.
+- **Color them** by any fact. The colors follow when a fact changes. A color you pick yourself stays.
+- **Show only** the cards with one value, such as `owner: Sam`. The others fade until you press **Show all**. Only you see it, and nothing on the canvas changes. It is also in the search with Ctrl K.
+
+Write a date as `due: 2027-01-31`. The card shows it short, like 31 Jan. When the day has gone by and the card is not done, it is marked.
+
+One undo takes back a whole regroup. The sections the cards came from go when nothing is left in them, and each card keeps the name of its old one as a fact, so you can group by `section` to go back.
 
 ## A canvas that runs
 
@@ -107,6 +127,8 @@ Type `[[` in a note, box or heading and pick from the list. What is on this canv
 A heading or note that is only a link becomes a card, with a small picture of what it leads to. Click it to select it, and once more to go there. **Words** above it turns it back into plain words, **Card** does the opposite, and Enter lets you change the text.
 
 Inside a sentence, a small icon says what a link leads to: a canvas, a note, a frame and so on. Rest the pointer on a link to see what is there before you go. A dashed grey link leads to something that is not made yet. Click it, and a note with that name appears beside it.
+
+A link to a section can show the section itself. Put the link in a note or text of its own, select its card and press **Show live**. When the original changes, so does what you see here. It is to look at: a click leads to the original, and that is where you change it. Press **Live** to go back to a small card.
 
 A link never changes where it leads by itself:
 
@@ -127,7 +149,7 @@ Press `F` to follow a link. `#project/canvas/item` in the address bar leads stra
 - **Frames**: anything HTML, CSS and JavaScript can draw. Each runs sandboxed, away from the app and your files. Small ones move a little less often to save power, and what you look at or use runs at full speed. To turn that off, press `Ctrl K` and choose "Let every frame run at full speed".
 - **Links**: YouTube, X, LinkedIn posts, Vimeo, Loom, Figma, Spotify, SoundCloud, TikTok, Instagram, Reddit, Google Maps, Google Docs, CodePen. A PDF link becomes the PDF. Any other website is a page you click and use: scroll it, follow its links, fill in its forms. **Card** makes it small, and **Reader** keeps a copy of its words beside it. Many sites refuse to be shown inside another page. The desktop app opens them anyway, and in a browser you get a picture that scrolls. Videos, embeds and websites load only when you click them, so many of them stay light.
 - **Files**: PDF with selectable text, DOCX, images, video, audio, HTML, Markdown, CSV tables, text and code. PPTX and XLSX need LibreOffice installed. Search looks inside them.
-- **Notes, text and pen drawings.**
+- **Notes, text and pen drawings.** Draw a rough box, circle, diamond, arrow or line with the pen and hold still at the end: it becomes a real one. An arrow is tied to what it starts and ends on. Undo once for the pen line. Let go without waiting and it stays a drawing.
 
 LinkedIn profiles block previews, so they show as a simple name card. LinkedIn posts must be public.
 
@@ -169,6 +191,7 @@ Press `Shift+P` or Present. The canvas itself becomes the plan: every stop has a
 - In the plan, click a stop to start there, drag it in the strip to move it, and use its × to leave it out. What is left out is faded: click it to put it in. With keys: `←` and `→` choose where to start, with `Shift` they move the stop, `Delete` leaves it out.
 - Everything works while you present: videos play, posts can be clicked, PDFs, documents and websites scroll, sliders move. In a browser, some websites do not allow themselves to be shown inside another page. Those are a picture that scrolls; the desktop app shows them for real.
 - Click into a website and it gets your keys, so you can type. Move the pointer off it and the arrow keys and clicker turn slides again.
+- **Step by step.** The button with the numbers on a stop, or `S`, lets it build up: each press of `→` brings the next arrow and what it leads to. Click things on the canvas to put them in another step, drag the steps to move them, or join two. Without an order of your own it follows the arrows, also when you change the diagram later.
 - An agent can set up the talk for you: ask it what to show and in which order.
 - An agent can keep working on the canvas meanwhile. A slide that listens for clicks keeps them.
 
@@ -183,6 +206,20 @@ Press Send on a canvas, or on a project for all of its chapters. You get one HTM
 - Your chats, your notes for agents and your marks are not in it. Everything else on the canvas is, so look at it before you send it.
 - YouTube plays on its own page, a Word file is a download, and websites and posts need the internet.
 - To change it, drop the file on the first page of Skitter. It becomes a new project of your own. Frames in it run sealed off, as they always do.
+
+### From Obsidian
+
+Drop a `.canvas` file on Skitter, or press Open a file on the first page. It becomes a new project, and your Obsidian file stays as it is.
+
+- Short cards become boxes. Cards with headings, lists or a lot of text become pages that scroll, as they do in Obsidian.
+- Groups become sections. Links, colors and arrows come along. Only pages of text do not show their color.
+- A card that shows a file from your vault becomes a dashed box with its name, because the file itself is not in the canvas. Skitter tells you which ones. Drop those files on the canvas to add them.
+
+### A picture of it
+
+Select things, open their menu and choose **Copy as picture** or **Save as picture**. In the menu of the canvas itself you get all of it. The picture is twice the size, so it stays sharp, and has nothing of Skitter in it: no marks, no handles. **See-through instead** leaves out the color behind it. A very large canvas comes out smaller, so it can still be opened.
+
+In the browser this needs Chrome, Chromium or Edge on your computer. The desktop app needs nothing.
 
 ### Finding your way
 

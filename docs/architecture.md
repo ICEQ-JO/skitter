@@ -34,7 +34,7 @@ On a canvas with more than 200 things, `web/cull.ts` hides the shapes, notes and
 | `project/canvas/canvas.json` | Items and arrows |
 | `project/canvas/<id>.html` | One file for each frame |
 | `project/canvas/values.json` | What people set in frames, and the values frames send |
-| `project/canvas/.local.json` | The log and chats. Private to this computer, and ignored by git |
+| `project/canvas/.local.json` | The log, the chats, and how things were that wait for your yes. Private to this computer, and ignored by git |
 | `project/canvas/.chat/` | Pictures given to the agent, and how the canvas was at the last messages. Private too |
 | `project/canvas/.versions/2/` | A copy of the canvas to try something else in, with the same files inside. Written `project/canvas~2` ([decision 12](decisions/0012-versions-are-copies.md)) |
 | `project/design.css`, `project/notes.md`, `project/assets/` | The look, the memory, added files |
@@ -64,7 +64,7 @@ They are kept apart from `canvas.json`, and are not steps to undo.
 
 `npm run build` also makes `dist/sent.html`: the same page as the app, in a single file. `src/send.ts` puts a canvas or a whole project in it as JSON. When that file is opened, `web/sent.ts` answers everything the page would ask the server, from what is in the file, so the rest of `web/` does not know the difference. Frames get their page from `src/page.ts`, the same one the server uses, with the same walls.
 
-`unpack` in `src/send.ts` makes a new project out of such a file. It checks every address in it, because anyone can write one.
+`unpack` in `src/send.ts` makes a new project out of such a file. It checks every address in it, because anyone can write one. `src/obsidian.ts` reads an Obsidian canvas and sends it down the same road.
 
 ## Keeping it light for the computer
 

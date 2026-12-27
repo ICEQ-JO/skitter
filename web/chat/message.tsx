@@ -123,7 +123,7 @@ export const Message = memo(function Message({ m, state, where, act, working, la
       {!!m.pics?.length && <div className="pics">{m.pics.map((p) => <a key={p} href={picUrl(where, p)} target="_blank" rel="noreferrer"><img src={picUrl(where, p)} alt="Picture you sent" loading="lazy" /></a>)}</div>}
       {!mine && <Steps m={m} working={working} act={act} />}
       {editing ? <Edit m={m} act={act} />
-        : mine ? m.text && <p className="said" dir="auto">{m.text}</p>
+        : mine ? m.text && <p className="said" dir="auto">{m.re && <small>{m.re}</small>}{m.text}</p>
         : m.error ? <div className="oops"><p dir="auto">{readable(said) || 'Something went wrong.'}</p><button type="button" onClick={() => act.again(m)}><RotateCcw />Try again</button></div>
         : said && <Markdown go={act.goName} live={!!working}>{said}</Markdown>}
       {!!m.marks?.length && (m.marks.length > 1 || m.text !== m.marks[0].text) && <ol className="sent">{m.marks.map((x) => <li key={x.id}><b>{x.id.replace(/\D+/g, '') || 1}</b><span dir="auto">{x.text}{x.on && <i> {x.on}</i>}</span></li>)}</ol>}
