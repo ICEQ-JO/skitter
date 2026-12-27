@@ -341,7 +341,12 @@ describe('a person', { concurrency: 4 }, () => {
   use('draws with the pen, and rubs it out', 'pen', [box('one', 0, 0), box('two', 0, 300)], async ({ page, see, gone, at, drag, pick }) => {
     const [a, b] = [await at('[data-id=one]', 300, 20), await at('[data-id=one]', 420, 90)]
     await pick('p', 'pen')
-    await drag(a, b, () => see('.live-ink'))
+    // A zigzag, because a straight line on a slow computer is held still long enough to become a real line.
+    await page.mouse.move(a.x, a.y)
+    await page.mouse.down()
+    for (const [x, y] of [[b.x, a.y], [a.x, b.y], [b.x, b.y]]) await page.mouse.move(x, y, { steps: 4 })
+    await see('.live-ink')
+    await page.mouse.up()
     const ink = await soon(() => saved('pen').items.find((i) => i.type === 'ink') ?? assert.fail('no drawing is saved'))
     assert.ok(Math.abs(ink.w - 120) < 3 && Math.abs(ink.h - 70) < 3 && ink.pts!.length >= 9, JSON.stringify(ink))
     await see('.item.is-ink path')
