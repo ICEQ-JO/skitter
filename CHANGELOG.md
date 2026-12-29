@@ -4,6 +4,7 @@ What people will notice in each version. The newest is first.
 
 ## Next
 
+- **Map a repo.** The home page has a new button that gives you a message for your own agent. It draws your code as a map you can zoom into, with boxes that open the code. Ask for an update later and it marks what is new, changed or gone, and leaves your own changes alone. Agents that show ready-made asks have `map` and `update-map`.
 - **Play.** Join screens with arrows and press **Play** to click through them like a real app. A button follows the arrow labelled like it. What you type on one screen can show on the next. Boxes and drawings in sections work too: click a shape to follow its arrow.
 - **Stress wall.** Select a screen and press the button to see it beside itself as a phone and a tablet, dark, light, empty, loading, error, with very long text and right to left. They are live, follow your changes, and one undo takes them away. Empty, loading and error need a screen that has those states. A screen without one says so.
 - Moving and zooming a full canvas is smoother, and there is less of a hitch when a zoom ends. Far out, the fine lines of hatched shapes show as a tint.

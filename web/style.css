@@ -306,7 +306,7 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .label[contenteditable] { text-wrap: wrap; }
 .label.card { text-align: start; padding: 8px 16px; text-wrap: wrap; }
 .card b { display: block; font-weight: 600; line-height: 1.3; }
-.card span { display: block; font-family: 'Onest Variable', sans-serif; font-size: 0.79em; line-height: 1.38; color: color-mix(in oklab, currentColor 78%, transparent); }
+.card > span { display: block; font-family: 'Onest Variable', sans-serif; font-size: 0.79em; line-height: 1.38; color: color-mix(in oklab, currentColor 78%, transparent); }
 .label.hand { font-weight: 450; }
 .label.mono { font-size: 0.9em; }
 :is(.fill-hatch, .fill-dither) + .words .label:not(:empty) { -webkit-text-stroke: 7px var(--canvas); paint-order: stroke fill; stroke-linejoin: round; }
@@ -1614,6 +1614,7 @@ webview.site { display: flex; }
 .inner-pic .item:not(.is-section) > .tag { display: none; }
 .inner-pic .unlit { position: absolute; border-radius: 4px; background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
 .item.full > .body > .inner-pic { display: none; }
+.item:has(.label.card) > .body > .inner-pic { opacity: calc(0.2 + 0.8 * var(--near, 0)); }
 /* The sign has to be above what catches clicks on the box. */
 .item:has(.inner-pic) { isolation: isolate; }
 .item:has(.inner-pic) > .body { isolation: auto; }

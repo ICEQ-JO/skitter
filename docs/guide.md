@@ -74,7 +74,7 @@ Other agents need the same command, `node /path/to/skitter/src/mcp.ts`. **Connec
 
 An agent can name a canvas without its project, such as `servers`, when only one canvas is called that.
 
-Agents like Claude Code also show ready-made asks as slash commands: `explain` a topic, `plan` a goal, `review` a canvas and pin questions on it, and organise `notes`. In Claude Code they are `/mcp__skitter__explain` and so on. The chat in Skitter does not have them.
+Agents like Claude Code also show ready-made asks as slash commands: `explain` a topic, `plan` a goal, `review` a canvas and pin questions on it, organise `notes`, `map` a repo and `update-map` after the code has changed. In Claude Code they are `/mcp__skitter__explain` and so on. The chat in Skitter does not have them.
 
 If you edit something the agent has not seen yet, its edit is refused and it is told what you changed.
 

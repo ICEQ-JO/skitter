@@ -202,6 +202,22 @@ after(async () => {
 })
 
 describe('a person', { concurrency: 4 }, () => {
+  use('copies the ask that maps a repo, and opens the code from a card', '', [], async (me, join) => {
+    const press = (p: typeof me, name: string) => p.page.locator(`::-p-aria([name="${name}"][role="button"])`).click()
+    await press(me, 'Map a repo')
+    await me.says('.repomap', /Map the code of this repo/)
+    await me.says('.repomap', /git diff --name-status/)
+    await press(me, 'Connect an agent')
+    await me.see('.connect:not(.repomap)')
+    await me.gone('.repomap')
+
+    await post('create', { project: 'web', canvas: 'repo-map' })
+    await post('ops', { project: 'web', canvas: 'repo-map', ops: [box('store', 0, 0, { card: true, clean: true, w: 270, h: 130, text: 'Store\nKeeps canvases [open code](https://example.com/src/store.ts)' })] })
+    const card = await join('repo-map', { first: () => void (window.open = (url) => ((document.body.dataset.opened = String(url)), null)) })
+    await card.says('[data-id="store"] [data-href]', 'open code')
+    await card.click('[data-id="store"] [data-href]')
+    await soon(async () => assert.equal(await card.page.evaluate(() => document.body.dataset.opened), 'https://example.com/src/store.ts'))
+  })
   // ---------- stress wall ----------
 
   const screen = `<style>body{background:#fff;color:#111}@media (prefers-color-scheme: dark){body{background:#000;color:#eee}} #none{display:none} html[data-state=empty] #list{display:none} html[data-state=empty] #none{display:block}</style><main style="padding:24px"><h1>Orders</h1><ul id="list"><li>Coffee beans</li></ul><p id="none">No orders yet</p><input placeholder="Search"></main>`

@@ -1529,3 +1529,18 @@ test('a stress wall follows its screen, costs one undo, and its copies are not c
   b.undo()
   assert.deepEqual(b.snap.doc.items.map((i) => i.id), ['home'])
 })
+
+test('a repo map: a card with a link is as small as its words, and holds a canvas an agent can draw on', async () => {
+  const b = board()
+  await diagram(b, 'Store | Keeps canvases [open code](https://github.com/acme/app/blob/0123456789ab/src/store.ts) {file: src/store.ts}\nServer | Keeps canvases open code {file: src/server.ts}')
+  const [store, server] = ['store', 'server'].map((id) => b.snap.doc.items.find((i) => i.id === id)!)
+  assert.equal(store.h, server.h)
+  assert.equal(store.facts?.file, 'src/store.ts')
+  assert.match((await edit(b, [{ id: 'store', inside: true }])), /store inside: demo\/store/)
+  assert.equal(b.snap.doc.items.find((i) => i.id === 'store')!.inner, 'store')
+  assert.match((await edit(b, [{ id: 'store', inside: true }])), /store inside: demo\/store/)
+  assert.ok(b.store.names()[0].canvases.includes('store'))
+  await edit(b, [{ id: 'file=src/store.ts', facts: { change: 'changed' } }])
+  const now = b.snap.doc.items.find((i) => i.id === 'store')!
+  assert.deepEqual([now.x, now.y, now.text, now.facts], [store.x, store.y, store.text, { file: 'src/store.ts', change: 'changed' }])
+})
