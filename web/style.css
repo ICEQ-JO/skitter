@@ -1652,12 +1652,12 @@ dialog.cutter, dialog.compare { width: min(1200px, calc(100vw - 24px)); max-widt
 @media (max-width: 760px) { .sides { grid-template-columns: 1fr; } .sides figure { height: calc((100dvh - 200px) / 2); } }
 
 /* Play: screens joined by arrows, clicked through like the real thing. */
-.play { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; background: var(--canvas); color: var(--ink); outline: none; animation: arrive 0.18s; }
+.play { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; background: var(--canvas); color: var(--ink); outline: none; overflow: clip; animation: arrive 0.18s; }
 .play header { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--panel); box-shadow: var(--float); z-index: 1; }
 .play header b { flex: 1; overflow: hidden; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
 .play header button { min-height: 36px; min-width: 76px; }
 .play header .icon { display: grid; justify-content: end; }
-.play-stage { position: relative; flex: 1; min-height: 0; margin: 12px; overflow: hidden; }
+.play-stage { position: relative; flex: 1; min-height: 0; margin: 12px; overflow: clip; }
 .play-screen { position: absolute; left: 50%; top: 50%; visibility: hidden; overflow: hidden; background: var(--panel); box-shadow: var(--float); }
 .play-screen.on { visibility: visible; animation: arrive 0.18s; }
 .play-screen > iframe { display: block; width: 100%; height: 100%; border: 0; }

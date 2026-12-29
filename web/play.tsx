@@ -26,7 +26,10 @@ export function Player({ start, doc, where, v, lives, onClose }: Props) {
   const trail = path.filter(find)
   const now = trail.at(-1)
   const screen = now ? find(now) : undefined
-  loaded.current = [...loaded.current.filter((id) => id !== now && find(id)), ...(now ? [now] : [])].slice(-KEPT)
+  // Never in another order: a frame that is moved in the page loads again.
+  const had = loaded.current.filter(find)
+  const all = now && !had.includes(now) ? [...had, now] : had
+  loaded.current = all.length > KEPT ? all.filter((id) => id !== all.find((x) => x !== now)) : all
 
   const back = () => trail.length > 1 && (setNote(''), setPath(trail.slice(0, -1)))
   const go = (to: string | undefined, words = '') => {

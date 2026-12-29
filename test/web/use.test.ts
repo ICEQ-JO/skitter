@@ -1050,6 +1050,87 @@ describe('a person', { concurrency: 4 }, () => {
     await gone('.board.presenting')
   })
 
+  // ---------- play ----------
+
+  const app = (body: string) => `<style>body{margin:0;padding:32px;font:24px sans-serif;background:var(--surface);color:var(--fg)}input,button{display:block;font:inherit;margin:16px 0;padding:12px 24px}</style>${body}`
+  const tie = (from: string, to: string, label: string): Op => ({ op: 'arrow', arrow: { id: `${from}-${to}`, from, to, label } })
+  /** A real click on something in the screen that is up, wherever the screen was scaled to. */
+  const tapIn = async (page: Page, sel: string) => {
+    const f = await soon(async () => (await page.waitForSelector('.play-screen.on iframe'))!)
+    const spot = await soon(async () => {
+      const inner = await (await f.contentFrame())!.$eval(sel, (el) => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: innerWidth } })
+      const r = await f.evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width } })
+      const k = r.w / inner.w
+      return { x: r.x + inner.x * k, y: r.y + inner.y * k }
+    })
+    // It fades in, and takes no click before its page is there.
+    await new Promise((r) => setTimeout(r, 300))
+    await page.mouse.click(spot.x, spot.y)
+  }
+  const screens: Op[] = [
+    frame('home', 0, app('<h1>Home</h1><input name="who" placeholder="Your name"><button id="in">Log in →</button><button id="buy">Buy</button><p></p><script>document.querySelector("p").textContent = String(Math.random())</script>'), [390, 640]),
+    frame('welcome', 600, app('<h1>Welcome <output name="who"></output></h1><button id="out" data-go="Sign out">Leave</button>'), [390, 640]),
+    tie('home', 'welcome', 'Log in'), tie('welcome', 'home', 'Sign out'),
+  ]
+  const playing = async ({ page, see, gone, says, click, press }: Person, canvas: string) => {
+    await see('.item[data-id="welcome"]')
+    await click('.item[data-id="home"] .tag')
+    await click('.ui.bar button[title^="Click through"]')
+    await see('.play-screen.on iframe')
+    await says('.play header b', 'home')
+    const home = await (await page.$('.play-screen.on iframe'))!.contentFrame()
+    const loadedAs = await soon(async () => (await home!.$eval('p', (p) => p.textContent)) || assert.fail('not loaded'))
+    await tapIn(page, '#buy')
+    await says('.play > p', /Nothing leads anywhere from “Buy”/)
+    await tapIn(page, 'input')
+    await page.keyboard.type('Sam')
+    await tapIn(page, '#in')
+    await says('.play header b', 'welcome')
+    const shown = async () => (await (await page.$('.play-screen.on iframe'))!.contentFrame())!.$eval('output', (o) => o.textContent)
+    await soon(async () => assert.equal(await shown(), 'Sam'))
+    // Typing in a field must not slide the screen under the pointer.
+    assert.deepEqual(await page.$eval('.play-stage', (el) => [el.scrollLeft, el.scrollTop]), [0, 0])
+    await page.screenshot({ path: path.join(pictures, `${canvas}.png`) as `${string}.png` })
+    await click('.play header button:first-child')
+    await says('.play header b', 'home')
+    await tapIn(page, '#in')
+    await says('.play header b', 'welcome')
+    await press('Alt ArrowLeft')
+    await says('.play header b', 'home')
+    // Going back finds the screen as it was, not loaded again.
+    assert.equal(await (await (await page.$('.play-screen.on iframe'))!.contentFrame())!.$eval('p', (p) => p.textContent), loadedAs)
+    await tapIn(page, '#in')
+    await says('.play header b', 'welcome')
+    await tapIn(page, '#out')
+    await says('.play header b', 'home')
+    await tapIn(page, 'h1')
+    await press('Escape')
+    await gone('.play')
+    await soon(() => assert.equal(JSON.parse(file(canvas, 'values.json')).home.set.who, 'Sam'))
+  }
+  fs.mkdirSync(pictures, { recursive: true })
+
+  use('plays screens joined by arrows like an app', 'play', screens, (me) => playing(me, 'play'))
+  use('plays on a phone', 'play-phone', screens, async (me) => playing(me, 'play-phone'), { width: 390, height: 780, touch: true })
+
+  const word = (id: string, x: number, y: number, text: string) => box(id, x, y, { text, w: 200, h: 70 })
+  use('plays boxes drawn in sections, and a click on a box follows its arrow', 'play-boxes', [
+    { op: 'add', item: { id: 'first', type: 'section', title: 'First', x: 0, y: 0, w: 400, h: 600 } }, word('next', 100, 400, 'Next'), word('dead', 100, 200, 'Picture'),
+    { op: 'add', item: { id: 'second', type: 'section', title: 'Second', x: 600, y: 0, w: 400, h: 600 } }, word('done', 700, 400, 'Done'),
+    tie('next', 'second', ''),
+  ], async ({ page, see, gone, says, click }) => {
+    await see('[data-id=done]')
+    await click('.item[data-id="first"] .tag')
+    await click('.ui.bar button[title^="Click through"]')
+    await click('.play-screen.on [data-shape=dead] .item')
+    await says('.play > p', /from “Picture”/)
+    await page.screenshot({ path: path.join(pictures, 'play-boxes.png') as `${string}.png` })
+    await click('.play-screen.on [data-shape=next] .item')
+    await says('.play header b', 'Second')
+    await click('.play [aria-label="Stop playing"]')
+    await gone('.play')
+  })
+
   // ---------- who is here ----------
 
   use('lists the agents that were here, and goes to what one changed', 'crew', [box('a', 0, 0), box('far', 6000, 4000)], async ({ page, see, click, view }) => {

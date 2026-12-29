@@ -58,7 +58,8 @@ export function follow(doc: Doc, id: string, press: { words?: string; go?: strin
     const part = list.filter((w) => norm(w.label) && ` ${words} `.includes(` ${norm(w.label)} `)).sort((a, b) => norm(b.label).length - norm(a.label).length)[0]
     if (part) return part.to
   }
-  return !go && list.length === 1 && !list[0].label ? list[0].to : undefined
+  // An arrow that starts at one drawn box belongs to that box alone.
+  return !go && list.length === 1 && !list[0].label && list[0].from === id ? list[0].to : undefined
 }
 
 /** A click on a drawn shape: its own arrow, or else the arrow labelled like it. */

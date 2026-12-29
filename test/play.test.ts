@@ -42,4 +42,5 @@ test('boxes in a section are screens, and a shape follows its own arrow', () => 
   assert.equal(tap(doc, 'one', 'go'), 'two')
   assert.equal(tap(doc, 'one', 'help'), 'faq')
   assert.equal(tap(doc, 'one'), undefined)
+  assert.equal(tap({ ...doc, arrows: [arrow('go', 'inner')] }, 'one', 'help'), undefined)
 })
