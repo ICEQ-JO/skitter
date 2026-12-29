@@ -1,7 +1,7 @@
 // A box can hold a canvas. It shows it small, zooming into it takes you in, and zooming out brings you back.
 import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, Maximize2 } from 'lucide-react'
-import { allAt, canHold, dives, enterAt, fitted, FULL, goIn, goOut, leaving, nearness, paneOf, roomOf, type Eye } from '../src/dive.ts'
+import { allAt, canHold, crosses, dives, enterAt, fitted, FULL, goIn, goOut, leaving, nearness, paneOf, roomOf, type Eye } from '../src/dive.ts'
 import { inside as holds, type Rect } from '../src/geometry.ts'
 import type { Doc, Item, State } from '../src/types.ts'
 import { post, type Where } from './api.ts'
@@ -68,7 +68,7 @@ export function useDive(cam: Camera, world: React.RefObject<HTMLDivElement | nul
   now.current = current
   const [path] = useState<Step[]>(() => history.state?.dive ?? [])
   const out = useRef(leaving())
-  const me = useRef({ zoomed: false, busy: false, since: performance.now(), towards: '' })
+  const me = useRef({ zoomed: false, busy: false, since: performance.now(), towards: '', late: '', own: false })
 
   const view = () => cam.stage!.getBoundingClientRect()
   const spot = (canvas: string) => `${now.current.where.project}/${canvas}`
@@ -123,20 +123,24 @@ export function useDive(cam: Camera, world: React.RefObject<HTMLDivElement | nul
     const b = view()
     const leave = out.current(f, cam.k, allAt(roomOf(doc()), { w: b.width, h: b.height }), performance.now())
     if (performance.now() - m.since < 500) return
+    m.own = true
     if (leave && path.length) return queueMicrotask(() => back(undefined, { x: cam.x, y: cam.y, k: cam.k }))
     const i = itemAt(cam.toWorld(px, py))
     // A section with things on this canvas is zoomed into for those, not for what it holds.
-    const holding = i?.inner && i.inner !== now.current.where.canvas && canHold(i) && !(i.type === 'section' && all.some((o) => o !== i && holds(i, o))) && seen.get(at(now.current.where.project, i.inner))?.items.length
-    if (!i || !holding || f <= 1) return fade('', 0)
+    const holding = i?.inner && i.inner !== now.current.where.canvas && canHold(i) && !(i.type === 'section' && all.some((o) => o !== i && holds(i, o)))
+    if (!i || !holding || f <= 1) return (m.late = ''), fade('', 0)
     const full = enterAt(i, { w: b.width, h: b.height })
     const central = on(i, middle())
     m.towards = i.id
-    if (dives({ f, k: cam.k, at: full, middle: central })) return (m.busy = true), queueMicrotask(() => enter(i))
+    // On a slow computer the picture may come after they crossed the line, and towards a corner the middle does. Then the next step goes in.
+    if (crosses(f, cam.k, full)) m.late = i.id
+    if (!seen.get(at(now.current.where.project, i.inner!))?.items.length) return fade('', 0)
+    if (dives({ f, k: cam.k, at: full, middle: central, late: m.late === i.id })) return (m.busy = true), queueMicrotask(() => enter(i))
     fade(i.id, central && cam.k < full ? nearness(cam.k, full) : 0)
   }
   /** Anything else that moves the view ends the approach. */
   const changed = () => {
-    if (!me.current.zoomed && !me.current.busy && me.current.towards) (me.current.towards = ''), fade('', 0)
+    if (!me.current.zoomed && !me.current.busy && me.current.towards) (me.current.towards = me.current.late = ''), fade('', 0)
     me.current.zoomed = false
   }
 
@@ -166,8 +170,8 @@ export function useDive(cam: Camera, world: React.RefObject<HTMLDivElement | nul
     if (c.how === 'in') {
       const inner = roomOf(doc())
       eye = goIn(c.eye, c.pane, inner)
-      // Then what is inside comes to the middle.
-      after = () => cam.fly(inner, 56, 1.25)
+      // Then what is inside comes to the middle, unless they are zooming on by themselves already.
+      after = () => void (me.current.own || cam.fly(inner, 56, 1.25))
     } else {
       const i = find(c.id)
       if (i && c.how === 'at') eye = frame(i, 0.55)

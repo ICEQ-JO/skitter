@@ -72,6 +72,15 @@ const middle = async (page: Page, sel: string) => {
   const b = (await (await page.waitForSelector(sel))!.boundingBox())!
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
 }
+/** The same, once it no longer moves. */
+const still = async (page: Page, sel: string) => {
+  for (let was = await middle(page, sel); ; ) {
+    await wait(200)
+    const is = await middle(page, sel)
+    if (Math.hypot(is.x - was.x, is.y - was.y) < 1) return is
+    was = is
+  }
+}
 /** One notch of a mouse wheel with Ctrl held: -1 comes closer, 1 goes away. */
 async function notch(page: Page, at: { x: number; y: number }, way: -1 | 1) {
   await page.mouse.move(at.x, at.y)
@@ -134,7 +143,7 @@ describe('canvases inside boxes', { concurrency: 3 }, () => {
       await until(page, pay, -1, `${p}/payments`)
       assert.deepEqual(await crumbs(page), ['Shop'])
       // And further, into what is in there.
-      await until(page, await middle(page, '[data-id="refunds"]'), -1, `${p}/refunds`)
+      await until(page, await still(page, '[data-id="refunds"]'), -1, `${p}/refunds`)
       assert.deepEqual(await crumbs(page), ['Shop', 'Payments'])
       const centre = { x: 640, y: 400 }
       await until(page, centre, 1, `${p}/payments`)
@@ -166,6 +175,26 @@ describe('canvases inside boxes', { concurrency: 3 }, () => {
     for (const [was, is] of swaps) was.forEach((v, n) => assert.ok(Math.abs(v - is[n]) < 3, `${was} became ${is}`))
     // With less motion every change takes 1 ms, so a read in that moment would see the old place.
   }, { motion: true })
+
+  use('goes in all the same when the picture inside comes late, or when zooming towards a corner', 'late/shop', async (page) => {
+    const held: (() => void)[] = []
+    let slow = true
+    await page.setRequestInterception(true)
+    page.on('request', (r) => { const go = () => void r.continue(); slow && r.url().includes('/api/inner') ? held.push(go) : go() })
+    await page.reload()
+    const pay = await still(page, '[data-id="pay"]')
+    for (let n = 0; n < 14; n++) await notch(page, pay, -1)
+    assert.equal(await where(page), 'late/shop')
+    slow = false
+    for (const go of held) go()
+    await page.waitForSelector('[data-id="pay"] .inner-pic.some')
+    await until(page, pay, -1, 'late/payments')
+    await until(page, { x: 640, y: 400 }, 1, 'late/shop')
+    await page.keyboard.press('0')
+    await wait(500)
+    const b = (await (await page.waitForSelector('[data-id="pay"]'))!.boundingBox())!
+    await until(page, { x: b.x + 14, y: b.y + 14 }, -1, 'late/payments')
+  })
 
   use('does not go in by passing: a plain box, the space beside, moving about, or being close already', 'passing/shop', async (page) => {
     const cart = await middle(page, '[data-id="cart"]')
@@ -214,7 +243,7 @@ describe('canvases inside boxes', { concurrency: 3 }, () => {
     await page.waitForSelector('[data-id="cart"] .dive-sign')
     await page.keyboard.press('0')
     await wait(600)
-    await (await page.waitForSelector('[data-id="pay"] .dive-sign'))!.click()
+    await page.locator('[data-id="pay"] .dive-sign').click()
     await soon(async () => assert.equal(await where(page), 'menu/payments'))
     await settled()
     await page.waitForSelector('.crumbs button')
@@ -233,14 +262,14 @@ describe('canvases inside boxes', { concurrency: 3 }, () => {
     await soon(() => assert.deepEqual(saved('loop', 'shop').items.filter((i) => i.inner === 'payments').length, 2))
     await post('ops', { project: 'loop', canvas: 'payments', ops: [{ op: 'set', id: 'card', props: { inner: 'shop' } }] })
     // The copy lies on top of the first one, and leads to the same place.
-    await (await page.waitForSelector('[data-id="pay-2"] .dive-sign'))!.click()
+    await page.locator('[data-id="pay-2"] .dive-sign').click()
     await soon(async () => assert.equal(await where(page), 'loop/payments'))
     await settled()
-    await (await page.waitForSelector('[data-id="card"] .dive-sign'))!.click()
+    await page.locator('[data-id="card"] .dive-sign').click()
     await soon(async () => assert.equal(await where(page), 'loop/shop'))
     await settled()
     assert.deepEqual(await crumbs(page), ['Shop', 'Payments'])
-    await (await page.waitForSelector('[data-id="pay-2"] .dive-sign'))!.click()
+    await page.locator('[data-id="pay-2"] .dive-sign').click()
     await soon(async () => assert.equal(await where(page), 'loop/payments'))
     await settled()
     assert.equal((await crumbs(page)).length, 3)

@@ -229,7 +229,7 @@ describe('the chat', () => {
     await idle()
     await soon(() => assert.deepEqual(['Uno', 'Dos', 'Tres', 'New part'].filter((t) => texts().includes(`made ${t}`)).length, 4))
     await page.waitForSelector('.plan-row', { hidden: true })
-    assert.equal((await page.$$('.plan-n')).length, 0)
+    await soon(async () => assert.equal((await page.$$('.plan-n')).length, 0))
   })
 
   step('undoes what an older reply drew, and keeps the newer', async () => {

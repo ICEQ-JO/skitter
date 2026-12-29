@@ -40,10 +40,12 @@ export const enterAt = (box: Size, view: Size) => Math.min(7.5, FULL * Math.min(
 /** How far the approach has come, 0 to 1: the box fades to what is inside over the last part of the way. */
 export const nearness = (k: number, at: number) => Math.max(0, Math.min(1, (k / at - 0.7) / 0.3))
 
+/** This zoom by f, to k, went over the line where a box nearly fills the window. */
+export const crosses = (f: number, k: number, at: number) => f > 1 && k >= at && k / f < at
 /** One zoom by a person: by f, to k, towards a box. middle: the middle of the view is on that box. */
-export function dives({ f, k, at, middle }: { f: number; k: number; at: number; middle: boolean }) {
-  // Only a step that crosses the line goes in, so being there already, or a jump, never does.
-  return f > 1 && f < 2 && middle && k >= at && k / f < at
+export function dives({ f, k, at, middle, late = false }: { f: number; k: number; at: number; middle: boolean; late?: boolean }) {
+  // Being there already, or a jump, never goes in. late: they came over the line by zooming, but could not go in then.
+  return f > 1 && f < 2 && middle && k >= at && (late || crosses(f, k, at))
 }
 
 /** Zooming out, one gesture long. It leaves after real travel, past half of what shows the whole canvas. */

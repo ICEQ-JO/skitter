@@ -1049,7 +1049,7 @@ describe('a person', { concurrency: 4 }, () => {
     await two({ op: 'add', item: { id: 'there', type: 'section', title: 'There', x: 0, y: 0, w: 900, h: 700 } }, box('b', 60, 60), { op: 'add', item: { id: 'to-one', type: 'text', title: '', text: '[[window#Here]]', card: true, view: true, x: 60, y: 260, w: 700, h: 300 } })
     await page.reload()
     await click('[data-id="to-two"]')
-    await (await page.waitForSelector('button ::-p-text(Show live)'))!.click()
+    await page.locator('button ::-p-text(Show live)').click()
     await soon(() => assert.equal(one('window', 'to-two').view, true))
     await see('[data-id="to-two"] .window .pane .is-shape')
     await says('.window .is-shape .label', 'b')
