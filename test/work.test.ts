@@ -116,7 +116,7 @@ test('a worker cannot change what is not its own', async () => {
   work(b, { id: 'one' }, port)
   const id = thread(b, 'one')!.id
   await until(() => thread(b, 'one')!.busy, 'it runs')
-  assert.throws(() => agentOf.run(id, () => b.apply([{ op: 'del', ids: ['mine'] }], 'agent')), /stays as it is/)
+  assert.throws(() => agentOf.run(id, () => b.apply([{ op: 'del', ids: ['mine'] }], 'agent')), /cannot be changed/)
   await idle(b)
   assert.equal(box(b, 'mine').text, 'Keep this')
 })
