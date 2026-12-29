@@ -56,13 +56,17 @@ Other agents need the same command, `node /path/to/skitter/src/mcp.ts`. **Connec
 
 | Tool | Does |
 |---|---|
-| `list` | Projects and canvases |
+| `list` | All canvases, or the places on any of them where some words are written |
 | `read` | A short map of the canvas, or the full content of chosen sections and items, including text inside PDFs and Word files |
 | `write` | Adds frames, links, files and notes |
 | `diagram` | Draws a whole diagram of native, editable shapes from a few lines of text |
 | `edit` | Small find and replace edits, arrows, layout, and the project's look |
 | `see` | A screenshot, so the agent can check its work |
 | `changes` | What you changed since it last looked. Can wait for you |
+
+An agent can name a canvas without its project, such as `servers`, when only one canvas is called that.
+
+Agents like Claude Code also show ready-made asks as slash commands: `explain` a topic, `plan` a goal, `review` a canvas and pin questions on it, and organise `notes`. In Claude Code they are `/mcp__skitter__explain` and so on. The chat in Skitter does not have them.
 
 If you edit something the agent has not seen yet, its edit is refused and it is told what you changed.
 

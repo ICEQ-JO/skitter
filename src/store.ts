@@ -1339,6 +1339,13 @@ export class Store {
     for (const b of this.all()) for (const i of b.snap.doc.items) if (i.src && !/^https?:/.test(i.src)) await cachedText(this.assets(b.project), i.src)
   }
 
+  /** What can be read on a thing: its name, its text, what a frame shows and what a file holds. */
+  wordsIn(project: string, i: Item, html?: string) {
+    const kept = i.src && !/^https?:/.test(i.src) && path.join(this.dir, project, 'assets', '.text', `${path.basename(i.src)}.txt`)
+    const file = kept && fs.existsSync(kept) ? fs.readFileSync(kept, 'utf8').slice(0, 200_000) : ''
+    return [i.title, i.text, i.meta?.title, html?.replace(/<(script|style)\b[\s\S]*?<\/\1>|<[^>]*>/gi, ' '), file].filter(Boolean).join(' ').replace(/\s+/g, ' ')
+  }
+
   /** Find words anywhere: in every canvas, box, note, frame and thread title. */
   search(q: string, only?: Place) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
@@ -1348,13 +1355,9 @@ export class Store {
         if (only && (project !== only.project || canvas !== only.canvas)) continue
         const parts = areas(doc.items)
         const sections = doc.items.filter((i) => i.type === 'section')
-        const inFile = (i: Item) => {
-          const kept = i.src && path.join(this.assets(project), '.text', `${path.basename(i.src)}.txt`)
-          return kept && fs.existsSync(kept) ? fs.readFileSync(kept, 'utf8').slice(0, 200_000) : ''
-        }
         let n = 0
         for (const i of doc.items) {
-          const text = [i.title, i.text, i.meta?.title, html[i.id]?.replace(/<(script|style)\b[\s\S]*?<\/\1>|<[^>]*>/gi, ' '), inFile(i)].filter(Boolean).join(' ').replace(/\s+/g, ' ')
+          const text = this.wordsIn(project, i, html[i.id])
           const low = text.toLowerCase()
           if (!text || !words.every((w) => low.includes(w))) continue
           const at = Math.max(0, low.indexOf(words[0]) - 24)

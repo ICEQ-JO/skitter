@@ -36,7 +36,7 @@ export function parseDiagram(text: string): Parsed {
   const nodes = new Map<string, Node>()
   const out: Parsed = { nodes: [], links: [], groups: [], down: false }
   const node = (raw: string) => {
-    const id = idOf(raw) || fail(`"${raw}" is not a usable name`)
+    const id = idOf(raw) || fail(`"${raw}" is not a usable name. A name needs a letter or a number`)
     if (!nodes.has(id)) nodes.set(id, { id, text: raw.trim(), style: {}, explicit: false })
     return id
   }

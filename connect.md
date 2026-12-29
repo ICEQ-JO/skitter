@@ -25,6 +25,12 @@ Set up Skitter for me and connect yourself to it. It is a free canvas we can bot
 
 You do not need to start the app. The MCP server starts it when it is not running. There is no account or key, and everything stays on this computer.
 
+## Using it
+
+- `list` with `find` searches what is written on every canvas. Use it instead of reading them one by one.
+- A canvas is `project/canvas`. The name alone works when only one canvas has it.
+- The server has prompts for people: `explain`, `plan`, `review` and `notes`. Many agents show them as slash commands.
+
 ## Where each agent keeps it
 
 Replace `/full/path` with the real one.

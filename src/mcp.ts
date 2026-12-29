@@ -7,6 +7,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import about from '../package.json' with { type: 'json' } // built in: the desktop app copies this file out alone
 import { guide } from './guide.ts'
+import { prompts } from './prompts.ts'
 import { ARRANGE, COLORS, FILLS, SHAPES } from './types.ts'
 
 const ROOT = path.join(import.meta.dirname, '..')
@@ -50,14 +51,18 @@ async function call(name: string, data: object = {}) {
 const server = new McpServer({ name: 'skitter', version: about.version }, { instructions: guide(BASE) })
 const canvas = z.string().describe('"project/canvas"')
 const ids = z.array(z.string()).optional()
-const look = { readOnlyHint: true }
+// What a client may do without asking. Nothing here reaches further than the canvases, but for links and their pictures.
+const look = { readOnlyHint: true, idempotentHint: true, openWorldHint: false }
+const make = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 const arrows = z.array(z.string()).optional().describe('"from > to" or "from > to: label (dashed red)", by id')
 
-server.registerTool('list', { description: 'List projects and their canvases.', annotations: look }, () => call('list'))
-server.registerTool('read', { description: 'Without ids: a short outline, or a map if the canvas is big. With ids: what is in a section, the full HTML of a frame, or the text of a PDF or document. id "design" is the project design.css.', inputSchema: { canvas, ids }, annotations: look }, (a) => call('read', a))
+server.registerTool('list', { title: 'List or search canvases', description: 'List all canvases. With find, search what is written on all of them: use it instead of reading them one by one.', inputSchema: { find: z.string().optional().describe('key words, and other words for them. Places with the most come first') }, annotations: look }, (a) => call('list', a))
+server.registerTool('read', { title: 'Read a canvas', description: 'Without ids: a short outline, or a map if the canvas is big. With ids: what is in a section, the full HTML of a frame, or the text of a PDF or document. id "design" is the project design.css.', inputSchema: { canvas, ids }, annotations: look }, (a) => call('read', a))
 server.registerTool(
   'write',
   {
+    title: 'Add to a canvas',
+    annotations: { ...make, destructiveHint: true, openWorldHint: true },
     description: 'Add items, or replace a frame by reusing its id. Each item has one of: html, url, file, text.',
     inputSchema: {
       canvas,
@@ -72,6 +77,7 @@ server.registerTool(
           html: z.string().optional().describe('body content only: <style>, markup, <script>'),
           big: z.boolean().optional().describe('text as a canvas heading, not a note'),
           text: z.string().optional().describe('sticky note'),
+          color: z.enum(COLORS).optional().describe('of a note'),
           x: z.number().optional(),
           y: z.number().optional(),
         }),
@@ -84,7 +90,9 @@ server.registerTool(
 server.registerTool(
   'diagram',
   {
-    description: 'Draw a diagram as native shapes the user can move, edit and rewire. Laid out for you. Reuse names of items already on the canvas to link to or restyle them.',
+    title: 'Draw a diagram',
+    annotations: make,
+    description: 'Draw a diagram as native shapes the user can move, edit and rewire. Laid out for you. Reuse names of items already on the canvas to link to or restyle them, and of a section to add cards to it.',
     inputSchema: {
       canvas,
       text: z.string().describe(`one node, arrow or group per line. Style goes in "(…)". Shapes: ${SHAPES.join(' ')}. Colors: ${COLORS.join(' ')}. Fills: ${FILLS.join(' ')}. Lines: dashed dotted thick curve straight elbow`),
@@ -101,6 +109,8 @@ server.registerTool(
 server.registerTool(
   'edit',
   {
+    title: 'Change a canvas',
+    annotations: { ...make, destructiveHint: true },
     description: 'Change things in place. find must match the frame source exactly once. An arrow is addressed as "a > b".',
     inputSchema: {
       canvas,
@@ -120,7 +130,9 @@ server.registerTool(
   },
   (a) => call('edit', a),
 )
-server.registerTool('see', { description: 'Screenshot of one item, several, or the whole canvas (no ids). Also shows pictures the user gave in the chat, by file name.', inputSchema: { canvas, ids }, annotations: look }, (a) => call('see', a))
-server.registerTool('changes', { description: 'What the user changed since you last looked. Set wait to pause until they do something.', inputSchema: { canvas, wait: z.number().min(0).max(55).optional().describe('seconds') }, annotations: look }, (a) => call('changes', a))
+server.registerTool('see', { title: 'Screenshot', description: 'Screenshot of one item, several, or the whole canvas (no ids). Also shows pictures the user gave in the chat, by file name.', inputSchema: { canvas, ids }, annotations: look }, (a) => call('see', a))
+server.registerTool('changes', { title: 'What changed', description: 'What the user changed since you last looked. Set wait to pause until they do something.', inputSchema: { canvas, wait: z.number().min(0).max(55).optional().describe('seconds') }, annotations: { ...look, idempotentHint: false } }, (a) => call('changes', a))
+
+prompts(server)
 
 await server.connect(new StdioServerTransport())

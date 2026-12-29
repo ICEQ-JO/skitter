@@ -2,6 +2,13 @@
 
 What people will notice in each version. The newest is first.
 
+## Next
+
+- **Agents can search all your canvases.** Ask where you wrote something, and an agent looks on every canvas in one go.
+- Agents make fewer mistakes with canvas names. A name without its project works when only one canvas has it, and a wrong name gets the close ones back.
+- When an agent adds a card to a group that is there already, it goes into that section, not into a second one beside it.
+- Ready-made asks for agents that show them as commands: explain, plan, review and organise notes.
+
 ## 0.9.0, 27 December 2026
 
 - **Show only some cards.** Under **Facts**, pick a value, such as owner: Sam. Those cards stand out and the others fade, until you press **Show all**. Only you see it, and nothing changes on the canvas. Dates are now shown short, like 31 Jan, and one that has gone by is marked until the card is done.

@@ -671,6 +671,9 @@ export function remove(b: Board, id: string, port: number) {
   b.push('user', [])
 }
 
+/** The canvas an agent of the chat is working on, while it answers. */
+export const boardOf = (agent: string) => turns.get(agent)?.board
+
 /** An agent may still call its canvas by the name it had before a copy was made, or before the copy took its place. Its own canvas is the one it works on. */
 export function homeOf(agent: string, project: string, canvas: string) {
   const b = turns.get(agent)?.board
