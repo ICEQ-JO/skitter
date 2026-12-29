@@ -39,6 +39,8 @@ export type Item = {
   paint?: string
   column?: { board: string; by: string; is: string }
   plan?: string // stands for a part that is not made yet: the message whose plan it belongs to
+  // A card with a job, which an agent does when a person presses Run. made: what came out of it. fed: stands for what it worked from.
+  job?: { made?: string[]; fed?: string }
   // Presenting. Only on what names a stop.
   turn?: number // its place, when people changed the order
   skip?: boolean // left out of the talk, or put in when false
@@ -106,6 +108,8 @@ export type Chat = {
   from?: { chat: string; msg: string } // copied from that thread: the last message they share
   unnamed?: boolean // takes its name from the next thing that is said
   fork?: { session: string; after?: string; before?: string } // the agent has not made its own copy yet
+  job?: string // the thread of a worker, by its id. Not in the list of threads
+  waits?: boolean // a worker whose turn comes after others
   way?: { in: string; n: number; of: number } // works for one message in that thread, and is never shown as a thread
 }
 

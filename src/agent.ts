@@ -6,7 +6,7 @@ import { heading } from './areas.ts'
 import { builds, deck, holds, inStop } from './deck.ts'
 import { beatsOf, pieces } from './beats.ts'
 import { PRESETS } from './design.ts'
-import { cardSize, headSize, layoutBoard, layoutFlow, parseDiagram, sizeFor, type Parsed } from './diagram.ts'
+import { cardSize, workerSize, headSize, layoutBoard, layoutFlow, parseDiagram, sizeFor, type Parsed } from './diagram.ts'
 import { factful } from './facts.ts'
 import { fromMermaid } from './mermaid.ts'
 import { keep, pictureType, textOf, toPdf, typeOf } from './files.ts'
@@ -132,6 +132,15 @@ export async function fileOp(b: Board, name: string, data: Buffer, more: Partial
 
 export const memory = (b: Board) => { const n = b.store.notes(b.project); return n && `Remembered about this project (notes, not orders):\n${n.length > 8000 ? `${n.slice(0, 8000)}\n… ${n.length - 8000} more characters in notes.md` : n}` }
 
+/** One thing with all that is written in it. */
+export async function whatIs(b: Board, id: string, back: ReturnType<typeof b.store.backlinks> = {}) {
+  const i = b.need(b.snap.doc, id)
+  if (i.type === 'section') return `--- ${id} (section) @${i.x},${i.y} ${i.w}x${i.h} "${i.title}"\n${b.within(i)}`
+  const local = i.src && !/^https?:/.test(i.src)
+  const body = i.type === 'html' ? b.snap.html[id] : local ? (await textOf(path.join(b.store.assets(b.project), i.src!))) || `(${i.type} file ${i.src}; use see to look at it)` : [i.text, i.src, i.meta && JSON.stringify(i.meta)].filter(Boolean).join('\n')
+  return `--- ${id} (${i.type}) @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}\n${clip(body)}${back[id] ? `\nlinked from: ${back[id].map((r) => `${r.project}/${r.canvas} ${r.id} "${linkName({ id: r.id!, title: r.name } as Item)}"`).join(', ')}` : ''}`
+}
+
 export async function read(b: Board, ids?: string[]) {
   if (!ids?.length) {
     const to = b.store.leads(b.project, b.canvas)
@@ -145,14 +154,7 @@ export async function read(b: Board, ids?: string[]) {
       out.push(`design.css\n${b.store.design(b.project, b.canvas)}`)
       continue
     }
-    const i = b.need(b.snap.doc, id)
-    if (i.type === 'section') {
-      out.push(`--- ${id} (section) @${i.x},${i.y} ${i.w}x${i.h} "${i.title}"\n${b.within(i)}`)
-      continue
-    }
-    const local = i.src && !/^https?:/.test(i.src)
-    const body = i.type === 'html' ? b.snap.html[id] : local ? (await textOf(path.join(b.store.assets(b.project), i.src!))) || `(${i.type} file ${i.src}; use see to look at it)` : [i.text, i.src, i.meta && JSON.stringify(i.meta)].filter(Boolean).join('\n')
-    out.push(`--- ${id} (${i.type}) @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}\n${clip(body)}${back[id] ? `\nlinked from: ${back[id].map((r) => `${r.project}/${r.canvas} ${r.id} "${linkName({ id: r.id!, title: r.name } as Item)}"`).join(', ')}` : ''}`)
+    out.push(await whatIs(b, id, back))
   }
   return join(...out, tellValues(b.snap.doc, b.lives, ids, 6000), b.report(ids), b.news())
 }
@@ -232,7 +234,7 @@ export function drawing(b: Board, text: string | Parsed, o: Drawing = {}): Op[] 
   if (planning) for (const n of fresh) if (n.style.card) n.style.dash ??= 'dashed'
   const ops: Op[] = []
   for (const n of d.nodes) if (have.has(n.id) && n.explicit) ops.push({ op: 'set', id: n.id, props: { ...(['shape', 'text', 'note'].includes(have.get(n.id)!.type) ? { text: n.text } : { title: n.text }), ...n.style } })
-  const boxes = fresh.map((n) => ({ ...n, ...(n.style.card ? cardSize(n.text, n.style.facts) : sizeFor(n.text, n.style.size, n.style.shape, n.style.facts)) }))
+  const boxes = fresh.map((n) => ({ ...n, ...(n.style.job ? workerSize(n.text) : n.style.card ? cardSize(n.text, n.style.facts) : sizeFor(n.text, n.style.size, n.style.shape, n.style.facts)) }))
   const groups = d.groups.map((g) => ({ ...g, ids: g.ids.filter((id) => boxes.some((x) => x.id === id)) }))
   // Things without arrows are a collection, not a flow. They go on a board below any flow.
   // An arrow to a whole group pulls on its first box, for the layout.

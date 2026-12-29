@@ -7,6 +7,7 @@ import path from 'node:path'
 import * as agent from './agent.ts'
 import * as chat from './chat.ts'
 import * as versions from './versions.ts'
+import * as work from './work.ts'
 import { active, LINK } from './desktop.ts'
 import { PRESETS } from './design.ts'
 import { keep, MIME, pictureType } from './files.ts'
@@ -251,6 +252,8 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       case 'version-bring': versions.bring(board, String(d.token), String(d.version)); return json({ ok: true })
       case 'version-rename': versions.rename(board, d.name); return json({ ok: true })
       case 'chat-rename': chat.rename(board, d.chat, d.title); return json({ ok: true })
+      case 'work': return json(work.work(board, d, PORT))
+      case 'work-stop': work.halt(board, d.id, PORT); return json({ ok: true })
       case 'chat-delete': chat.remove(board, d.chat, PORT); return json({ ok: true })
     }
     json({ error: 'not found' }, 404)

@@ -258,6 +258,26 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .in-person { align-items: end; }
 .in-person .label { width: 150%; margin: 0 -25%; padding: 0; min-height: 36px; }
 
+.words.has-job { place-items: start; padding: 6px 0 48px; }
+.words.has-job .label { width: 100%; }
+.words.has-job .label:empty::before { content: attr(data-hint); color: var(--soft); }
+.worker-foot { position: absolute; display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 8px; font-size: 14px; pointer-events: none; }
+.worker-foot button { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border-radius: 8px; font: inherit; font-weight: 560; color: var(--ink); white-space: nowrap; }
+.worker-foot svg { width: 15px; height: 15px; flex: none; }
+.worker-foot .run { background: var(--ink); color: var(--canvas); }
+.worker-foot .run:hover:not(:disabled) { background: color-mix(in oklab, var(--ink) 86%, var(--canvas)); }
+.worker-foot .run:disabled { opacity: 0.35; }
+.worker-foot :is(.run.quiet, .run.halt), .worker-foot :is(.run.quiet, .run.halt):hover:not(:disabled) { background: var(--raise); color: var(--ink); }
+.worker-foot .say { flex: 0 1 auto; min-width: 0; padding: 0 7px; display: inline-flex; align-items: center; gap: 6px; font-weight: 450; color: var(--soft); }
+.worker-foot .say span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.worker-foot button.say:hover { color: var(--ink); }
+.worker-foot.is-bad .say { color: var(--c-red); }
+.worker-foot .more { margin-left: auto; padding: 0 7px; color: var(--soft); }
+.worker-foot .more:hover { background: var(--raise); color: var(--ink); }
+.worker-foot .turn { animation: worker-turn 1.1s linear infinite; }
+@keyframes worker-turn { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .worker-foot .turn { animation: none; } }
+
 .is-section .body { border: 1.5px solid color-mix(in oklab, var(--c) 60%, var(--canvas)); border-radius: 10px; background: color-mix(in oklab, var(--c) 5%, transparent); }
 .is-section { pointer-events: none; }
 .is-section .tag { --s: min(var(--ik), 2.6); transform: scale(var(--s)); max-width: calc(100% / var(--s)); pointer-events: auto; padding: 0 2px 7px; font-size: 14px; font-weight: 550; color: var(--ink); cursor: default; white-space: normal; text-wrap: balance; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

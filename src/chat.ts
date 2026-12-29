@@ -8,8 +8,9 @@ import { heading, nameOf } from './areas.ts'
 import { draft } from './draft.ts'
 import { agentOf, Oops, type Board, type Snap } from './store.ts'
 import { open, type Heard, type Say, type Start, type Talk } from './talk.ts'
+import { madeBy, mouths } from './job.ts'
 import { baseOf } from './names.ts'
-import { EFFORTS, type Brain, type Chat, type Effort, type Item, type Msg, type Said } from './types.ts'
+import { EFFORTS, type Brain, type Chat, type Effort, type Item, type Msg, type Op, type Said } from './types.ts'
 import { carryFiles, moment, nameFor, snapAt } from './versions.ts'
 import { bounds, hits, type Rect } from './geometry.ts'
 import { begun, build, openPlan, PLAN, planned, waits } from './plan.ts'
@@ -19,13 +20,19 @@ export const available = () => brains().some((b) => b.here)
 const WORDS: Record<string, string> = { list: 'Looking around', read: 'Reading the canvas', write: 'Designing', diagram: 'Drawing a diagram', edit: 'Editing', see: 'Checking how it looks', changes: 'Checking your changes', WebSearch: 'Searching the web', WebFetch: 'Reading a page' }
 
 type Pick = { brain?: string; model?: string; effort?: string }
-export type Ask = Pick & { chat?: string; text?: string; about?: string[]; pick?: string; marks?: string[]; pics?: string[]; now?: boolean; ways?: number; plan?: boolean; go?: string; re?: string; careful?: boolean }
-type Waiting = Said & { id: string }
+export type Ask = Pick & { chat?: string; text?: string; about?: string[]; pick?: string; marks?: string[]; pics?: string[]; now?: boolean; ways?: number; plan?: boolean; go?: string; re?: string; careful?: boolean; feed?: string }
+/** feed: what a worker is told instead of the canvas. It is not kept with the thread. */
+type Waiting = Said & { id: string; feed?: string }
 
 /** One turn: from what was said until the agent is done. */
-type Turn = { board: Board; chat: Chat; said: Said; reply: Msg; had: Set<string>; rev: number; seen: number; t0: number; tool: string; written: string; sketched: number; stopped: boolean; end(): void }
+type Turn = { board: Board; chat: Chat; said: Waiting; reply: Msg; had: Set<string>; rev: number; seen: number; t0: number; tool: string; written: string; sketched: number; stopped: boolean; end(): void }
 /** An agent that is open. It stays so for a while after a turn, because starting it again takes time. */
 type Live = { talk: Talk; how: string; at: number; idle?: NodeJS.Timeout; steering: Map<string, Waiting> }
+
+/** Workers: who waits for a thread to be done, and what its run works from. */
+export const ended = new Map<string, (ok: boolean) => void>()
+const fedBy = new Map<string, string>()
+export const mark = (chat: string, fed: string) => void fedBy.set(chat, fed)
 
 const live = new Map<string, Live>()
 const turns = new Map<string, Turn>()
@@ -89,10 +96,10 @@ function hear(b: Board, a: Ask): Waiting {
   const text = String(a.text ?? '').trim() || (marks.length === 1 ? marks[0].text ?? '' : marks.length ? `Do my ${marks.length} marks` : pics.length ? 'Look at this' : '')
   if (!text) throw new Oops('Write a message first.')
   const about = (a.about ?? []).filter((id) => b.snap.doc.items.some((i) => i.id === id))
-  return { id: randomUUID(), text, ...(about.length && { about }), ...(pics.length && { pics }), ...(a.pick && { pick: String(a.pick).slice(0, 400) }), ...(marks.length && { marks: marks.map((m) => ({ id: m.id, text: m.text ?? '', on: m.quote || m.el || m.on })) }), ...(a.re && { re: a.re }), ...(a.careful && { careful: true }), ...(a.go ? { go: String(a.go) } : a.plan && { plan: true }) }
+  return { id: randomUUID(), text, ...(about.length && { about }), ...(pics.length && { pics }), ...(a.pick && { pick: String(a.pick).slice(0, 400) }), ...(marks.length && { marks: marks.map((m) => ({ id: m.id, text: m.text ?? '', on: m.quote || m.el || m.on })) }), ...(a.feed && { feed: a.feed }), ...(a.re && { re: a.re }), ...(a.careful && { careful: true }), ...(a.go ? { go: String(a.go) } : a.plan && { plan: true }) }
 }
 
-function begin(b: Board, title: string) {
+export function begin(b: Board, title: string) {
   const chat: Chat = { id: randomUUID(), title: title.slice(0, 48), msgs: [], at: Date.now() }
   b.side.chats.unshift(chat)
   return chat
@@ -106,8 +113,11 @@ function choose(chat: Chat, a: Pick) {
   Object.assign(chat, { brain, model: a.model || undefined, effort: EFFORTS.includes(a.effort as Effort) ? a.effort : undefined })
 }
 
+const wayOf = (chat: Chat) => chat.way && `You are one of ${chat.way.of} agents that each draw their own answer to this at the same moment. They stand side by side, and the user keeps one. Yours is number ${chat.way.n}: take the ${['most obvious and clearest', 'boldest and least expected', 'simplest, with the fewest parts'][chat.way.n - 1]} approach, so they really differ. Give it one heading: the subject, a colon, and two to four plain words that say what is different about yours, like "Login flow: who does what". End every id with "-${chat.way.n}". Add new things only: what was there before cannot be changed. Reply with one short sentence.`
+
 /** The words that go to the agent, with what it needs to know around them. */
-function words(b: Board, chat: Chat, said: Said, first: boolean) {
+function words(b: Board, chat: Chat, said: Waiting, first: boolean) {
+  if (said.feed) return `<context>\n${[`Canvas: ${b.name}`, said.feed, wayOf(chat)].filter(Boolean).join('\n')}\n</context>\n\n${said.text}`
   const known = first || chat.fork
   const context = [
     `Canvas: ${b.name}`,
@@ -120,7 +130,7 @@ function words(b: Board, chat: Chat, said: Said, first: boolean) {
     unpicked(b, chat),
     first ? `${memory(b)}\n\n${b.outline()}\n\ndesign.css:\n${b.store.design(b.project, b.canvas)}` : chat.fork ? b.outline() : agentOf.run(chat.id, () => b.news()),
     said.marks?.length && !first && b.marks(said.marks.map((m) => m.id)),
-    chat.way && `You are one of ${chat.way.of} agents that each draw their own answer to this at the same moment. They stand side by side, and the user keeps one. Yours is number ${chat.way.n}: take the ${['most obvious and clearest', 'boldest and least expected', 'simplest, with the fewest parts'][chat.way.n - 1]} approach, so they really differ. Give it one heading: the subject, a colon, and two to four plain words that say what is different about yours, like "Login flow: who does what". End every id with "-${chat.way.n}". Add new things only: what was there before cannot be changed. Reply with one short sentence.`,
+    wayOf(chat),
     aboutPlan(b, chat, said),
     first && chat.msgs.length > 0 && `Earlier in this conversation:\n${recap(chat)}`,
   ].filter(Boolean)
@@ -145,7 +155,8 @@ const recap = (c: Chat) => c.msgs.map((m) => `${m.role === 'user' ? 'User' : 'Ag
 function run(b: Board, chat: Chat, said: Waiting, port: number) {
   const reply: Msg = { id: randomUUID(), role: 'agent', text: '', steps: [], at: Date.now(), brain: chat.brain, ...(chat.model && { model: chat.model }), ...(chat.effort && { effort: chat.effort }) }
   const prompt = (first: boolean): Say => ({ id: said.id, text: words(b, chat, said, first), ...(said.pics && { pics: said.pics.map((n) => ({ mime: MIME[path.extname(n)], data: fs.readFileSync(picture(b, n)).toString('base64') })) }) })
-  const mine = { ...said, role: 'user' as const, at: Date.now() }
+  const { feed: _, ...kept } = said
+  const mine = { ...kept, role: 'user' as const, at: Date.now() }
   const turn: Turn = { board: b, chat, said, reply, had: new Set(b.snap.doc.items.map((i) => i.id)), rev: b.side.rev, seen: b.side.rev, t0: Date.now(), tool: '', written: '', sketched: 0, stopped: false, end: () => {} }
   turns.set(chat.id, turn)
   if (!chat.way) moment(b, said.id)
@@ -299,6 +310,7 @@ function finish(t: Turn, port: number) {
   b.plans.delete(chat.id)
   b.careful.delete(chat.id)
   if (!said.go) stamp(b, chat, reply, fresh.filter((i) => i.type === 'shape'), said.plan)
+  if (chat.job) delivered(b, chat, fresh.map((i) => i.id), !!said.feed && !reply.error && !reply.stopped)
   b.settle(reply.id, mine.length > 0, UNDOS)
   const l = live.get(chat.id)
   if (chat.queue?.length && (t.stopped || reply.error)) chat.held = true
@@ -307,7 +319,25 @@ function finish(t: Turn, port: number) {
   b.pushDraft({ chat: chat.id, items: [], arrows: [], html: {} })
   if (chat.way) return gathered(b, chat.way.in, port)
   b.store.tell(b)
+  over(chat, !reply.error && !reply.stopped)
   next(b, chat, port)
+}
+
+function over(chat: Chat, ok: boolean) {
+  ended.get(chat.id)?.(ok)
+  ended.delete(chat.id)
+}
+/** What a worker made hangs on it, so the next one knows where to look. */
+function delivered(b: Board, chat: Chat, ids: string[], done: boolean, instead = false) {
+  const w = b.snap.doc.items.find((i) => i.id === chat.job && i.job)
+  if (w) {
+    const made = [...new Set([...(instead ? [] : madeBy(b.snap.doc, w).map((i) => i.id)), ...ids])]
+    const tied = b.snap.doc.arrows.some((a) => a.from === w.id && made.includes(a.to as string))
+    if (made.length && !tied) agentOf.run(chat.id, () => b.apply(mouths(b.snap.doc, made).map((to): Op => ({ op: 'arrow', arrow: { from: w.id, to } })), 'agent'))
+    const fed = done ? fedBy.get(chat.id) : w.job!.fed
+    b.fill(w.id, { job: { made, ...(fed && { fed }) } })
+  }
+  if (!chat.way) b.unfence(chat.id)
 }
 
 /** The cards an agent drew as a plan, or added to one that is still open, belong to it from now on. */
@@ -490,7 +520,8 @@ function split(b: Board, chat: Chat, said: Waiting, of: number, port: number) {
   }))
   const reply: Msg = { id: randomUUID(), role: 'agent', text: '', at: Date.now(), brain: chat.brain, ...(chat.model && { model: chat.model }), ...(chat.effort && { effort: chat.effort }), ways: ways.map((w) => ({ chat: w.id, busy: true, ids: [] })) }
   moment(b, said.id)
-  chat.msgs.push({ ...said, role: 'user', at: Date.now() }, reply)
+  const { feed: _, ...kept } = said
+  chat.msgs.push({ ...kept, role: 'user', at: Date.now() }, reply)
   Object.assign(chat, { busy: true, status: 'Drawing side by side', at: Date.now() })
   b.side.chats.push(...ways)
   for (const w of ways) b.fence(w.id)
@@ -546,6 +577,8 @@ function gathered(b: Board, id: string, port: number) {
   if (chat.queue?.length && (msg.stopped || msg.error)) chat.held = true
   show(b, chat)
   b.store.tell(b)
+  // What builds on it has to wait until one is kept.
+  over(chat, false)
   next(b, chat, port)
 }
 
@@ -611,6 +644,7 @@ export function keep(b: Board, d: { chat: string; way: string }, port: number) {
   gone.set(msg.id, { board: b, had, without: b.snap, msg: before, ways, was: memoryOf(chat) })
   // Its agent knows what it drew, so it goes on with the thread. If something else was said since, the thread's own agent does.
   if (kept && chat.msgs.at(-1) === msg && !chat.busy) Object.assign(chat, { session: undefined, fork: undefined, full: undefined }, memoryOf(kept))
+  if (chat.job) delivered(b, chat, mine.ids, true, true)
   if (reply && b.shadows.has(reply.id)) b.renameShadow(reply.id, msg.id), b.settle(msg.id, true, UNDOS), (msg.undo = true)
   Object.assign(msg, { kept: d.way, back: true })
   for (const w of ways) lose(b, w)

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, Circle, Cloud, CornerDownRight, Cylinder, Diamond, FileUp, Hexagon, Link, Monitor, Presentation, Slash, Smartphone, Spline, Square, SquareRoundCorner, Triangle, UserRound, X } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Circle, Cloud, Cog, CornerDownRight, Cylinder, Diamond, FileUp, Hexagon, Link, Monitor, Presentation, Slash, Smartphone, Spline, Square, SquareRoundCorner, Triangle, UserRound, X } from 'lucide-react'
 import { COLORS, FILLS, type Arrow, type ArrowStyle, type Item, type ShapeKind } from '../src/types.ts'
 import { AddPicture } from './pictures.tsx'
 import { post, type Where } from './api.ts'
@@ -71,7 +71,7 @@ export function StyleBar({ kinds, look, set, open, setOpen }: { kinds: Set<strin
 }
 
 /** Everything that can be put on a canvas or done to it with the pointer, by name. The rail only keeps what is used most. */
-export function InsertMenu({ onLink, onFiles, onFrame, onShape, tools }: { onLink: (url: string) => void; onFiles: () => void; onFrame: (w: number, h: number, t: string) => void; onShape: (k: ShapeKind) => void; tools: { name: string; keys: string; icon: ReactNode; on: boolean; run: () => void }[] }) {
+export function InsertMenu({ onLink, onFiles, onFrame, onShape, onWorker, tools }: { onLink: (url: string) => void; onFiles: () => void; onFrame: (w: number, h: number, t: string) => void; onShape: (k: ShapeKind) => void; onWorker: () => void; tools: { name: string; keys: string; icon: ReactNode; on: boolean; run: () => void }[] }) {
   const [bad, setBad] = useState(false)
   return (
     <div className="ui popover insert" role="dialog" aria-label="Add">
@@ -79,6 +79,8 @@ export function InsertMenu({ onLink, onFiles, onFrame, onShape, tools }: { onLin
       <div className="add-shapes">{SHAPE_ICONS.map(([k, label, icon]) => <button key={k} onClick={() => onShape(k)}>{icon}{label}</button>)}</div>
       <h3>Tools</h3>
       <div className="add-tools">{tools.map((t) => <button key={t.name} aria-pressed={t.on} onClick={t.run}>{t.icon}{t.name}<kbd>{t.keys}</kbd></button>)}</div>
+      <h3>Work</h3>
+      <button onClick={onWorker}><Cog />Worker<span>A box with a job. Point arrows at it and press Run</span><kbd>W</kbd></button>
       <h3>From somewhere else</h3>
       <form onSubmit={(e) => {
         e.preventDefault()

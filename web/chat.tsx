@@ -45,7 +45,8 @@ type Props = Asking & {
 export function ChatPanel(p: Props) {
   const { where, ready, blank, docked, setDocked, open, setOpen } = p
   useStore()
-  const chats = p.chats.filter((c) => !deleting.has(c.id))
+  // The thread of a worker is opened from the worker.
+  const chats = p.chats.filter((c) => !deleting.has(c.id) && (!c.job || c.id === open))
   const chat = chats.find((c) => c.id === open)
   const [listing, setListing] = useState(false)
   const [editing, setEditing] = useState<string | null>(null) // a sent message, or one that waits

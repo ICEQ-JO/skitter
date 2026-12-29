@@ -25,6 +25,7 @@ function options(s: string, forLink: boolean): { rest: string; style: Record<str
     else if (forLink && has(LINES, w)) style.line = w
     else if (!forLink && has(SHAPES, w)) style.shape = w
     else if (!forLink && has(FILLS, w)) style.fill = w
+    else if (!forLink && w === 'worker') Object.assign(style, { job: {}, card: true, clean: true, font: 'clean' })
     else if (!forLink && w === 'big') style.size = 32
     else if (!forLink && w === 'small') style.size = 16
     else return { rest: s.trim(), style: {} } // ordinary words in brackets
@@ -117,6 +118,9 @@ export function headSize(text: string, size = 52) {
 export const CARD = 270
 /** Room for the line of facts under the words. */
 export const FACTS = 26
+/** The row under a worker's words: Run, and how it stands. */
+export const FOOT = 48
+export const workerSize = (text: string) => { const { h } = cardSize(text); return { w: 300, h: Math.max(110, h + FOOT) } }
 export function cardSize(text: string, facts?: Facts) {
   const [name, ...rest] = text.split('\n')
   const lines = (s: string, px: number) => Math.max(1, Math.ceil((wide(s) * px) / (CARD - 40)))

@@ -25,6 +25,7 @@ import { choosing, WayTags } from './chat/ways.tsx'
 import { FactsPanel, OnlyPill, type Only } from './facts.tsx'
 import { Crew, goToMate } from './crew.tsx'
 import { Asks } from './asks.tsx'
+import { workerActions, Workers } from './workers.tsx'
 import { asBefore, SuggestTags, useOlder } from './suggested.tsx'
 import { goVersion, useVersion, Versions } from './versions.tsx'
 import { baseOf } from '../src/names.ts'
@@ -710,10 +711,25 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       else r.x = c.x - w / 2 + d
     }
     const item = shapeItem(r, like ?? brush('shape'), k)
+    if (like?.job) item.job = {}, item.card = true
     const v = cam.view()
     if (r.x < v.x || r.y < v.y || r.x + w > v.x + v.w || r.y + h > v.y + v.h) cam.fly({ x: Math.min(r.x, from.x), y: Math.min(r.y, from.y), w: Math.max(r.x + w, from.x + from.w) - Math.min(r.x, from.x), h: Math.max(r.y + h, from.y + from.h) - Math.min(r.y, from.y) }, 120, cam.k)
     return add(item, { op: 'arrow', arrow: { ...only(brush('arrow'), 'arrow'), from: from.id, to: item.id } })
   }
+  /** A worker beside what it works from, or where you are looking. */
+  const addWorker = (from: Item[] = [], at?: P) => {
+    const box = bounds(from)
+    const size = { w: 300, h: 130 }
+    const p = at ?? (box ? { x: box.x + box.w + 100, y: box.y + box.h / 2 - size.h / 2 } : middle(size))
+    const id = nameFor('worker', taken())
+    const item = { type: 'shape' as const, shape: 'round' as const, clean: true, font: 'clean' as const, fill: 'none' as const, card: true, job: {}, id, title: '', text: '', x: Math.round(p.x), y: Math.round(p.y), ...size }
+    setPop(null)
+    const v = cam.view()
+    const both = bounds([item, ...from.slice(0, 1)])!
+    if (item.x < v.x || item.y < v.y || item.x + size.w > v.x + v.w || item.y + size.h > v.y + v.h) cam.fly(both, 120, cam.k)
+    return add(item, ...from.slice(0, 12).map((i): Op => ({ op: 'arrow', arrow: { from: i.id, to: id } })))
+  }
+  const seeThread = (id: string) => (setChat(id), setChatOn(true))
   const middle = (size = { w: 600, h: 400 }) => {
     const v = cam.view()
     return { x: Math.round(v.x + v.w / 2 - size.w / 2), y: Math.round(v.y + v.h / 2 - size.h / 2) }
@@ -1282,6 +1298,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const selection: Action[] = [
     { name: 'Edit text', keys: one?.type === 'html' ? undefined : 'Enter', off: !one || !EDITS.has(one.type), run: () => one && enter(one, 'edit') },
     { name: 'Ask the agent about this', keys: '/', run: ask },
+    ...(one?.job ? [nest('Worker', workerActions(state!, lives, where, one, seeThread))] : []),
+    { name: 'Give it to a worker', keys: 'W', off: !picked().length, run: () => void addWorker(picked()) },
     { name: 'Leave a mark for the agent', keys: 'C', off: !one, run: () => one && setDraft({ x: one.x + one.w, y: one.y, w: 4, h: 4, on: one.id, text: '' }) },
     { name: 'What links to this', keys: 'B', off: !one, run: () => setLinksOn(true) },
     { name: 'Cut', keys: keys('Ctrl X'), line: true, run: () => copy(true) },
@@ -1374,6 +1392,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       { name: 'Paste', keys: keys('Ctrl V'), off: !clip, run: () => pasteClip(p) },
       { name: 'Add text here', run: () => addText(p) },
       { name: 'Add note here', run: () => add({ ...only(brush('note'), 'note'), type: 'note', id: nameFor('note', taken()), title: '', text: '', auto: true, x: Math.round(p.x), y: Math.round(p.y), w: 220, h: 140 }) },
+      { name: 'Add worker here', run: () => void addWorker([], p) },
       { name: 'Select all', keys: keys('Ctrl A'), line: true, off: !all.length, run: () => setSel([...all, ...doc!.arrows].map((i) => i.id)) },
       ...['Show everything', 'Present', 'Share'].flatMap((n) => views.find((v) => v.name === n) ?? []),
       nest('Get around', views.filter((v) => /^(Go back|Find|Next|Previous|Map|Links|Link map|Save this|Actual)/.test(v.name)), true),
@@ -1461,6 +1480,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       if (ends?.length) { const v = cam.view(); const off = (i: Item) => Math.hypot(i.x + i.w / 2 - v.x - v.w / 2, i.y + i.h / 2 - v.y - v.h / 2); visit(ends.toSorted((a, b) => off(b) - off(a))[0]) }
       return
     }
+    if (k === 'w') return stop(), void addWorker(sel.length ? picked() : [])
     if (k === 'b') return stop(), e.shiftKey ? setDialog('linkmap') : setLinksOn(!linksOn)
     const t = tools.find((x) => x[2].toLowerCase() === k)
     if (t) return stop(), choose(t[0], t[4])
@@ -1664,6 +1684,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                 </div>
               )}
               {!SHOT && !older && step === null && <SuggestTags state={state} where={where} k={cam.k} quiet={tool !== 'select' || moving} moved={(i) => ({ ...i, ...move[i.id] })} />}
+              {!SHOT && !older && <Workers state={state} lives={lives} where={where} moved={(i) => ({ ...i, ...move[i.id] })} onMenu={(at, w) => setMenu({ at, actions: workerActions(state, lives, where, w, seeThread) })} onOpen={seeThread} />}
               {tool === 'select' && !moving && <WayTags state={state} onKeep={(chat, way) => void post('chat-keep', { ...where, chat, way })} />}
               <PlanTags state={state} where={where} quiet={tool !== 'select' || moving} onAdd={async (last, plan) => {
                 const r = await save([{ op: 'add', item: { type: 'shape', shape: last.shape, card: true, dash: 'dashed', fill: last.fill, ...(last.clean && { clean: true, font: last.font }), plan, text: 'New part', w: last.w, h: last.h }, near: last.id }])
@@ -1758,7 +1779,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               })}
               {inUse && <button className="tool" aria-label={inUse[1]} aria-pressed onClick={() => choose('select')}>{inUse[3]}<small>{inUse[1].split(' ')[0]}</small></button>}
               <button className="tool add" data-tip="More to add" data-key="I" aria-label="Add" aria-expanded={pop === 'insert'} onClick={() => setPop(pop === 'insert' ? null : 'insert')}><Plus /><small>Add</small></button>
-              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onShape={(k) => choose('shape', k)} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
+              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onShape={(k) => choose('shape', k)} onWorker={() => void addWorker(sel.length ? picked() : [])} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
             </div>
 
             <div className="ui zoom">

@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ExternalLink, FileText, Play } from 'lucide-react'
 import type { Item } from '../src/types.ts'
-import { FACTS } from '../src/diagram.ts'
+import { FACTS, FOOT } from '../src/diagram.ts'
 import { measure, post, type Where } from './api.ts'
 import { Facts } from './facts.tsx'
 import { fill } from '../src/live.ts'
@@ -159,7 +159,7 @@ function Words({ item, where, got, editing, onDone }: { item: Item; where: Where
   const { ref, text, key } = useTyping<HTMLDivElement>(item.text ?? '', editing, onDone)
   const shape = item.type === 'shape'
   const grow = 1 / (PAD[item.shape ?? ''] ?? 1)
-  const extra = (item.shape === 'person' ? 110 : item.shape === 'cylinder' ? 44 : 20) + (item.facts ? FACTS : 0)
+  const extra = (item.shape === 'person' ? 110 : item.shape === 'cylinder' ? 44 : 20) + (item.facts ? FACTS : 0) + (item.job ? FOOT : 0)
   useEffect(() => {
     if (shown) return
     const el = ref.current!
@@ -190,6 +190,7 @@ function Words({ item, where, got, editing, onDone }: { item: Item; where: Where
     <div
       // A fresh element per text keeps React and contentEditable from fighting. While typing it stays.
       key={key} ref={ref} dir="auto" className={`${shape ? 'label' : item.type} ${item.facts && !shape ? 'has-facts' : ''} ${item.card && shape ? 'card' : ''} ${to ? 'links-to' : ''} ${to && item.view ? 'views' : ''} ${font}`} style={{ fontSize: size, ...(to && item.view && { width: item.w }) }} role={editing ? 'textbox' : undefined} aria-label={editing ? 'Text' : undefined}
+      data-hint={item.job ? 'What should it do?' : undefined}
       contentEditable={editing ? 'plaintext-only' : undefined} suppressContentEditableWarning spellCheck={editing}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return // Enter and Escape belong to the keyboard that is still making a word
@@ -204,7 +205,7 @@ function Words({ item, where, got, editing, onDone }: { item: Item; where: Where
   )
   const facts = item.facts && <Facts of={item.facts} />
   const list = editing && <Suggest field={ref} keys={suggest} where={where} id={item.id} />
-  return shape ? <><Shape i={item} /><div className={`words in-${item.shape ?? 'round'} ${item.fill === 'solid' ? 'on-solid' : ''} ${facts ? 'has-facts' : ''}`}>{box}{facts}</div>{list}</> : <>{box}{facts}{list}</>
+  return shape ? <><Shape i={item} /><div className={`words in-${item.shape ?? 'round'} ${item.fill === 'solid' ? 'on-solid' : ''} ${facts ? 'has-facts' : ''} ${item.job ? 'has-job' : ''}`}>{box}{facts}</div>{list}</> : <>{box}{facts}{list}</>
 }
 
 const nothing = () => {}

@@ -242,6 +242,7 @@ function carry(on: Snap, before: Snap, after: Snap): Snap {
 function mend(c: Chat) {
   c.busy = false
   delete c.status
+  delete c.waits
   if (c.queue?.length) c.held = true
   for (const m of c.msgs) (m.id ??= randomUUID()), delete m.undo, delete m.back, m.ways?.forEach((w) => (delete w.busy, delete w.status))
   const last = c.msgs.at(-1)
@@ -322,6 +323,8 @@ export class Board {
     // One that worked for a message goes with it. Older versions had threads like that without one.
     this.side.chats = this.side.chats.filter((c) => !c.way?.in || this.side.chats.some((p) => p.id === c.way!.in))
     for (const c of this.side.chats) if (c.way && !c.way.in) delete c.way
+    // The thread of a worker that is gone.
+    this.side.chats = this.side.chats.filter((c) => !c.job || this.snap.doc.items.some((i) => i.id === c.job && i.job))
     this.loadLives()
   }
   private file = (name: string) => path.join(this.dir, name)
@@ -549,9 +552,12 @@ export class Board {
     }
   }
   /** One of several agents that try different directions at once may only change what it made itself. */
-  fence(agent: string) {
+  fence(agent: string, but: string[] = []) {
     this.made.set(agent, new Set())
     this.shadow(`way ${agent}`, agent)
+    // What it made in an earlier run is its own too.
+    const { doc } = this.snap
+    if (but.length) this.shadows.set(`way ${agent}`, { ...this.snap, doc: { items: doc.items.filter((i) => !but.includes(i.id)), arrows: doc.arrows.filter((a) => !but.includes(a.from as string) || !but.includes(a.to as string)) } })
   }
   unfence(agent: string) {
     this.shadows.delete(`way ${agent}`)
@@ -568,7 +574,7 @@ export class Board {
     for (const o of ops) {
       const ids = o.op === 'design' ? ['the look'] : 'ids' in o ? o.ids : 'id' in o ? [o.id] : []
       const not = ids.find((id) => o.op === 'design' || this.fenced(agent, id))
-      if (not) this.fail(`you are trying one of several directions, so ${not} cannot be changed. Add new things instead, or change what you made`)
+      if (not) this.fail(`you may only change what you made here, so ${not} stays as it is. Add new things instead`)
     }
   }
 
@@ -589,6 +595,7 @@ export class Board {
   private check(p: Partial<Item>) {
     for (const k of ['x', 'y', 'w', 'h'] as const) if (p[k] !== undefined && !Number.isFinite(p[k])) this.fail(`${k} must be a number`)
     for (const k of ['title', 'text', 'src'] as const) if (p[k] !== undefined && p[k] !== null && typeof p[k] !== 'string') this.fail(`${k} must be text`)
+    if (p.job && (typeof p.job !== 'object' || Array.isArray(p.job))) this.fail('job must be {}')
     if (p.picks && !(Array.isArray(p.picks) && p.picks.every((x) => typeof x === 'string'))) this.fail('picks must be words')
     if (p.beats && !isBeats(p.beats)) this.fail('beats must be lists of ids')
     if (p.facts && (!goodFacts(p.facts) || Object.keys(p.facts).length > MOST)) this.fail(`facts look like {"status": "todo"}: up to ${MOST}, names of letters, values up to 80 characters`)
@@ -627,6 +634,8 @@ export class Board {
           if (o.html !== undefined && typeof o.html !== 'string') this.fail('html must be text')
           const part = this.partOf(o.near, doc)
           const given = Object.fromEntries(Object.entries(o.item).filter(([, v]) => v !== undefined)) as Partial<Item>
+          // A copy of a worker has made nothing yet.
+          if (given.job) given.job = {}
           const item = { title: '', x: 0, y: 0, ...size, ...given, id: fresh(o.item.id || o.item.title || o.item.type) } as Item
           if (given.x === undefined || given.y === undefined) Object.assign(item, this.spot(doc, item, o.near, batch, o.html && LIVE.test(o.html) ? WIRED : GAP))
           else if (o.free) Object.assign(item, clear(doc, item))
@@ -1073,7 +1082,7 @@ export class Board {
     const items = d.items.filter((i) => i.type !== 'mark')
     if (items.length > 60) return this.overview(items)
     const line = (i: Item) =>
-      `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.facts ? ` ${sayFacts(i.facts)}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}`
+      `${i.id} ${i.job ? 'worker' : i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.facts ? ` ${sayFacts(i.facts)}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}`
     return [
       `${this.name}: ${items.length} items`,
       ...items.map(line),

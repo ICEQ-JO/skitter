@@ -327,6 +327,37 @@ describe('the chat', () => {
     await idle()
   })
 
+  step('gives a note to a worker, runs it, and runs it again when the note changed', async () => {
+    await idle()
+    const post = (what: string, d: object) => fetch(`http://localhost:${port}/api/${what}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1' }, body: JSON.stringify({ project: 'web', canvas: 'jobs', ...d }) })
+    const ops = (list: object[]) => post('ops', { ops: list })
+    const saved = (): Doc => JSON.parse(fs.readFileSync(path.join(dir, 'web/jobs/canvas.json'), 'utf8'))
+    const item = (id: string) => saved().items.find((i) => i.id === id)
+    await post('create', {})
+    await ops([{ op: 'add', item: { type: 'note', id: 'source', text: 'Plums', x: 0, y: 0, w: 220, h: 140 } }])
+    await page.goto(`http://localhost:${port}/#web/jobs`)
+    await page.waitForSelector('[data-id="source"]')
+    await page.click('[data-id="source"]')
+    await page.waitForSelector('.frame')
+    await press('w')
+    await page.waitForSelector('.item [contenteditable]')
+    await page.keyboard.type('draw plum')
+    await press('Escape')
+    await soon(() => assert.equal(item('worker')?.text, 'draw plum'))
+    assert.ok(saved().arrows.some((a) => a.from === 'source' && a.to === 'worker'))
+    const foot = '[data-worker="worker"]'
+    await page.waitForSelector(`${foot} .run:not(:disabled)`)
+    await page.$eval(`${foot} .run`, (e) => (e as HTMLElement).click())
+    await page.waitForSelector(`${foot}.is-done`)
+    assert.ok(item('plum'), 'nothing was drawn')
+    assert.match(await page.$eval(`${foot} .say`, (e) => e.textContent!), /Made one thing/)
+    await ops([{ op: 'set', id: 'source', props: { text: 'Peaches' } }])
+    await page.waitForSelector(`${foot}.is-old`)
+    // Its thread opens from the worker, and is not in the list.
+    await page.$eval(`${foot} button.say`, (e) => (e as HTMLElement).click())
+    await says('.msg.user .said', 'draw plum')
+  })
+
   step('works on a phone', async () => {
     await page.browserContext().close()
     page = await visit(390, 780, true)
