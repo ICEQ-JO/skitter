@@ -27,7 +27,7 @@ const made = (state: State, w: Item) => {
 export function workerActions(state: State, lives: Lives, where: Where, w: Item, open: (chat: string) => void): Action[] {
   const c = threadOf(state, w.id)
   const last = c?.msgs.at(-1)
-  const busy = !!(c?.busy || c?.waits)
+  const busy = !!(c?.busy || c?.waits) || choosing(c)
   const seen = { doc: state.doc, v: state.v, lives }
   const all = line(seen, w.id, true)
   return [
@@ -66,7 +66,7 @@ export function Workers({ state, lives, where, moved, onMenu, onOpen }: { state:
       <div key={w.id} className={`worker-foot is-${kind}`} data-worker={w.id} style={{ left: i.x, top: i.y + i.h - 46, width: i.w }} onPointerDown={(e) => (e.target as Element).closest('button') && e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         {on || waits
           ? <button type="button" className="run halt" onClick={() => void post('work-stop', { ...where, id: w.id })}><Square />Stop</button>
-          : <button type="button" className={`run ${shape === 'done' && !failed ? 'quiet' : ''}`} disabled={!w.text?.trim()} title={first > 1 ? `${first - 1} before it ${first === 2 ? 'goes' : 'go'} first` : undefined} onClick={() => void runWorker(where, w.id)}>{again ? <RotateCw /> : <Play />}{first > 1 ? `Run ${first}` : again ? 'Run again' : 'Run'}</button>}
+          : !choosing(c) && <button type="button" className={`run ${shape === 'done' && !failed ? 'quiet' : ''}`} disabled={!w.text?.trim()} title={first > 1 ? `${first - 1} before it ${first === 2 ? 'goes' : 'go'} first` : undefined} onClick={() => void runWorker(where, w.id)}>{again ? <RotateCw /> : <Play />}{first > 1 ? `Run ${first}` : again ? 'Run again' : 'Run'}</button>}
         {words && (c?.msgs.length ? <button type="button" className="say" title="See how it went" onClick={() => onOpen(c.id)}>{icon}<span role={failed ? 'alert' : undefined}>{words}</span></button> : <span className="say">{icon}<span>{words}</span></span>)}
         <button type="button" className="more" aria-label={`More for ${nameOf(w)}`} aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMenu({ x: r.left, y: r.bottom + 6 }, w) }}><Ellipsis /></button>
       </div>

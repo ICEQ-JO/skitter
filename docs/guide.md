@@ -124,6 +124,22 @@ Arrows between frames carry values. Ask for something you can try, such as "teac
 - `{rate}` in a note or shape shows the value called `rate`, if an arrow brings it.
 - What you set or answer is saved, and agents can read it.
 
+## Workers
+
+A worker is a box with a job in plain words. Press **W**, or pick **Worker** under Add.
+
+1. Write what it should do: "Pull out the 5 key ideas", "Turn this into a slide", "Find what is missing".
+2. Point arrows at it, from notes, PDFs, pictures, sections, frames or other workers. With things selected, **W** draws the arrows for you. A worker knows only what its arrows bring, so you can see on the canvas what it works from. A word on an arrow says what that thing is for.
+3. Press **Run**. What it makes appears beside it.
+
+- Point one worker at another to make a chain. Run the last one, and the ones before it that are not up to date go first. The button says how many that are. "Run it and what comes after" is in its menu.
+- When something it worked from changes, it says **Something changed since**. Nothing runs by itself, because each run uses your tokens. Run again brings what it made up to date, and keeps what you changed in it.
+- **Run it 3 ways** puts three answers side by side, to keep one.
+- Click the line beside Run to see how it went and go on talking about it. "Take back its last run" undoes only that.
+- It can add things and change what it made itself. The rest of your canvas is safe from it.
+- Agents can draw workers for you. Only you can start them.
+- It uses the agent and model that are picked in the chat.
+
 ## Linking
 
 Type `[[` in a note, box or heading and pick from the list. What is on this canvas comes first and lights up as you move through the list. Under it are your other canvases, each with what is on it. `[[Name]]` links to that item, section or canvas. Add `#p3` for a PDF page or `#1:30` for a moment in a video, or write `[[Name|words to show]]`. It works in Markdown files and frames too, and frames can use `data-link="Name"` on a button.

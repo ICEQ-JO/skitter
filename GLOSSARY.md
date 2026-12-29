@@ -34,6 +34,8 @@ One word for each thing, in the code, the app, the docs and issues. If the right
 
 **Question**: a mark the other way around. An agent pins it to one thing and waits for your answer.
 
+**Worker**: a box with a job, which an agent does when a person presses Run. It works from what its arrows bring, and what it made hangs on it. Not "node", "step" or "automation".
+
 **Section**: a named area. What is inside moves with it, and it is one stop when you present, unless the canvas has slides.
 
 **Talk**: what is shown when you present, made of **stops**: a slide, a section, a diagram or a frame. Not "slideshow" or "deck", which is only in code. A stop can build up in **steps**, each with the next key.

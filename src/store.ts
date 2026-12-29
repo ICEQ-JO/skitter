@@ -574,7 +574,7 @@ export class Board {
     for (const o of ops) {
       const ids = o.op === 'design' ? ['the look'] : 'ids' in o ? o.ids : 'id' in o ? [o.id] : []
       const not = ids.find((id) => o.op === 'design' || this.fenced(agent, id))
-      if (not) this.fail(`you may only change what you made here, so ${not} stays as it is. Add new things instead`)
+      if (not) this.fail(`you may only change what you made here, so ${not} cannot be changed. Add new things instead`)
     }
   }
 
@@ -669,6 +669,8 @@ export class Board {
           const { id: _, type: __, ...p } = o.props as Partial<Item>
           this.check(p)
           const was = { ...item }
+          // Drawing it again does not make a worker forget what it made.
+          if (p.job && item.job) delete p.job
           const { facts, ...plain } = p
           Object.assign(item, plain)
           if (facts) merge(item, facts)
