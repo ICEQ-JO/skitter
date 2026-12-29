@@ -301,7 +301,7 @@ export const ItemView = memo(function ItemView({ item, where, v, held = false, g
   const holds = !shown && !PACK && !SHOT && !!item.inner
   const color = item.color || (item.type === 'note' ? 'yellow' : item.type === 'section' ? 'gray' : 'ink')
   return (
-    <div ref={ref} className={`item is-${item.type} ${cls} ${inside ? 'inside' : ''}`} data-id={shown ? undefined : item.id} style={{ left: item.x, top: item.y, width: item.w, height: item.h, '--c': `var(--c-${color})`, '--n': n } as React.CSSProperties}>
+    <div ref={ref} className={`item is-${item.type} ${cls} ${inside ? 'inside' : ''} ${holds ? 'holds' : ''}`} data-id={shown ? undefined : item.id} style={{ left: item.x, top: item.y, width: item.w, height: item.h, '--c': `var(--c-${color})`, '--n': n } as React.CSSProperties}>
       {(!light || item.type === 'section') && <Tag item={item} editing={editing && item.type === 'section'} onDone={(t, was) => onDone(item.id, 'title', t, was)} />}
       {item.type === 'section' && ['t', 'r', 'b', 'l'].map((s) => <i key={s} className={`edge ${s}`} />)}
       <div className="body">{(near || light || wired) && <Body item={item} where={where} v={v} held={held} away={away} got={got} wired={!!wired} editing={editing} awake={awake} onDone={(t, was) => onDone(item.id, 'text', t, was)} />}{holds && <Inside item={item} where={where} draw={still} />}{shown && item.inner && <Held where={where} canvas={item.inner} />}</div>

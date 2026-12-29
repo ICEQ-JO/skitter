@@ -189,8 +189,13 @@ button.update { background: var(--hot); color: #200803; font-weight: 600; } butt
 .tool-hand .stage, .stage.panning { cursor: grab; }
 :is(.tool-shape, .tool-note, .tool-section, .tool-arrow, .tool-line, .tool-pen, .tool-eraser) .stage { cursor: crosshair; }
 .tool-text .stage { cursor: text; }
-.world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.pan, .world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
 .world.moving :is(iframe, webview) { pointer-events: none; }
+/* How much to grow what keeps its size on screen. Passed down only to what uses it: a change then leaves the rest of a full canvas alone. Add here what newly reads it. */
+@property --ik { syntax: '*'; inherits: false; initial-value: 1; }
+.over, .over *, .over *::before, .over *::after, .sketches, .sketches > *, .there,
+.item:is(:not(.is-shape, .is-ink, .is-note, .is-text, .is-table), .born, .flash, .target, .inside, .on, .glow, .holds, [data-aim]), .tool-select .item:hover, .item::before, .item::after, .item > :is(.tag, .edge), .holds > .body, .dive-sign,
+.lines:has(> .on), .lines > .on, .on > .hit, .kin, .kin > path, .labels:has(> .editing), .labels > .editing, .editing > .arrow-label, .editing span { --ik: inherit; }
 
 .item { position: absolute; }
 .body { position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden; background: var(--panel); }
@@ -383,7 +388,12 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 /* ---------- arrows ---------- */
 .lines { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .arrow path { fill: none; stroke: var(--c); stroke-linecap: round; stroke-linejoin: round; }
-.arrow .hit { stroke: transparent; stroke-width: calc(16px * var(--ik)); pointer-events: stroke; }
+.arrow .hit { stroke: transparent; pointer-events: stroke; }
+/* About 16px on screen, in steps of two: following the zoom exactly would restyle every arrow. */
+.world:where([data-grip='-3']) .hit { stroke-width: 2px; } .world:where([data-grip='-2']) .hit { stroke-width: 4px; } .world:where([data-grip='-1']) .hit { stroke-width: 8px; }
+.world:where([data-grip='0']) .hit { stroke-width: 16px; } .world:where([data-grip='1']) .hit { stroke-width: 32px; } .world:where([data-grip='2']) .hit { stroke-width: 64px; }
+.world:where([data-grip='3']) .hit { stroke-width: 128px; } .world:where([data-grip='4']) .hit { stroke-width: 256px; } .world:where([data-grip='5']) .hit { stroke-width: 512px; }
+.world:where([data-grip='6']) .hit { stroke-width: 800px; }
 .arrow .tip { fill: var(--c); }
 .arrow:hover .hit { stroke: color-mix(in oklab, var(--hot) 14%, transparent); }
 .arrow.on .hit { stroke: color-mix(in oklab, var(--hot) 22%, transparent); stroke-width: calc(9px * var(--ik)); }
@@ -1228,6 +1238,9 @@ ol.sent i { color: var(--soft); font-style: normal; }
 .world.far .tag { visibility: hidden; }
 .world.far .labels { display: none; }
 .world.far .lines { opacity: 0.55; }
+.world.coarse .hatch { visibility: hidden; }
+/* The lines of a hatch are too fine to see here and slow to draw. A stronger tint stands for them. */
+.world.coarse .fill-hatch .filled { fill: color-mix(in oklab, var(--c) 15%, var(--canvas)); }
 .world.faint :is(.words, .text) { visibility: hidden; }
 .world.faint .lines { opacity: 0.35; }
 /* Outlines vanish at this size, so shapes become solid blocks of their color. */

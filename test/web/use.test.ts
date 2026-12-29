@@ -134,7 +134,7 @@ async function visit(canvas: string, { width = 1280, height = 800, motion = fals
   })
   /** The middle of the view on the canvas, and how close it is. */
   const view = () => soon(() => page.evaluate(() => {
-    const [stage, world] = [document.querySelector('.stage')!.getBoundingClientRect(), document.querySelector<HTMLElement>('.world')!]
+    const [stage, world] = [document.querySelector('.stage')!.getBoundingClientRect(), document.querySelector<HTMLElement>('.pan')!]
     if (!world.style.transform) throw new Error('The canvas has no place yet')
     // With less motion every change takes 1 ms, and the computed style would still be the old place in that moment.
     const m = new DOMMatrix(world.style.transform)

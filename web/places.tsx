@@ -76,6 +76,7 @@ export function Signs({ list, cam, refresh, onGo }: { list: Area[]; cam: Camera;
     el.hidden = !far
     ground.current!.hidden = !far || !many
     cam.world?.classList.toggle('far', far)
+    cam.world?.classList.toggle('coarse', cam.k < 0.2)
     cam.world?.classList.toggle('faint', cam.k < 0.11)
     if (!far) return
     const taken: { x: number; y: number; w: number; h: number }[] = []
@@ -109,7 +110,7 @@ export function Signs({ list, cam, refresh, onGo }: { list: Area[]; cam: Camera;
   refresh.current = place
   useLayoutEffect(place)
   // While presenting there are no signs, so the boxes need their words back.
-  useLayoutEffect(() => () => (cam.world?.classList.remove('far', 'faint'), void (refresh.current = () => {})), [cam, refresh])
+  useLayoutEffect(() => () => (cam.world?.classList.remove('far', 'coarse', 'faint'), void (refresh.current = () => {})), [cam, refresh])
   return (
     <>
       <div className="grounds" ref={ground} aria-hidden>{many && signs.filter((s) => s.big).map((s) => <i key={s.id} />)}</div>

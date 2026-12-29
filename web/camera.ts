@@ -32,7 +32,8 @@ export class Camera {
     if (!this.world || !this.stage) return
     const b = this.box()
     const [tx, ty] = [b.width / 2 - this.x * this.k, b.height / 2 - this.y * this.k]
-    this.world.style.transform = `translate(${tx}px, ${ty}px) scale(${this.k})`
+    // What moves is around the world: a change to the world itself restyles everything in it that takes over --ik.
+    this.world.parentElement!.style.transform = `translate(${tx}px, ${ty}px) scale(${this.k})`
     // The handles always keep their size. Resizing every name restyles the whole canvas, so they follow in steps too small to notice, and on a very full canvas when the zoom ends.
     ;(this.world.lastElementChild as HTMLElement).style.setProperty('--ik', String(1 / this.k))
     if (Math.abs(Math.log(this.k / (this.scale || 1e-9))) > 0.12 && this.world.childElementCount < 250) this.ik()
@@ -42,8 +43,8 @@ export class Camera {
     step = Math.round(step) // whole pixels, so every dot is equally sharp
     this.stage.style.backgroundSize = `${step}px ${step}px`
     this.stage.style.backgroundPosition = `${Math.round(tx)}px ${Math.round(ty)}px`
-    // Skip pointer hit-testing inside frames while moving.
-    this.world.classList.add('moving')
+    // Skip pointer hit-testing inside frames while moving. Adding a class that is there restyles the whole canvas all the same.
+    if (!this.world.classList.contains('moving')) this.world.classList.add('moving')
     clearTimeout(this.settle)
     this.settle = window.setTimeout(() => (this.world?.classList.remove('moving'), this.ik()), 140)
     this.onChange()
@@ -51,7 +52,11 @@ export class Camera {
 
   private scale = 0
   private ik() {
-    if (this.scale !== this.k) this.world?.style.setProperty('--ik', String(1 / (this.scale = this.k)))
+    if (this.scale === this.k || !this.world) return
+    this.world.style.setProperty('--ik', String(1 / (this.scale = this.k)))
+    // How wide arrows are to the pointer. It steps, so only a big zoom touches them.
+    const grip = String(Math.round(-Math.log2(this.k)))
+    if (this.world.dataset.grip !== grip) this.world.dataset.grip = grip
   }
 
   stop = () => (cancelAnimationFrame(this.frame), (this.heading = null), void (this.rest = null))

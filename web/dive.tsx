@@ -61,6 +61,10 @@ function travel(to: Where, path: Step[], arrive: Coming) {
   void t.finished.then(then, then)
 }
 
+// Working out the room looks at every arrow, too slow for every step of a zoom. The page gets a new doc with every change.
+const rooms = new WeakMap<Doc, Rect>()
+const roomNow = (doc: Doc) => rooms.get(doc) ?? (rooms.set(doc, roomOf(doc)), rooms.get(doc)!)
+
 type Now = { where: Where; name: string; state: State | null; all: Item[]; free: boolean; itemAt: (p: { x: number; y: number }) => Item | undefined; refresh: () => void }
 
 export function useDive(cam: Camera, world: React.RefObject<HTMLDivElement | null>, current: Now) {
@@ -121,10 +125,11 @@ export function useDive(cam: Camera, world: React.RefObject<HTMLDivElement | nul
     m.zoomed = true
     if (!free || m.busy || !state || !cam.stage) return
     const b = view()
-    const leave = out.current(f, cam.k, allAt(roomOf(doc()), { w: b.width, h: b.height }), performance.now())
+    // The room of a full canvas takes a while to work out, and only someone inside one needs it.
+    const leave = path.length > 0 && out.current(f, cam.k, allAt(roomNow(doc()), { w: b.width, h: b.height }), performance.now())
     const landing = performance.now() - m.since < 500
     if (!landing) m.own = true
-    if (leave && path.length && !landing) return queueMicrotask(() => back(undefined, { x: cam.x, y: cam.y, k: cam.k }))
+    if (leave && !landing) return queueMicrotask(() => back(undefined, { x: cam.x, y: cam.y, k: cam.k }))
     const i = itemAt(cam.toWorld(px, py))
     // A section with things on this canvas is zoomed into for those, not for what it holds.
     const holding = i?.inner && i.inner !== now.current.where.canvas && canHold(i) && !(i.type === 'section' && all.some((o) => o !== i && holds(i, o)))

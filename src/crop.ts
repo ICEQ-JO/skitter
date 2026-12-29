@@ -17,7 +17,8 @@ export function cropped({ items, arrows }: Doc, ids: string[]): Doc {
 
 /** The room it takes. Names of sections stand above them, and arrows can swing out past what they join. */
 export function room({ items, arrows }: Doc): Rect | null {
-  const get = (id: string) => items.find((i) => i.id === id)
+  const at = new Map(items.map((i) => [i.id, i]))
+  const get = (id: string) => at.get(id)
   const swing = arrows.flatMap((a) => {
     const r = route(a, get)
     if (!r) return []

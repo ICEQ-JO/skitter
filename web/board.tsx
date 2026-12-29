@@ -433,7 +433,9 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     cam.world = world.current
     cam.measure()
     cam.onChange = () => {
-      if (zoomText.current) zoomText.current.textContent = `${Math.round(cam.k * 100)}%`
+      // Changes the words in place. New words in their stead would lay out the whole canvas again.
+      const pct = zoomText.current?.firstChild as Text | undefined
+      if (pct) pct.data = `${Math.round(cam.k * 100)}%`
       placeBar(false)
       map.current()
       signs.current()
@@ -1792,6 +1794,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       >
         {(!quiet || (planning && !building)) && <Signs list={planning ? topics : unnamed.size ? parts.filter((a) => ![a.id, ...a.sections.map((i) => i.id), ...a.rest.map((i) => i.id)].some((id) => unnamed.has(id))) : parts} cam={cam} refresh={signs} onGo={planning ? (r) => setPlan(deck.find((s) => holds(r, s.r))?.id ?? plan) : visit} />}
         {!quiet && !small && <Edges parts={parts} cam={cam} chapters={book.list.length > 1} refresh={edges} onGo={visit} />}
+        <div className="pan">
         <div className="world" ref={world}>
           {items.filter((i) => i.type === 'section').map(view)}
           <svg className="lines">{under.map((x) => x[0])}</svg>
@@ -1844,6 +1847,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               })()}
             </>)}
           </div>
+        </div>
         </div>
 
         {!bare && cursorsShown() && <Cursors camera={cam} />}
@@ -1940,7 +1944,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               <button className="icon" data-tip="Undo" data-key={keys('Ctrl Z')} aria-label="Undo" disabled={!state.canUndo} onClick={undo}><Undo2 /></button>
               <button className="icon" data-tip="Redo" data-key={keys('Ctrl Shift Z')} aria-label="Redo" disabled={!state.canRedo} onClick={redo}><Redo2 /></button>
               <button className="icon gap" data-tip="Zoom out" data-key="-" aria-label="Zoom out" onClick={() => cam.zoom(0.8)}><Minus /></button>
-              <button ref={zoomText} className="pct" data-tip="Show everything" data-key="Shift 1" onClick={() => fit()}>{Math.round(cam.k * 100)}%</button>
+              <button ref={zoomText} className="pct" data-tip="Show everything" data-key="Shift 1" onClick={() => fit()}>{`${Math.round(cam.k * 100)}%`}</button>
               <button className="icon" data-tip="Zoom in" data-key="+" aria-label="Zoom in" onClick={() => cam.zoom(1.25)}><Plus /></button>
             </div>
             <button className="ui help-button icon" data-tip="Shortcuts" data-key="?" aria-label="Keyboard shortcuts" onClick={() => setDialog('help')}><Keyboard /></button>

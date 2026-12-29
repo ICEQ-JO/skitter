@@ -2,6 +2,10 @@
 
 What people will notice in each version. The newest is first.
 
+## Next
+
+- Moving and zooming a full canvas is smoother, and there is less of a hitch when a zoom ends. Far out, the fine lines of hatched shapes show as a tint.
+
 ## 0.10.1, 29 December 2026
 
 - **Run** on a worker works with the mouse. In 0.10.0 something invisible lay over it, and pressing it did nothing.
