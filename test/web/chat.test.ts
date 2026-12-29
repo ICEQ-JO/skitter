@@ -350,14 +350,18 @@ describe('the chat', () => {
     assert.ok(saved().arrows.some((a) => a.from === 'source' && a.to === 'worker'))
     const foot = '[data-worker="worker"]'
     await page.waitForSelector(`${foot} .run:not(:disabled)`)
-    await page.$eval(`${foot} .run`, (e) => (e as HTMLElement).click())
+    // With the mouse, as a person does. A click from code also works on a button that something covers.
+    await page.locator(`${foot} .run`).click()
     await page.waitForSelector(`${foot}.is-done`)
     assert.ok(item('plum'), 'nothing was drawn')
     assert.match(await page.$eval(`${foot} .say`, (e) => e.textContent!), /Made one thing/)
     await ops([{ op: 'set', id: 'source', props: { text: 'Peaches' } }])
     await page.waitForSelector(`${foot}.is-old`)
     // Its thread opens from the worker, and is not in the list.
-    await page.$eval(`${foot} button.say`, (e) => (e as HTMLElement).click())
+    await page.locator(`${foot} .more`).click()
+    await page.waitForSelector('.menu')
+    await press('Escape')
+    await page.locator(`${foot} button.say`).click()
     await says('.msg.user .said', 'draw plum')
   })
 
