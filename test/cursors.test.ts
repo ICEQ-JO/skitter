@@ -111,3 +111,12 @@ test('an agent in the chat is here from the start of its turn until the end', as
   await page.until((c) => c.id === chat && !!c.gone)
   page.close()
 })
+
+test('each of the 3 ways has a cursor of its own', async () => {
+  const page = await watch('four/ways')
+  await post('chat', { project: 'four', canvas: 'ways', text: 'draw box', brain: 'claude', ways: 3 })
+  const three = await Promise.all(['Claude', 'Claude 2', 'Claude 3'].map((name) => page.until((c) => c.name === name)))
+  assert.equal(new Set(three.map((c) => c.color)).size, 3)
+  for (const { id } of three) await page.until((c) => c.id === id && !!c.gone)
+  page.close()
+})
