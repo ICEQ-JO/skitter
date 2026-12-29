@@ -24,6 +24,7 @@ import { planNames, PlanTags } from './chat/plan.tsx'
 import { choosing, WayTags } from './chat/ways.tsx'
 import { FactsPanel, OnlyPill, type Only } from './facts.tsx'
 import { Crew, goToMate } from './crew.tsx'
+import { Cursors, cursorsShown, following, place as placeCursors, setCursorsShown } from './cursors.tsx'
 import { Asks } from './asks.tsx'
 import { asBefore, SuggestTags, useOlder } from './suggested.tsx'
 import { goVersion, useVersion, Versions } from './versions.tsx'
@@ -126,7 +127,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const { state, latest, gone, silent, flash, born, drafts, ticked } = useUpdates(where, cam, {
     free: () => {
       const l = live.current
-      return l.follow && !l.inside && l.step === null && !l.planning && Date.now() - touched.current > 2500
+      return !following() && l.follow && !l.inside && l.step === null && !l.planning && Date.now() - touched.current > 2500
     },
     fit: (ids) => fit(ids),
     lives: (lives, from) => wires.current.adopt(lives, from),
@@ -396,6 +397,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       map.current()
       signs.current()
       edges.current()
+      placeCursors()
       cull.check()
       if (!SHOT) pace.check()
       clearTimeout(resting.current)
@@ -1313,6 +1315,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     { name: 'Delete', keys: 'Del', line: true, run: () => remove() },
   ]
   const wheelAction: Action = { name: wheelZooms() ? 'Make the mouse wheel move the canvas' : 'Make the mouse wheel zoom', run: () => (setWheelZooms(!wheelZooms()), say(wheelZooms() ? 'The mouse wheel zooms now. A touchpad still moves the canvas.' : 'The mouse wheel moves the canvas now. Hold Ctrl to zoom.'), redraw((x) => x + 1)) }
+  const cursorAction: Action = { name: cursorsShown() ? 'Hide agent cursors' : 'Show agent cursors', run: () => (setCursorsShown(!cursorsShown()), redraw((x) => x + 1)) }
   const views: Action[] = [
     { name: 'Show everything', keys: 'Shift 1', run: () => fit() },
     { name: 'Go back to where you were', keys: 'Alt ←', off: trail.current.at < 1 && !cameFrom(), run: () => jump(-1) },
@@ -1358,7 +1361,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
         { name: 'What agents remember', run: () => setPop('notes') },
         { name: follow ? 'Stop following the agent' : 'Follow the agent as it works', run: () => setFollow(!follow) },
       ], true),
-      nest('Settings', [{ name: 'Light or dark', run: flipTheme }, wheelAction]),
+      nest('Settings', [{ name: 'Light or dark', run: flipTheme }, wheelAction, cursorAction]),
       { name: 'Keyboard shortcuts', keys: '?', run: () => setDialog('help') },
     ] })
   }
@@ -1679,6 +1682,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
           </div>
         </div>
 
+        {!bare && cursorsShown() && <Cursors camera={cam} />}
+
         {!all.length && !sketches.some((d) => d.items.length) && !SHOT && step === null && !box && !wire && !stroke && tool === 'select' && <Welcome />}
 
         {!quiet && PACK && <SentBar onPresent={present} onAll={() => fit()} onMade={watch} />}
@@ -1809,7 +1814,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
           { name: 'Insert a link or file', keys: 'I', group: 'Draw', run: () => setPop('insert') },
           ...views.map((a) => ({ ...a, group: 'View' })),
           { name: 'Undo', keys: keys('Ctrl Z'), group: 'Edit', off: !state.canUndo, run: undo }, { name: 'Redo', keys: keys('Ctrl Shift Z'), group: 'Edit', off: !state.canRedo, run: redo },
-          { name: 'Change the project look', group: 'View', run: () => setPop('look') }, { name: 'Light or dark', group: 'View', run: flipTheme }, { name: pace.on ? 'Let every frame run at full speed' : 'Save power on small frames', group: 'View', run: () => pace.toggle() },
+          { name: 'Change the project look', group: 'View', run: () => setPop('look') }, { name: 'Light or dark', group: 'View', run: flipTheme }, { ...cursorAction, group: 'View' }, { name: pace.on ? 'Let every frame run at full speed' : 'Save power on small frames', group: 'View', run: () => pace.toggle() },
           { name: 'Ask the agent', keys: '/', group: 'Chat', run: ask }, { name: 'Connect another agent (MCP)', group: 'Chat', run: () => setDialog('connect') },
           ...parts.filter((a) => a.name).flatMap((a) => [{ name: a.name, group: 'Places', run: () => visit(a) }, ...a.sections.map((s) => ({ name: s.title || 'Section', group: `Places, ${a.name}`, run: () => visit(s) }))]),
           { name: 'New canvas', group: pretty(where.project), run: () => setPop('canvas') }, { name: 'All projects', group: 'Go to', run: () => (location.hash = '') },

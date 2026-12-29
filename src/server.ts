@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import * as agent from './agent.ts'
 import * as chat from './chat.ts'
+import * as cursors from './cursors.ts'
 import * as versions from './versions.ts'
 import { active, LINK } from './desktop.ts'
 import { PRESETS } from './design.ts'
@@ -148,6 +149,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
         const push = (p: unknown) => void res.write(`data: ${JSON.stringify(p)}\n\n`)
         push({ lives: board.lives, from: '' })
         push({ state: board.state(), by: 'user', touched: [] })
+        for (const cursor of cursors.present(board)) push({ cursor })
         board.listeners.add(push)
         const end = () => void res.end()
         board.ends.add(end)
@@ -190,6 +192,8 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       const board = chat.homeOf(String(req.headers['x-agent'] ?? ''), p, name) ?? store.get(p, name, b === 'write' || b === 'edit' || b === 'diagram')
       const [me, rev] = [String(req.headers['x-agent'] ?? 'someone').slice(0, 60), board.side.rev]
       const done = crew.met(me, crew.nameOf(req.headers['x-agent-name']), board.project, board.canvas, String(b))
+      const answered = cursors.asked(board, me, req.headers['x-agent-name'], String(b), d)
+      res.on('close', answered)
       res.on('close', () => done([...new Set(board.side.log.filter((e) => e.who === me && e.rev > rev).map((e) => e.id))]))
       if (b === 'read') return json({ text: await agent.read(board, d.ids) })
       if (b === 'write') return json({ text: await agent.write(board, d.items ?? [], d.arrows, d.localFiles === true) })

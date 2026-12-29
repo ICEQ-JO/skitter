@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { LINK } from './desktop.ts'
 import { brains, pickBrain } from './brains.ts'
+import * as cursors from './cursors.ts'
 import { heading, nameOf } from './areas.ts'
 import { draft } from './draft.ts'
 import { agentOf, Oops, type Board, type Snap } from './store.ts'
@@ -148,6 +149,7 @@ function run(b: Board, chat: Chat, said: Waiting, port: number) {
   const mine = { ...said, role: 'user' as const, at: Date.now() }
   const turn: Turn = { board: b, chat, said, reply, had: new Set(b.snap.doc.items.map((i) => i.id)), rev: b.side.rev, seen: b.side.rev, t0: Date.now(), tool: '', written: '', sketched: 0, stopped: false, end: () => {} }
   turns.set(chat.id, turn)
+  cursors.join(b, chat.id, brains().find((x) => x.id === chat.brain)?.name ?? 'An agent')
   if (!chat.way) moment(b, said.id)
   if (said.plan || said.go) b.plans.set(chat.id, said.go ?? '')
   b.shadow(reply.id, chat.id)
@@ -224,6 +226,7 @@ function on(t: Turn, h: Heard, port: number) {
   if (h.status) chat.status = h.status
   if (h.think) chat.status = 'Thinking'
   if (h.tool) (t.tool = h.tool), (t.written = ''), (chat.status = WORDS[h.tool] ?? h.tool)
+  if (h.think || h.tool) cursors.status(b, chat.id, h.tool)
   if (h.writing) {
     t.written += h.writing
     sketch(t)
@@ -259,7 +262,9 @@ function sketch(t: Turn) {
   if (!t.board.listeners.size || Date.now() - t.sketched < 120) return
   t.sketched = Date.now()
   const d = agentOf.run(t.chat.id, () => draft(t.board, t.tool, t.written))
-  if (d) t.board.pushDraft({ chat: t.chat.id, ...d })
+  if (!d) return
+  t.board.pushDraft({ chat: t.chat.id, ...d })
+  cursors.drafting(t.board, t.chat.id, t.tool, d)
 }
 
 /** What the last step did to the canvas is known once the next thing happens. */
@@ -274,6 +279,7 @@ function finish(t: Turn, port: number) {
   const { board: b, chat, reply, said } = t
   if (turns.get(chat.id) !== t) return
   turns.delete(chat.id)
+  cursors.leave(chat.id)
   clearTimeout(later.get(chat.id))
   later.delete(chat.id)
   placed(t)
