@@ -371,6 +371,9 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 /* Space between letters pulls joined scripts, such as Arabic, apart. */
 .text:dir(rtl) { letter-spacing: 0; }
 .media { width: 100%; height: 100%; object-fit: contain; display: block; }
+.broken { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px; overflow: hidden; text-align: center; background: var(--panel); color: var(--soft); border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); font-size: 15px; container-type: size; }
+.broken b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+@container (min-height: 200px) { .broken > * { font-size: 22px; } }
 .pdf { height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 12px; background: var(--raise); }
 .quiet { padding: 20px; color: var(--soft); }
 .plain { height: 100%; overflow: auto; padding: 20px; font: 14px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }

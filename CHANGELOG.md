@@ -5,6 +5,7 @@ What people will notice in each version. The newest is first.
 ## Next
 
 - Moving and zooming a full canvas is smoother, and there is less of a hitch when a zoom ends. Far out, the fine lines of hatched shapes show as a tint.
+- A picture, video or sound that cannot be loaded says so. A dropped video takes its own shape. PDF pages stay sharp when you zoom in. A video you scroll away from pauses.
 
 ## 0.10.1, 29 December 2026
 

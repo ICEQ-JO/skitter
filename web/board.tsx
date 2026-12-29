@@ -8,7 +8,8 @@ import { cardsIn, counts, factful, has } from '../src/facts.ts'
 import { inside as holds, route, SIDES, sidePoint, spread, type P } from '../src/geometry.ts'
 import { linkName, linksIn, lone, type Ref } from '../src/wiki.ts'
 import { mermaidKind, toMermaid } from '../src/mermaid.ts'
-import { goSpot } from './docs.tsx'
+import { goSpot, RESTED } from './docs.tsx'
+import { sizeOf } from './pictures.tsx'
 import { asMarkdown, dayOf, plainLooking, TEMPLATES, toggleTask, type Template } from '../src/notes.ts'
 import { NotePage } from './note-page.tsx'
 import { TagPanel } from './tags.tsx'
@@ -545,6 +546,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     redraw((x) => x + 1)
   }
   settled.current = () => {
+    dispatchEvent(new Event(RESTED))
     if (planning) return redraw((x) => x + 1)
     if (step !== null || SHOT || dive.busy()) return
     const p = placeAt(parts, cam.view())
@@ -861,11 +863,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
         continue
       }
       setBusy(`Adding ${f.name}…`)
-      let size: { w: number; h: number } | undefined
-      if (f.type.startsWith('image/')) {
-        const img = await createImageBitmap(f).catch(() => null)
-        if (img) size = { w: Math.min(900, img.width), h: Math.round((Math.min(900, img.width) * img.height) / img.width) }
-      }
+      const size = await sizeOf(f)
       ids.push(...(await upload(where, f, p, size)))
       p = { x: p.x + (size?.w ?? 760) + 60, y: p.y }
     }

@@ -9,7 +9,7 @@ import { Ink, Shape } from './shapes.tsx'
 import { framePage, PACK } from './sent.ts'
 import { fileUrl, SHOT } from './util.ts'
 import { lone, seconds } from '../src/wiki.ts'
-import { hasLinks, Pdf, rich, TextFile, useSpot, Video } from './docs.tsx'
+import { hasLinks, Pdf, Picture, rich, TextFile, useSpot, Video } from './docs.tsx'
 import { Suggest } from './suggest.tsx'
 import { TableView } from './table.tsx'
 import { useTyping } from './typing.ts'
@@ -247,9 +247,9 @@ function Body({ item, where, v, held, away, got, wired, editing, awake, onDone }
     case 'shape':
     case 'note':
     case 'text': return <Words item={item} where={where} got={got} editing={editing} onDone={onDone} />
-    case 'image': return <img className="media" src={fileUrl(where, src)} alt={item.title} draggable={false} referrerPolicy="no-referrer" />
-    case 'video': return <Video id={item.id} src={fileUrl(where, src)} />
-    case 'audio': return <Video id={item.id} src={fileUrl(where, src)} audio />
+    case 'image': return <Picture src={fileUrl(where, src)} title={item.title} />
+    case 'video': return <Video id={item.id} src={fileUrl(where, src)} title={item.title} />
+    case 'audio': return <Video id={item.id} src={fileUrl(where, src)} title={item.title} audio />
     case 'pdf': return <Pdf id={item.id} url={fileUrl(where, src)} width={item.w} />
     case 'docx': return PACK ? <a className="filecard" href={fileUrl(where, src)} download={item.title}><FileText aria-hidden /> {item.title}</a> : <Docx url={fileUrl(where, src)} title={item.title} />
     case 'web': return <Web item={item} where={where} live={live} />
