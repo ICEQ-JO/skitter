@@ -1,4 +1,4 @@
-// A table is kept as CSV in the text of its item, so people, agents and other programs can all read it. See docs/decisions/0015.
+// A table is kept as CSV in the text of its item, so people, agents and other programs can all read it. See docs/decisions/0016.
 // The first line names the columns. What cannot be read from the cells, such as a chosen kind, is in `cols`, by column name.
 import type { Item } from './types.ts'
 
