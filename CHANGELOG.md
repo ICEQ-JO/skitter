@@ -4,6 +4,7 @@ What people will notice in each version. The newest is first.
 
 ## Next
 
+- **A box can hold a whole canvas.** Choose **Open inside** on a box, note or section. The box then shows a small picture of what is in it. Zoom in on it until it fills the window and you are inside. Zoom out to come back. The path at the top leads back too.
 - **A calmer canvas.** Six tools stay in sight, each with its name. Everything else is under **Add**, by name too: all shapes, section, line, eraser, links, files and empty frames. A tool from there stands in the row while you use it. All shortcuts still work.
 - Menus are half as long. **Copy as**, **Arrange**, **Agents** and **Settings** open to show the rest.
 - **3 ways** and **Plan first** show up with their names when you go to write to the agent.

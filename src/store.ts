@@ -591,6 +591,7 @@ export class Board {
     for (const k of ['title', 'text', 'src'] as const) if (p[k] !== undefined && p[k] !== null && typeof p[k] !== 'string') this.fail(`${k} must be text`)
     if (p.picks && !(Array.isArray(p.picks) && p.picks.every((x) => typeof x === 'string'))) this.fail('picks must be words')
     if (p.beats && !isBeats(p.beats)) this.fail('beats must be lists of ids')
+    if (p.inner != null && !(typeof p.inner === 'string' && SLUG.test(p.inner))) this.fail('inner is the name of a canvas')
     if (p.facts && (!goodFacts(p.facts) || Object.keys(p.facts).length > MOST)) this.fail(`facts look like {"status": "todo"}: up to ${MOST}, names of letters, values up to 80 characters`)
   }
 
@@ -865,6 +866,19 @@ export class Board {
     return ids.length
   }
 
+  /** A canvas inside a box was renamed. The box keeps leading to it, also after undo. */
+  retarget(from: string, to: string) {
+    const fix = (s: Snap): Snap => (s.doc.items.some((i) => i.inner === from) ? { ...s, doc: { ...s.doc, items: s.doc.items.map((i) => (i.inner === from ? { ...i, inner: to } : i)) } } : s)
+    this.past = this.past.map(fix)
+    this.future = this.future.map(fix)
+    if (this.side.was) this.side.was = fix(this.side.was)
+    const now = fix(this.snap)
+    if (now === this.snap) return this.saveSide()
+    this.snap = now
+    this.save()
+    this.push('user', [])
+  }
+
   /** Open space for a block of things, beside something or under everything. */
   place(size: { w: number; h: number }, near?: string) {
     return this.spot(this.snap.doc, { ...size, type: 'section' } as Item, near, [])
@@ -1073,7 +1087,7 @@ export class Board {
     const items = d.items.filter((i) => i.type !== 'mark')
     if (items.length > 60) return this.overview(items)
     const line = (i: Item) =>
-      `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.facts ? ` ${sayFacts(i.facts)}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}`
+      `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.facts ? ` ${sayFacts(i.facts)}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}${i.inner ? ` inside: ${this.project}/${i.inner}` : ''}`
     return [
       `${this.name}: ${items.length} items`,
       ...items.map(line),
@@ -1387,6 +1401,8 @@ export class Store {
     fs.renameSync(from, target)
     if (order.length) this.setOrder(project, order.map((c) => (c === canvas ? to : c)))
     this.release(project, canvas)
+    // Boxes that hold it keep holding it.
+    if (canvas) for (const b of this.all()) if (b.project === project) for (const x of [b, ...this.versions(project, b.canvas)]) x.retarget(canvas, to)
     // Links that named the old place name the new one.
     this.hold(old, 'user', { moved: (p) => (p.project !== project || (canvas && p.canvas !== canvas) ? p : canvas ? { ...p, canvas: to } : { ...p, project: to }) })
   }

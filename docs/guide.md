@@ -142,6 +142,16 @@ The number on the toolbar shows everything tied to the selected item: arrows, it
 
 Press `F` to follow a link. `#project/canvas/item` in the address bar leads straight to one item. Agents read and write the same links.
 
+## A canvas inside a box
+
+Right-click a box, note or section and choose **Open inside**. That makes a new canvas for it, named after it, in the same project. The box shows a small picture of what is there.
+
+- Zoom in on the box until it nearly fills the window, and you are inside. Zoom out until what is there is small, and you are back at the box. The small sign in its corner goes in too.
+- The path at the top, such as **Shop > Payments**, shows the way you came. Back and Forward work with it.
+- It is an ordinary canvas. Agents, search, versions and files work on it as on any other.
+- Deleting the box keeps the canvas. Deleting the canvas leaves a plain box. A copy of the box leads to the same canvas.
+- A sent file of one canvas does not take the canvases inside along.
+
 ## What can go on a canvas
 
 - **Shapes and arrows**: hand-drawn or clean, nine shapes, five fills. Arrows connect to anything, including frames, videos and files.

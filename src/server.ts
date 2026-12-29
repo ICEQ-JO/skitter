@@ -13,7 +13,8 @@ import { keep, MIME, pictureType } from './files.ts'
 import { arriving } from './live.ts'
 import { baseOf } from './names.ts'
 import { FRAME_CSP, page } from './page.ts'
-import { view } from './window.ts'
+import { view, whole } from './window.ts'
+import { openInside } from './inside.ts'
 import * as crew from './crew.ts'
 import { openObsidian } from './obsidian.ts'
 import { facts, pack, unpack, wrap } from './send.ts'
@@ -119,6 +120,10 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
         const is = view(store, from, q.get('to') ?? '')
         return json(is && is.tag === q.get('tag') ? { view: null, same: true } : { view: is })
       }
+      if (a === 'inner') {
+        const is = whole(store, from.project, from.canvas)
+        return json(is && is.tag === q.get('tag') ? { view: null, same: true } : { view: is })
+      }
       if (a === 'peek') {
         const is = peek(store.resolve(q.get('project')!, q.get('canvas')!, q.get('to') ?? ''), store.all(from), store.links(from))
         // Words say what a note is. Anything else is easier to recognise as a picture.
@@ -216,6 +221,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
     const board = store.get(d.project, d.canvas, a === 'create')
     switch (a) {
       case 'create': return json({ ok: true })
+      case 'inside': return json({ canvas: openInside(store, board, String(d.id)) })
       case 'ops': return json({ ids: board.apply(d.ops as Op[], 'user'), links: board.followed, rev: board.side.rev })
       case 'decide': board.decide(!!d.keep, Array.isArray(d.ids) ? d.ids.map(String) : undefined); return json({ ok: true })
       case 'answer': return json(chat.answer(board, d, PORT))

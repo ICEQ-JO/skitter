@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { nameOf } from './areas.ts'
 import { inside, type Rect } from './geometry.ts'
 import type { Lives } from './live.ts'
+import { roomOf } from './dive.ts'
 import type { Store } from './store.ts'
 import type { Arrow, Item } from './types.ts'
 import { lone } from './wiki.ts'
@@ -23,8 +24,18 @@ export function view(store: Store, from: { project: string; canvas: string }, to
   const have = new Set(items.map((i) => i.id))
   const arrows = doc.arrows.filter((a) => [a.from, a.to].every((e) => (typeof e === 'string' ? have.has(e) : inside(it, { ...e, w: 0, h: 0 }))))
   const mine = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([id]) => have.has(id)))
-  const all = { canvas: ref.canvas, id: it.id, name: nameOf(it), box: { x: it.x, y: it.y, w: it.w, h: it.h }, items, arrows, v: mine(b.state().v), lives: mine(b.lives) }
-  return { ...all, tag: createHash('sha1').update(JSON.stringify(all)).digest('base64url') }
+  return tagged({ canvas: ref.canvas, id: it.id, name: nameOf(it), box: { x: it.x, y: it.y, w: it.w, h: it.h }, items, arrows, v: mine(b.state().v), lives: mine(b.lives) })
+}
+
+const tagged = (all: Omit<View, 'tag'>): View => ({ ...all, tag: createHash('sha1').update(JSON.stringify(all)).digest('base64url') })
+
+/** A whole canvas, as the box that holds it shows it. Null once it is deleted, so that box is a plain one again. */
+export function whole(store: Store, project: string, canvas: string): View | null {
+  if (!store.names().some((t) => t.project === project && t.canvases.includes(canvas))) return null
+  const b = store.get(project, canvas)
+  const { doc } = b.snap
+  const items = doc.items.filter((i) => i.type !== 'mark')
+  return tagged({ canvas, id: '', name: canvas, box: roomOf(doc), items, arrows: doc.arrows, v: b.state().v, lives: b.lives })
 }
 
 /** Where a window looks, if this is one. */

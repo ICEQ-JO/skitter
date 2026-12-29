@@ -30,6 +30,8 @@ One word for each thing, in the code, the app, the docs and issues. If the right
 
 **Suggestion**: a change by an agent to something that was there already, until a person keeps or rejects it. Not the list that opens when you type `[[`.
 
+**Inside**: a canvas that a box, note or section holds, made with **Open inside**. An ordinary canvas. In code, the `inner` field of an item. Going in by zooming is a **dive**, only in code.
+
 **Window**: a link card that shows the section it leads to, live. Only in code and docs, people read "Show live".
 
 **Question**: a mark the other way around. An agent pins it to one thing and waits for your answer.

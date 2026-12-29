@@ -34,6 +34,7 @@ export type Item = {
   group?: string
   card?: boolean // a shape: the first line of text is a name, the rest explains it. Text or a note that is one link: a picture of what it leads to
   view?: boolean // with card, and a link to a section of this project: shows the section itself, live
+  inner?: string // a canvas of this project that is inside: zoom into a box, note or section to be in it
   // Facts, such as status: todo. paint: the fact its color follows. column: a section that stands for one value of a fact.
   facts?: Record<string, string>
   paint?: string
