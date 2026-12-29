@@ -6,6 +6,9 @@ What people will notice in each version. The newest is first.
 
 - Moving and zooming a full canvas is smoother, and there is less of a hitch when a zoom ends. Far out, the fine lines of hatched shapes show as a tint.
 - A picture, video or sound that cannot be loaded says so. A dropped video takes its own shape. PDF pages stay sharp when you zoom in. A video you scroll away from pauses.
+- Pin a note to a moment of a video or sound, or to a page of a PDF. Select it and press **Note at 0:42** or **Note on page 3**. The note's link takes you back there, and the moments with notes show as small buttons.
+- Take a piece out: **Save frame** from a video, **Cut out** a part of a picture, or mark words in a PDF and press **Quote**. Each piece links back to where it came from.
+- Select two videos or two pictures and press **Compare** to see them side by side, playing or zooming together.
 
 ## 0.10.1, 29 December 2026
 

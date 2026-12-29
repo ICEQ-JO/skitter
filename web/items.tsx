@@ -247,7 +247,8 @@ function Body({ item, where, v, held, away, got, wired, editing, awake, onDone }
     case 'shape':
     case 'note':
     case 'text': return <Words item={item} where={where} got={got} editing={editing} onDone={onDone} />
-    case 'image': return <Picture src={fileUrl(where, src)} title={item.title} />
+    // A piece taken out of something else says where from, and leads back there.
+    case 'image': return <><Picture src={fileUrl(where, src)} title={item.title} />{item.text && <div className="came-from">{rich(item.text)}</div>}</>
     case 'video': return <Video id={item.id} src={fileUrl(where, src)} title={item.title} />
     case 'audio': return <Video id={item.id} src={fileUrl(where, src)} title={item.title} audio />
     case 'pdf': return <Pdf id={item.id} url={fileUrl(where, src)} width={item.w} />

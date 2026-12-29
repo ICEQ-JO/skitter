@@ -67,6 +67,26 @@ const box = (id: string, x: number, y: number, more: Partial<Item> = {}): Op => 
 /** It keeps its size. One that fits its content shrinks a moment after it loads, and a click on its middle can miss. */
 const frame = (id: string, x: number, html: string, [w, h] = [1280, 720]): Op => ({ op: 'add', item: { id, type: 'html', title: id, x, y: 0, w, h, auto: false }, html })
 
+const clip = () => fs.readFileSync(path.join(import.meta.dirname, 'files/clip.webm'))
+/** A PDF with one line of words on each page. */
+const pdf = (pages: string[]) => {
+  const objects = ['<</Type/Catalog/Pages 2 0 R>>', `<</Type/Pages/Kids[${pages.map((_, i) => `${4 + i * 2} 0 R`).join(' ')}]/Count ${pages.length}>>`, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']
+  pages.forEach((words, i) => {
+    const draw = `BT /F1 40 Tf 60 700 Td (${words}) Tj ET`
+    objects.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents ${5 + i * 2} 0 R>>`, `<</Length ${draw.length}>>stream\n${draw}\nendstream`)
+  })
+  let out = '%PDF-1.4\n'
+  const at = objects.map((o, i) => { const here = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return here })
+  const table = out.length
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`
+  return Buffer.from(out)
+}
+const put = async (canvas: string, name: string, data: Buffer, x: number, y: number, w: number, h: number) => {
+  const q = new URLSearchParams({ project: 'web', canvas, name, x: String(x), y: String(y), w: String(w), h: String(h) })
+  const r = await fetch(`http://localhost:${main.port}/api/upload?${q}`, { method: 'POST', headers: { 'x-skitter': '1' }, body: new Uint8Array(data) })
+  assert.ok(r.ok, await r.clone().text())
+}
+
 // ---------- a person ----------
 
 type Person = Awaited<ReturnType<typeof visit>>
@@ -1296,5 +1316,98 @@ describe('a person', { concurrency: 4 }, () => {
     })
     await soon(() => assert.ok(saved('templates').items.some((i) => i.md && i.text === '## Pasted\n- [ ] yes')))
     await see('.nt h2')
+  })
+
+  // ---------- pictures, video and PDF ----------
+
+  use('pins a note to a moment of a video, and the note leads back', 'pin', [], async ({ page, see, click, press, gone, count }) => {
+    await put('pin', 'clip.webm', clip(), 0, 0, 640, 360)
+    await click('[data-id=clip-webm]', 320, 100)
+    await see('[data-id=clip-webm].inside video')
+    const time = () => page.$eval('video', (v) => v.currentTime)
+    await soon(async () => assert.ok(await page.$eval('video', (v) => v.readyState >= 1)))
+    await page.$eval('video', (v) => (v.currentTime = 5))
+    await click('.ui.bar button[title="A note that leads back to this moment"]')
+    await see('.item.is-note [contenteditable]')
+    await page.keyboard.type('Look here')
+    await press('Escape')
+    await gone('.item.is-note [contenteditable]')
+    await soon(() => assert.match(saved('pin').items.find((i) => i.type === 'note')?.text ?? '', /^\[\[clip\.webm#0:05\]\]\n+Look here/))
+    await press('Escape')
+    await page.$eval('video', (v) => (v.currentTime = 0))
+    await click('.item.is-note [data-wl]')
+    await soon(async () => assert.equal(Math.round(await time()), 5))
+    // Selected, the video shows the moments that have a note.
+    await click('[data-id=clip-webm]', 320, 100)
+    await see('.ui.bar .pin-at')
+    assert.equal(await count('.ui.bar .pin-at'), 1)
+  })
+
+  use('saves a frame of a video and cuts a part out of a picture, each leading back', 'pieces', [], async ({ page, see, click, press, at, drag, gone }) => {
+    await put('pieces', 'clip.webm', clip(), 0, 0, 640, 360)
+    await click('[data-id=clip-webm]', 320, 100)
+    await soon(async () => assert.ok(await page.$eval('video', (v) => v.readyState >= 2)))
+    await page.$eval('video', (v) => (v.currentTime = 3))
+    await click('.ui.bar button[title="Save the picture you see as its own thing"]')
+    const frame = await soon(() => saved('pieces').items.find((i) => i.type === 'image' && i.text === '[[clip.webm#0:03]]') ?? assert.fail('no frame'))
+    assert.deepEqual([frame.w, frame.h], [640, 360])
+    await see(`[data-id="${frame.id}"] .came-from [data-wl]`)
+    await soon(async () => assert.equal(await page.$eval(`[data-id="${frame.id}"] img`, (i) => (i as HTMLImageElement).naturalWidth), 320))
+    await click(`[data-id="${frame.id}"]`)
+    await click('.ui.bar button[title="Save a part as its own picture"]')
+    const a = await at('.cut-area img', 0, 0)
+    const size = await page.$eval('.cut-area img', (i) => [i.clientWidth, i.clientHeight])
+    await drag({ x: a.x + 2, y: a.y + 2 }, { x: a.x + size[0] / 2, y: a.y + size[1] / 2 })
+    // Keys in here must not reach the canvas behind it.
+    await press('Delete')
+    await click('.cutter button.solid')
+    await gone('.cutter')
+    const part = await soon(() => saved('pieces').items.find((i) => i.text === '[[clip 0-03.png]]') ?? assert.fail('no part'))
+    assert.ok(Math.abs(part.w / part.h - 16 / 9) < 0.1, `${part.w}x${part.h}`)
+    assert.equal(saved('pieces').items.length, 3)
+  })
+
+  use('quotes words from a page of a PDF and pins a note to it', 'quote', [box('by', -260, 0)], async ({ page, see, click, press, at, drag, gone, view }) => {
+    await put('quote', 'deck.pdf', pdf(['Costs stayed flat', 'Revenue grew']), 0, 0, 600, 780)
+    await click('[data-id=deck-pdf]', 300, 400)
+    await see('[data-id=deck-pdf].inside .textLayer span')
+    const a = await at('.textLayer span', 0)
+    const wide = await page.$eval('.textLayer span', (e) => e.getBoundingClientRect().width)
+    await drag({ x: a.x + 1, y: a.y }, { x: a.x + wide - 1, y: a.y })
+    await click('.ui.bar button[title="A note with these words"]')
+    await see('.item.is-note [contenteditable]')
+    await press('Escape')
+    await gone('.item.is-note [contenteditable]')
+    await soon(() => assert.match(saved('quote').items.find((i) => i.type === 'note')?.text ?? '', /^> Costs stayed fla[\s\S]*\[\[deck\.pdf#p1\]\]/))
+    await press('Escape')
+    // The view moves so the note is in sight.
+    await soon(async () => assert.ok((await view()).k < 1))
+    await click('[data-id=deck-pdf]', 200, 200)
+    await click('.ui.bar button[title="A note that leads back to this page"]')
+    await soon(() => assert.equal(saved('quote').items.filter((i) => i.type === 'note').length, 2))
+  })
+
+  use('looks at two videos together, and says when a picture cannot be loaded', 'together', [
+    { op: 'add', item: { id: 'gone', type: 'image', title: 'gone.png', src: 'gone.png', x: 0, y: 420, w: 400, h: 260 } },
+  ], async ({ page, see, click, press, says, gone }) => {
+    await says('[data-id=gone] .broken span', 'This picture could not be loaded.')
+    await put('together', 'clip.webm', clip(), 0, 0, 480, 270)
+    await put('together', 'clip.webm', clip(), 560, 0, 480, 270)
+    await click('.stage', 200, 120)
+    await press('Control a')
+    await page.keyboard.down('Shift')
+    await click('[data-id=gone]')
+    await page.keyboard.up('Shift')
+    await click('.ui.bar button[title="Side by side, moving together"]')
+    await click('.compare footer button[aria-label="Play both"]')
+    await soon(async () => {
+      const at = await page.$$eval('.compare video', (all) => all.map((v) => (v as HTMLVideoElement).currentTime))
+      assert.ok(at[0] > 0.5 && Math.abs(at[0] - at[1]) < 0.3, String(at))
+    })
+    await click('.compare footer button[aria-label="Pause both"]')
+    await press('Delete')
+    await click('.compare header button')
+    await gone('.compare')
+    assert.equal(saved('together').items.length, 3)
   })
 })

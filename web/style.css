@@ -1621,3 +1621,20 @@ button.dive-sign { min-height: 22px; width: 22px; padding: 0; justify-content: c
 @media (max-width: 760px) { .crumbs span:not(:last-child) { display: none; } .crumbs button { max-width: 9ch; } }
 ::view-transition { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+
+/* Where a piece came from, and looking closer at media. */
+.came-from { position: absolute; left: 6px; top: 6px; max-width: calc(100% - 12px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 2px 8px; border-radius: 6px; background: var(--panel); color: var(--soft); font-size: 13px; }
+.bar .pin-at { padding: 0 6px; font-variant-numeric: tabular-nums; color: var(--soft); }
+dialog.cutter, dialog.compare { width: min(1200px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: var(--r); background: var(--panel); color: var(--ink); box-shadow: var(--float); }
+:is(dialog.cutter, dialog.compare)[open] { display: flex; flex-direction: column; }
+:is(.cutter, .compare) :is(header, footer) { display: flex; align-items: center; gap: 10px; padding: 8px 12px; flex-wrap: wrap; }
+:is(.cutter, .compare) h2 { margin: 0; margin-right: auto; font-size: 16px; }
+:is(.cutter, .compare) footer > :is(.soft, input) { flex: 1; min-width: 120px; }
+.cut-area { position: relative; align-self: center; margin: 0 12px; touch-action: none; cursor: crosshair; user-select: none; overflow: hidden; }
+.cut-area img { display: block; max-width: 100%; max-height: calc(100dvh - 160px); }
+.cut-area i { position: absolute; box-sizing: border-box; outline: 9999px solid #0008; border: 2px solid var(--hot); pointer-events: none; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px; touch-action: none; }
+.sides figure { position: relative; margin: 0; height: calc(100dvh - 190px); overflow: hidden; background: var(--raise); border-radius: 6px; }
+.sides :is(img, video) { width: 100%; height: 100%; object-fit: contain; }
+.sides figcaption { position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 2px 8px; border-radius: 6px; background: var(--panel); font-size: 13px; }
+@media (max-width: 760px) { .sides { grid-template-columns: 1fr; } .sides figure { height: calc((100dvh - 200px) / 2); } }

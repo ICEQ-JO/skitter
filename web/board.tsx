@@ -9,6 +9,7 @@ import { inside as holds, route, SIDES, sidePoint, spread, type P } from '../src
 import { linkName, linksIn, lone, type Ref } from '../src/wiki.ts'
 import { mermaidKind, toMermaid } from '../src/mermaid.ts'
 import { goSpot, RESTED } from './docs.tsx'
+import { MediaTools } from './media.tsx'
 import { sizeOf } from './pictures.tsx'
 import { asMarkdown, dayOf, plainLooking, TEMPLATES, toggleTask, type Template } from '../src/notes.ts'
 import { NotePage } from './note-page.tsx'
@@ -768,6 +769,22 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     if (r) setChat(r.chat)
   }
 
+  /** Keeps new things in sight, with what they came from. */
+  const showWith = (ids: string[], from: string) => setTimeout(() => {
+    const v = cam.view()
+    const all = ids.map(find).every((i) => i && i.x >= v.x && i.y >= v.y && i.x + i.w <= v.x + v.w && i.y + i.h <= v.y + v.h)
+    if (!all) fit([from, ...ids])
+  }, 80)
+  /** A note beside something, ready to be typed in. */
+  const pinNote = async (text: string, near: string) => {
+    leave()
+    const id = nameFor('note', taken())
+    const r = await run({ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', id, text, md: true, auto: true, w: 260, h: 110 }, near })
+    if (!r) return
+    setSel([id])
+    setInside({ id, mode: 'edit' })
+    showWith([id], near)
+  }
   const add = async (item: Item, ...more: Op[]) => {
     const r = await run({ op: 'add', item }, ...more)
     if (!r) return
@@ -1875,6 +1892,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                     {!!kinds.size && <><StyleBar kinds={kinds} look={lookOf(chosen.filter((i) => KNOWS[i.type]), lines)} set={setLook} open={part} setOpen={setPart} /><hr /></>}
                     {one?.type === 'table' && <button title="A chart beside it that follows the table" onClick={() => void makeChart(one)}><ChartColumn />Chart</button>}
                     {one?.type === 'note' && <button onClick={() => openNote(one.id)}><Maximize2 />Open</button>}
+                    <MediaTools chosen={chosen} all={all} where={where} say={say} run={run} note={pinNote} taken={(ids, from) => (setSel(ids), showWith(ids, from))} />
                     {one?.type === 'html' && <><button onClick={() => enter(one, 'edit')}><Pencil />Edit text</button><button className="icon" title="Code" aria-label="Code" onClick={() => setPop({ code: one.id })}><Code /></button>{info.chat && <button title="Turn this into separate pieces" onClick={() => split(one)}><Ungroup />Split up</button>}</>}
                     {one && inside?.mode === 'use' && APP && isPage(one) && <><button className="icon" title="Back" aria-label="Back" onClick={() => webview(one.id)?.goBack()}><ArrowLeft /></button><button className="icon" title="Reload" aria-label="Reload" onClick={() => webview(one.id)?.reload()}><RotateCw /></button></>}
                     {one && isPage(one) && <button className="icon" title="Open in your browser" aria-label="Open in your browser" onClick={() => openWeb(webview(one.id)?.getURL() || one.src!)}><ExternalLink /></button>}
