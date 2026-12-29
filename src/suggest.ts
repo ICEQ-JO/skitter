@@ -37,7 +37,7 @@ export function suggest(was: Was | undefined, before: Snap, after: Snap, made: S
     if (known.has(t.id) || made.has(t.id)) return
     // Cards of a plan are the agent's to use up, and marks go away when they are done. One on a deleted thing goes with that thing.
     if (!isArrow(t) && (t.plan || (t.type === 'mark' && (there.has(t.id) || !t.on || there.has(t.on))))) return
-    if (said(t) === said(find(after, t.id)) && before.html[t.id] === after.html[t.id]) return
+    if (said(t) === said(find(after, t.id)) && (before.html[t.id] === after.html[t.id] || (!isArrow(t) && t.stress?.of))) return
     isArrow(t) ? next.doc.arrows.push(t) : next.doc.items.push(t)
     if (before.html[t.id] !== undefined) next.html[t.id] = before.html[t.id]
     const above = !there.has(t.id) && !isArrow(t) && before.doc.items.slice(n + 1).find((o) => there.has(o.id))

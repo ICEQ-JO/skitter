@@ -4,6 +4,75 @@
   const send = (sk, data = {}) => parent !== window && parent.postMessage({ sk, ...data }, '*')
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
+  // ---------- stress wall ----------
+  // A copy on a stress wall is shown as something else: dark, a state, long or right-to-left text. The screen's own code is not touched.
+  const stress = window.skStress
+  delete window.skStress
+  const root = document.documentElement
+  const state = /^(empty|loading|error)$/.test(stress) && stress
+  const look = /^(dark|light)$/.test(stress) && stress
+  if (state) root.dataset.state = state
+  // So that a screen that asks about dark or light is told what this copy is for.
+  const asLook = (q) => q.replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/g, (_, w) => (w === look ? '(min-width: 0px)' : '(min-width: 999999px)'))
+  let looks = false
+  const relook = (rules) => {
+    for (const r of rules) {
+      if (/prefers-color-scheme|light-dark\(|data-theme|\.dark\b/.test(r.media?.mediaText ?? r.selectorText ?? r.style?.cssText ?? '')) looks = true
+      if (r.media?.mediaText.includes('prefers-color-scheme')) r.media.mediaText = asLook(r.media.mediaText)
+      if (r.cssRules) relook(r.cssRules)
+    }
+  }
+  if (look) {
+    root.style.colorScheme = look
+    root.dataset.theme = look
+    root.classList.add(look)
+    const ask = window.matchMedia.bind(window)
+    window.matchMedia = (q) => (String(q).includes('prefers-color-scheme') && (looks = true), ask(asLook(String(q))))
+  }
+  const sheets = () => {
+    for (const s of document.styleSheets) try { relook(s.cssRules) } catch {} // another site's sheet cannot be read
+  }
+  // Words that are made up, so nobody takes them for a translation.
+  const arabic = 'نص تجريبي لعرض الكتابة من اليمين إلى اليسار مع كلمات طويلة وقصيرة'.split(' ')
+  let word = 0
+  const rewrite = (s) => (stress === 'rtl' ? s.replace(/\p{L}[\p{L}\p{M}’']*/gu, () => arabic[word++ % arabic.length]) : !/\p{L}/u.test(s) || s.length > 600 ? s : `${s.trim()} ${s.trim()} ${s.trim()} ${s.trim()}`)
+  const retyped = new WeakMap()
+  const retype = () => {
+    for (const n of texts(document.body)) {
+      if (retyped.get(n) === n.data || n.parentElement.closest('svg, textarea')) continue
+      n.data = rewrite(n.data)
+      retyped.set(n, n.data)
+    }
+    for (const el of document.querySelectorAll('[placeholder]')) if (retyped.get(el) !== el.placeholder) retyped.set(el, (el.placeholder = rewrite(el.placeholder)))
+  }
+  const has = () => {
+    if (look) return looks || [...document.body.querySelectorAll('script')].some((s) => /prefers-color-scheme|data-theme|dataset\.theme/.test(s.text))
+    const css = [...document.styleSheets].map((s) => { try { return [...s.cssRules].map((r) => r.cssText).join(' ') } catch { return '' } }).join(' ')
+    const code = [...document.body.querySelectorAll('script')].map((s) => s.text).join(' ')
+    return new RegExp(`data-state[~|^$*]?=["']?${state}\\b`).test(css) || (/dataset\.state|data-state/.test(code) && new RegExp(`["'\`]${state}\\b`).test(code))
+  }
+  // Said on the copy itself, so a screen without a state is never taken for one that has it.
+  const tell = () => {
+    const over = document.createElement('div')
+    over.dir = 'ltr'
+    over.className = 'sk-stress'
+    over.textContent = state ? `This screen has no ${state} state yet. Ask an agent to add one.` : 'This screen looks the same in light and dark.'
+    over.style.cssText = `position:fixed;z-index:2147483647;left:0;right:0;bottom:0;${state ? 'top:0;display:grid;place-content:center;text-align:center;background:rgba(18,19,22,.86);' : ''}padding:14px 18px;font:600 clamp(16px,4vw,30px)/1.4 system-ui,sans-serif;color:#fff;background-color:rgba(18,19,22,.86)`
+    root.append(over)
+  }
+  if (stress) {
+    addEventListener('DOMContentLoaded', () => {
+      if (look) sheets()
+      if (stress === 'rtl') (root.dir = 'rtl'), (root.lang = 'ar')
+      const again = () => (look ? sheets() : retype())
+      if (look || stress === 'rtl' || stress === 'long') {
+        again()
+        new MutationObserver(again).observe(root, { childList: true, subtree: true, characterData: true })
+      }
+    })
+    if (state || look) addEventListener('load', () => (look && sheets(), has() || tell()))
+  }
+
   // ---------- pace ----------
   // The canvas says how often this may draw, so a hundred small frames do not each redraw sixty times a second.
   // While it stands still its clock stands still too, and it goes on where it was.

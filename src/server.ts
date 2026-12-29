@@ -86,8 +86,11 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       const board = store.get(a, b)
       const html = board.snap.html[c]
       if (html === undefined) return json({ error: 'not found' }, 404)
+      // A copy on a stress wall starts with what its original has.
+      const stress = board.snap.doc.items.find((i) => i.id === c)?.stress
+      const from = stress?.of || c
       res.writeHead(200, FRAME_HEAD)
-      return res.end(page(html, { design: store.design(a, b), css: FRAME_CSS, js: FRAME_JS, began: { ...board.lives[c], got: arriving(board.snap.doc, board.lives, c) } }))
+      return res.end(page(html, { design: store.design(a, b), css: FRAME_CSS, js: FRAME_JS, stress: stress?.as, began: { ...board.lives[from], got: arriving(board.snap.doc, board.lives, from) } }))
     }
     if (root === 'draft') {
       if (!store.names().some((t) => t.project === a)) return json({ error: 'not found' }, 404)
@@ -214,7 +217,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       const did = (text: string) => json({ text: short ? `On ${p}/${name}.\n${text}` : text })
       if (b === 'write') return did(await agent.write(board, d.items ?? [], d.arrows, d.localFiles === true))
       if (b === 'diagram') return did(await agent.diagram(board, String(d.text ?? ''), d))
-      if (b === 'edit') return did(await agent.edit(board, d.changes, d.arrows, d.arrange, d.design, { remember: d.remember, forget: d.forget, talk: d.talk, steps: d.steps, cards: d.cards, ask: d.ask }))
+      if (b === 'edit') return did(await agent.edit(board, d.changes, d.arrows, d.arrange, d.design, { remember: d.remember, forget: d.forget, talk: d.talk, steps: d.steps, cards: d.cards, ask: d.ask, stress: d.stress }))
       if (b === 'see') return json(await agent.see(board, d.ids, BASE))
       if (b === 'changes') {
         const gone = new AbortController()

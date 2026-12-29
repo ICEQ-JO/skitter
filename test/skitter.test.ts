@@ -1504,3 +1504,25 @@ test('a picture has what was picked, what is in a picked section and the arrows 
     assert.ok(w * k <= 8000 && h * k <= 8000 && w * h * k * k <= 32e6 + 1)
   }
 })
+
+test('a stress wall follows its screen, costs one undo, and its copies are not changed by themselves', async () => {
+  const b = board()
+  b.apply([{ op: 'add', item: { id: 'home', type: 'html', w: 800, h: 600, x: 0, y: 0 }, html: '<h1>Hi</h1>' }], 'user')
+  await edit(b, [], undefined, undefined, undefined, { stress: 'home' })
+  const copies = () => b.snap.doc.items.filter((i) => i.stress)
+  assert.equal(copies().length, 9)
+  assert.deepEqual(copies().slice(0, 3).map((i) => [i.title, i.w, i.h]), [['Phone', 390, 844], ['Tablet', 820, 1180], ['Dark', 800, 600]])
+  for (const [i, a] of copies().entries()) for (const c of copies().slice(i + 1)) assert.ok(a.x + a.w <= c.x || c.x + c.w <= a.x || a.y + a.h <= c.y || c.y + c.h <= a.y, `${a.id} is over ${c.id}`)
+  b.apply([{ op: 'replace', id: 'home', find: 'Hi', replace: 'Hello' }], 'agent')
+  assert.ok(copies().every((i) => b.snap.html[i.id] === '<h1>Hello</h1>'))
+  assert.throws(() => b.apply([{ op: 'html', id: 'home-dark', html: 'x' }], 'agent'), /follows "home"/)
+  await assert.rejects(edit(b, [], undefined, undefined, undefined, { stress: 'home-dark' }), /not a screen/)
+  // Without its screen a copy stays as it was, and a new thing by that name does not take it over.
+  b.apply([{ op: 'del', ids: ['home'] }], 'user')
+  b.apply([{ op: 'add', item: { id: 'home', type: 'html' }, html: 'other' }], 'user')
+  assert.ok(copies().every((i) => i.stress!.of === '' && b.snap.html[i.id] === '<h1>Hello</h1>'))
+  // Undo goes back through the screen's return, and then the wall goes in one step.
+  for (let n = 0; n < 3; n++) b.undo()
+  b.undo()
+  assert.deepEqual(b.snap.doc.items.map((i) => i.id), ['home'])
+})

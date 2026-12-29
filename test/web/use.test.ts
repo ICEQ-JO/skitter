@@ -202,6 +202,40 @@ after(async () => {
 })
 
 describe('a person', { concurrency: 4 }, () => {
+  // ---------- stress wall ----------
+
+  const screen = `<style>body{background:#fff;color:#111}@media (prefers-color-scheme: dark){body{background:#000;color:#eee}} #none{display:none} html[data-state=empty] #list{display:none} html[data-state=empty] #none{display:block}</style><main style="padding:24px"><h1>Orders</h1><ul id="list"><li>Coffee beans</li></ul><p id="none">No orders yet</p><input placeholder="Search"></main>`
+
+  use('presses Stress wall, sees the screen in every shape, and takes it back at once', 'stress', [frame('home', 0, screen, [640, 480])], async ({ page, see, count, click, at, press, inside }) => {
+    await click('.item[data-id="home"] .tag')
+    await see('.ui.bar')
+    const b = await at('button[title^="This screen as a phone"]')
+    await page.mouse.click(b.x, b.y)
+    await soon(() => assert.equal(saved('stress').items.filter((i) => i.stress).length, 9))
+    await soon(async () => assert.equal(await count('[data-frame][data-current]'), 10))
+    const ask = async <T>(id: string, js: string) => (await inside(id)).evaluate(js) as Promise<T>
+    const says = (id: string, js: string, want: unknown) => soon(async () => assert.deepEqual(await ask(id, js), want, id))
+    const note = `document.querySelector('.sk-stress')?.textContent ?? ''`
+    await says('home-phone', 'innerWidth', 390)
+    await says('home-dark', 'getComputedStyle(document.body).backgroundColor', 'rgb(0, 0, 0)')
+    await says('home-light', 'getComputedStyle(document.body).backgroundColor', 'rgb(255, 255, 255)')
+    await says('home-dark', note, '')
+    await says('home-empty', `document.getElementById('list').getClientRects().length + ' ' + document.getElementById('none').getClientRects().length`, '0 1')
+    await says('home-empty', note, '')
+    await says('home-loading', note, 'This screen has no loading state yet. Ask an agent to add one.')
+    await says('home-error', note, 'This screen has no error state yet. Ask an agent to add one.')
+    await says('home-long', `document.querySelector('h1').textContent`, 'Orders Orders Orders Orders')
+    await says('home-rtl', `document.documentElement.dir + ' ' + /^[\\u0600-\\u06ff ]+$/.test(document.querySelector('h1').textContent) + ' ' + /[a-z]/i.test(document.body.innerText)`, 'rtl true false')
+    // A change to the screen reaches them all.
+    await post('ops', { project: 'web', canvas: 'stress', ops: [{ op: 'replace', id: 'home', find: 'Orders', replace: 'Sales' }] })
+    await says('home-phone', `document.querySelector('h1').textContent`, 'Sales')
+    await says('home-long', `document.querySelector('h1').textContent`, 'Sales Sales Sales Sales')
+    await press('Control z')
+    await says('home-phone', `document.querySelector('h1').textContent`, 'Orders')
+    await press('Control z')
+    await soon(() => assert.deepEqual(saved('stress').items.map((i) => i.id), ['home']))
+  })
+
   // ---------- drawing ----------
 
   use('draws a box, types in it, drags it, and takes it back', 'box', [], async ({ page, see, gone, says, at, drag, press, pick, count, click }) => {

@@ -208,6 +208,16 @@ Draw a screen roughly: boxes, pen strokes, notes or a picture. Select it and pre
 
 A picture of the sketch and a short message go to the chat, where you can go on talking. The agent makes a working screen beside the sketch, with an arrow to it. Notes and marks next to the sketch are read as instructions. To change that screen, select it with your new notes or strokes and press **Make it real** again. It needs Claude Code, Codex or OpenCode on this computer.
 
+## Stress wall
+
+Select a screen (a frame) and press **Stress wall**. A section beside it shows the same screen nine ways: phone (390 wide), tablet (820 wide), dark, light, empty, loading, error, very long text, and right to left with made-up Arabic words. Every one is live and shows your changes to the screen. To change something, change the screen itself. One undo removes the wall. Agents can ask for it too, with `edit`.
+
+Dark and light are what the screen's own code does when asked. Empty, loading and error cannot be made up from outside, so a screen has to have them: Skitter sets `data-state="empty"`, `"loading"` or `"error"` on `<html>`, and the screen styles it or reads it. A copy that has nothing to show for it says so.
+
+```css
+html[data-state=empty] .list { display: none }
+```
+
 ## A canvas inside a box
 
 Right-click a box, note or section and choose **Open inside**. That makes a new canvas for it, named after it, in the same project. The box shows a small picture of what is there.

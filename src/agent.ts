@@ -9,6 +9,7 @@ import { PRESETS } from './design.ts'
 import { cardSize, workerSize, headSize, layoutBoard, layoutFlow, parseDiagram, sizeFor, type Parsed } from './diagram.ts'
 import { factful } from './facts.ts'
 import { into, sectionFor } from './into.ts'
+import { wall } from './stress.ts'
 import { fromMermaid } from './mermaid.ts'
 import { keep, pictureType, textOf, toPdf, typeOf } from './files.ts'
 import { bounds, inside, route, type P, type Rect } from './geometry.ts'
@@ -374,14 +375,19 @@ function each(b: Board, { id, ...c }: Change): (Omit<Change, 'id'> & { id: strin
   return [...new Set(names)].map((n) => ({ ...c, id: n }))
 }
 
-export async function edit(b: Board, changes: Change[] = [], links?: string[], arrange?: { ids: string[]; as: Arrange }, design?: string, note: { remember?: string; forget?: string; talk?: string[]; steps?: string[]; cards?: { ids?: string[]; group?: string; color?: string }; ask?: Question } = {}) {
+export async function edit(b: Board, changes: Change[] = [], links?: string[], arrange?: { ids: string[]; as: Arrange }, design?: string, note: { remember?: string; forget?: string; stress?: string; talk?: string[]; steps?: string[]; cards?: { ids?: string[]; group?: string; color?: string }; ask?: Question } = {}) {
   const memorize = noting(b, note) // refuses now, writes once everything else is in
   const ops: Op[] = []
-  if ((note.forget || note.remember) && !changes.length && !links?.length && !arrange && design === undefined && !note.talk && !note.steps && !note.cards && !note.ask) return memorize(), join('ok', b.news())
+  if ((note.forget || note.remember) && !changes.length && !links?.length && !arrange && design === undefined && !note.talk && !note.steps && !note.cards && !note.ask && !note.stress) return memorize(), join('ok', b.news())
   if (design !== undefined) {
     const css = PRESETS[Object.keys(PRESETS).find((k) => k.toLowerCase() === design.trim().toLowerCase()) ?? ''] ?? design
     if (!css.includes('{')) throw new Oops(`design is CSS text, or a preset: ${Object.keys(PRESETS).join(', ')}`)
     ops.push({ op: 'design', css })
+  }
+  if (note.stress) {
+    const of = b.need(b.snap.doc, note.stress)
+    if (of.type !== 'html' || of.stress?.of) throw new Oops(`"${of.id}" is not a screen of its own`)
+    ops.push(...wall(b.snap.doc, of))
   }
   const one = changes.flatMap((c) => each(b, c))
   for (const { id, find, replace, delete: del, ...props } of one) {

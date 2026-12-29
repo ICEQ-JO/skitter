@@ -4,6 +4,7 @@ What people will notice in each version. The newest is first.
 
 ## Next
 
+- **Stress wall.** Select a screen and press the button to see it beside itself as a phone and a tablet, dark, light, empty, loading, error, with very long text and right to left. They are live, follow your changes, and one undo takes them away. Empty, loading and error need a screen that has those states. A screen without one says so.
 - Moving and zooming a full canvas is smoother, and there is less of a hitch when a zoom ends. Far out, the fine lines of hatched shapes show as a tint.
 - A picture, video or sound that cannot be loaded says so. A dropped video takes its own shape. PDF pages stay sharp when you zoom in. A video you scroll away from pauses.
 - Pin a note to a moment of a video or sound, or to a page of a PDF. Select it and press **Note at 0:42** or **Note on page 3**. The note's link takes you back there, and the moments with notes show as small buttons.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, ChartColumn, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow, Maximize2, Wand2 } from 'lucide-react'
+import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, ChartColumn, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow, Maximize2, Wand2, LayoutPanelTop } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { areas, nameOf, spotOf } from '../src/areas.ts'
 import { beatsOf, pieces, withInner } from '../src/beats.ts'
@@ -66,6 +66,7 @@ import { Crumbs, useDive } from './dive.tsx'
 import { canHold } from '../src/dive.ts'
 import { sketchy } from '../src/real.ts'
 import { called, cameFrom, flipTheme, isDark, keys, PICTURE, pretty, SHOT, type Say } from './util.ts'
+import { wall } from '../src/stress.ts'
 
 type Pick = { id: string; el: string; text: string }
 type Clip = { where: Where; items: Item[]; arrows: Arrow[]; html: Record<string, string>; text: string }
@@ -257,15 +258,16 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
         const s = seen.current.get(id) ?? {}
         s.fit = d.wide > 6 ? `content is ${d.wide}px wider than the frame` : d.over > 6 && (!item.auto || Math.abs(d.h - item.h) <= 3) ? `content is ${d.over}px taller than the ${item.w}x${item.h} frame, so the bottom is cut off` : undefined
         seen.current.set(id, s)
-        report(id)
+        if (!item.stress) report(id)
         if (/^(rgba?|oklch|oklab|color|lab|lch)\([\w\d., /%-]+\)$/.test(d.bg)) setGrounds((g) => (g[id] === d.bg ? g : { ...g, [id]: d.bg }))
-      } else if (d.sk === 'error') {
+      } else if (d.sk === 'error' && !item.stress) {
         seen.current.set(id, { ...seen.current.get(id), error: `script error: ${d.message}` })
         report(id)
       } else if (d.sk === 'live' || d.sk === 'hello' || d.sk === 'spots') {
         // Editing text reloads the frame; switch the fresh copy back to edit mode.
         if (d.sk === 'hello' && mode === 'edit') tell(id, true)
-        wires.current.hear(id, d)
+        // A copy on a stress wall saves no values of its own.
+        if (!item.stress) wires.current.hear(id, d)
       }
       else if (d.sk === 'text') {
         if (writing.current.id === id && Date.now() < writing.current.until && [d.find, d.replace].every((s) => typeof s === 'string' && s.length <= 20_000)) run({ op: 'replace', id, find: d.find, replace: d.replace, nth: d.nth })
@@ -336,6 +338,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     return next.filter((x) => !pages.slice(0, -3).includes(x))
   }), [])
   const enter = useCallback((item: Item, mode: 'use' | 'edit') => {
+    if (mode === 'edit' && item.stress?.of) mode = 'use'
     if (mode === 'use') wake(item.id)
     setSel([item.id])
     setInside({ id: item.id, mode })
@@ -939,6 +942,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       if (i.group && !groups.has(i.group)) groups.set(i.group, `g${Date.now().toString(36)}${groups.size}`)
       list.push({ op: 'add', item: { ...i, ...place, id, inner: c.where.project === where.project ? i.inner : undefined, group: i.group && groups.get(i.group) }, html: c.html[i.id] })
     }
+    // A copy on a stress wall follows its original to its new name, and nothing on another canvas.
+    for (const o of list) if (o.op === 'add' && o.item.stress) o.item.stress = { ...o.item.stress, of: ids.get(o.item.stress.of) ?? (c.where.project === where.project && c.where.canvas === where.canvas ? o.item.stress.of : '') }
     // The order of its steps goes along, by the new ids.
     for (const o of list) if (o.op === 'add' && o.item.beats) o.item.beats = o.item.beats.map((l) => l.flatMap((x) => ids.get(x) ?? []))
     const end = (e: End): End => (typeof e === 'string' ? ids.get(e)! : { x: e.x + shift.x, y: e.y + shift.y })
@@ -1436,6 +1441,13 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     setBusy('')
     if (r) setChat(r.chat)
   }
+  /** The screen beside itself in every shape it has to live through. Asked again, it goes to the wall that is there. */
+  const stressWall = async (of: Item) => {
+    const there = all.filter((i) => i.stress?.of === of.id)
+    if (there.length) return setSel(there.map((i) => i.id)), void fit(there.map((i) => i.id))
+    const r = await run(...wall(doc!, of))
+    if (r) setSel([]), setTimeout(() => fit(r.ids), 80)
+  }
   const undo = () => post('undo', where)
   const redo = () => post('redo', where)
   /** The cards meant by what is selected: themselves, or what is in a selected section. */
@@ -1449,7 +1461,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     ...(one?.type === 'note' && !PACK ? [{ name: 'Open as a page', keys: 'Shift Enter', run: () => openNote(one.id) }] : []),
     ...(sketched ? [{ name: 'Make it real', run: () => void makeReal() }] : []),
     ...(one && canHold(one) && !PACK ? [{ name: 'Open inside', run: () => void dive.open(one) }] : []),
-    { name: 'Edit text', keys: one?.type === 'html' ? undefined : 'Enter', off: !one || !EDITS.has(one.type), run: () => one && enter(one, 'edit') },
+    ...(one?.type === 'html' && !one.stress?.of && !PACK ? [{ name: 'Stress wall', run: () => void stressWall(one) }] : []),
+    { name: 'Edit text', keys: one?.type === 'html' ? undefined : 'Enter', off: !one || !EDITS.has(one.type) || !!one.stress?.of, run: () => one && enter(one, 'edit') },
     { name: 'Ask the agent about this', keys: '/', run: ask },
     ...(one?.job ? [nest('Worker', workerActions(state!, lives, where, one, seeThread))] : []),
     { name: 'Give it to a worker', keys: 'W', off: !picked().length, run: () => void addWorker(picked()) },
@@ -1909,7 +1922,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                     {one?.type === 'table' && <button title="A chart beside it that follows the table" onClick={() => void makeChart(one)}><ChartColumn />Chart</button>}
                     {one?.type === 'note' && <button onClick={() => openNote(one.id)}><Maximize2 />Open</button>}
                     <MediaTools chosen={chosen} all={all} where={where} say={say} run={run} note={pinNote} taken={(ids, from) => (setSel(ids), showWith(ids, from))} />
-                    {one?.type === 'html' && <><button onClick={() => enter(one, 'edit')}><Pencil />Edit text</button><button className="icon" title="Code" aria-label="Code" onClick={() => setPop({ code: one.id })}><Code /></button>{info.chat && <button title="Turn this into separate pieces" onClick={() => split(one)}><Ungroup />Split up</button>}</>}
+                    {one?.type === 'html' && !one.stress?.of && <>{!PACK && <button title="This screen as a phone, in the dark, empty, right to left and more" onClick={() => void stressWall(one)}><LayoutPanelTop />Stress wall</button>}<button onClick={() => enter(one, 'edit')}><Pencil />Edit text</button><button className="icon" title="Code" aria-label="Code" onClick={() => setPop({ code: one.id })}><Code /></button>{info.chat && <button title="Turn this into separate pieces" onClick={() => split(one)}><Ungroup />Split up</button>}</>}
                     {one && inside?.mode === 'use' && APP && isPage(one) && <><button className="icon" title="Back" aria-label="Back" onClick={() => webview(one.id)?.goBack()}><ArrowLeft /></button><button className="icon" title="Reload" aria-label="Reload" onClick={() => webview(one.id)?.reload()}><RotateCw /></button></>}
                     {one && isPage(one) && <button className="icon" title="Open in your browser" aria-label="Open in your browser" onClick={() => openWeb(webview(one.id)?.getURL() || one.src!)}><ExternalLink /></button>}
                     {(one?.type === 'text' || one?.type === 'note') && lone(one.text) && <><button onClick={() => void follow_(lone(one.text)!, one.id)}><ArrowRight />Open</button><button onClick={() => run({ op: 'set', id: one.id, props: { card: (one.card ? null : true) as true, view: none } })}><Eye />{one.card ? 'Words' : 'Card'}</button>{looksInto(one) && <button aria-pressed={!!one.view} title="Shows the section itself, and keeps up with it" onClick={() => run({ op: 'set', id: one.id, props: one.view ? { view: none, w: 320 } : { card: true, view: true, w: Math.max(one.w, 800), auto: true } })}><AppWindow />{one.view ? 'Live' : 'Show live'}</button>}</>}

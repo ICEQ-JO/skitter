@@ -52,6 +52,8 @@ One word for each thing, in the code, the app, the docs and issues. If the right
 
 **Part**: a piece of a canvas people can jump to. Big headings and sections become parts by themselves.
 
+**Stress wall**: a section that shows one screen as a phone, dark, empty, right to left and more. Its copies follow the screen. In code, `stress`.
+
 **Frame**: an item made of HTML, CSS and JavaScript, run in a sandbox. For what shapes cannot do. Not "iframe" or "widget" in anything people read.
 
 **Embed**: a page from another site shown on the canvas, such as a YouTube video.

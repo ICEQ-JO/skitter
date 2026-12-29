@@ -1,4 +1,5 @@
 import type { Lives } from './live.ts'
+import type { Stress } from './stress.ts'
 import type { Cols } from './table.ts'
 
 export type By = 'user' | 'agent'
@@ -49,6 +50,8 @@ export type Item = {
   turn?: number // its place, when people changed the order
   skip?: boolean // left out of the talk, or put in when false
   beats?: string[][] // shown step by step: which ids come together, in order. Empty: the order of the arrows
+  // A copy of a frame on a stress wall. of: the frame it follows, '' when that is gone. as: what it is shown like.
+  stress?: { of: string; as: Stress }
   // Marks: a request the user pinned to something. text says what should change.
   on?: string // the item or arrow it is pinned to
   el?: string // an element inside a frame
