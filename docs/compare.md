@@ -51,7 +51,7 @@ Read about on 29 December 2026, not tried. They are not in the table above.
 
 | | Tools | Definitions |
 |---|---|---|
-| Skitter | 7 | 7,160 characters, and a 3,693 character guide |
+| Skitter | 7 | 7,202 characters, and a 3,693 character guide |
 | Google Stitch | 18 | 53,027 characters, or 404,635 with output schemas |
 
 Some clients load tools only when needed, which shrinks this gap.

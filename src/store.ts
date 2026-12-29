@@ -949,18 +949,27 @@ export class Board {
       // A whole diagram goes beside the section, not into it.
       const n = item.type === 'section' ? (doc.items.filter(holds).sort((a, b) => b.w * b.h - a.w * a.h)[0] ?? it) : it
       // To the right if there is room, or below when right would end up far away.
-      const slide = (down: boolean) => {
+      const slide = (down: boolean, but = (_: Item) => false) => {
         const at = { x: down ? n.x : n.x + n.w + gap, y: down ? n.y + n.h + gap : n.y, w: item.w, h: item.h }
         const from = down ? at.y : at.x
+        let workers = 0
         for (let i = 0; i < 200; i++) {
-          const hit = doc.items.find((o) => o.type !== 'mark' && o !== n && !holds(o) && hits(o, at, 20))
+          const hit = doc.items.find((o) => o.type !== 'mark' && o !== n && !holds(o) && !but(o) && hits(o, at, 20))
           if (!hit) break
+          if (hit.job) workers++
           if (down) at.y = hit.y + hit.h + gap
           else at.x = hit.x + hit.w + gap
         }
-        return { at: { x: at.x, y: at.y }, far: (down ? at.y : at.x) - from }
+        return { at: { x: at.x, y: at.y }, far: (down ? at.y : at.x) - from, workers }
       }
       const [right, below] = [slide(false), slide(true)]
+      if (n.job) {
+        // Its result stays with it: past the next worker it would look like that one's. What this agent made before does not count, so one run keeps to one side.
+        const me = agentOf.getStore()
+        const own = (o: Item) => batch.includes(o) || (!!me && this.shadows.has(`way ${me}`) && !this.fenced(me, o.id))
+        const [a, z] = [slide(false, own), slide(true, own)].map((s) => s.far + s.workers * 900)
+        return z < a ? below.at : right.at
+      }
       // What a heading is about goes under it.
       if (n.type === 'text' && !small && below.far < 900) return below.at
       return right.far > 900 && below.far < right.far ? below.at : right.at
