@@ -9,6 +9,7 @@ import { inside as holds, route, SIDES, sidePoint, spread, type P } from '../src
 import { linkName, linksIn, lone, type Ref } from '../src/wiki.ts'
 import { mermaidKind, toMermaid } from '../src/mermaid.ts'
 import { goSpot } from './docs.tsx'
+import { plainLooking, toggleTask } from '../src/notes.ts'
 import { kind as kindOf, PeekCard, setLeads } from './wl.tsx'
 import { arriving, carried } from '../src/live.ts'
 import { useLive } from './live.ts'
@@ -607,7 +608,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const there = cut > 0 ? await resolve(target.slice(0, cut)) : null
     const [on, name] = there && !there.id ? [{ project: there.project, canvas: there.canvas }, target.slice(cut + 1).trim()] : [where, target]
     const away = on !== where && (on.project !== where.project || on.canvas !== where.canvas)
-    const r = await sendOps(on, [{ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', id: 'note', text: name, auto: true, w: 260, h: 110 }, near: away ? undefined : from }])
+    const r = await sendOps(on, [{ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', id: 'note', text: name, md: true, auto: true, w: 260, h: 110 }, near: away ? undefined : from }])
     if (!r) return
     if (away) return openRef({ ...on, id: r.ids[0], name })
     say(`Made “${name}”`, { name: 'Undo', run: () => void post('undo', { ...where, rev: r.rev }) })
@@ -617,6 +618,14 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   }
   const links = useRef(follow_)
   links.current = follow_
+  /** A click on something a note shows: a link, or a box to check. */
+  const act = (el: HTMLElement, id?: string) => {
+    const { wl, href, task } = el.dataset
+    if (wl) return void follow_(wl, id)
+    if (href) return openWeb(href)
+    const i = find(id ?? '')
+    if (i && task !== undefined) void run({ op: 'set', id: i.id, props: { text: toggleTask(i.text ?? '', +task) } })
+  }
   const openWeb = (url: string) => void window.open(url, '_blank', 'noopener,noreferrer')
   useEffect(() => {
     // Links in something in use get their own clicks. The canvas handles the rest.
@@ -839,10 +848,10 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     else if (mermaid) void pasteMermaid(text, mermaid)
     else pasteNote(text)
   }
-  const pasteNote = (text: string) => run({ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', text, auto: true, w: text.length > 12000 ? 1200 : text.length > 4000 ? 800 : text.length > 300 ? 480 : 260, ...middle({ w: 260, h: 180 }) } })
+  const pasteNote = (text: string, md = true) => run({ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', text, ...(md && { md }), auto: true, w: text.length > 12000 ? 1200 : text.length > 4000 ? 800 : text.length > 300 ? 480 : 260, ...middle({ w: 260, h: 180 }) } })
   /** A flowchart comes in as shapes and arrows. What cannot is kept as a note, with a word about why. */
   const pasteMermaid = async (text: string, kind: 'flowchart' | 'other') => {
-    const keep = (why: string) => (pasteNote(text), say(`${why} Kept as a note.`))
+    const keep = (why: string) => (pasteNote(text, false), say(`${why} Kept as a note.`))
     if (kind === 'other') return keep('Only flowcharts can be turned into shapes.')
     const r = await post<{ ids: string[]; box: Rect }>('mermaid', { ...where, text, at: middle({ w: 0, h: 0 }) }, keep)
     if (!r) return
@@ -988,7 +997,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       else setSel(now), (g = slide(w0, now))
       // One click on a page, video or document puts it to use, once it is big enough on screen to work with.
       const item = find(id)
-      const link = !e.shiftKey && document.elementsFromPoint(start.x, start.y).find((x) => x.matches('[data-wl], [data-href]') && x.closest('[data-id]')?.getAttribute('data-id') === id) as HTMLElement | undefined
+      const link = !e.shiftKey && document.elementsFromPoint(start.x, start.y).find((x) => x.matches('[data-wl], [data-href], [data-task]') && x.closest('[data-id]')?.getAttribute('data-id') === id) as HTMLElement | undefined
       const use = !name && !e.shiftKey && family.length === 1 && item && !DRAWN.has(item.type) && item.type !== 'image'
       const alone = has && sel.length === 1
       // Too small to work with: the first click selects it, the next goes closer.
@@ -996,7 +1005,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       // A card is picked first, like a page. The next click goes where it leads.
       const cardTo = item?.card && item.type !== 'shape' ? lone(item.text) : undefined
       if (cardTo && alone && !e.shiftKey) click = () => void follow_(cardTo, id)
-      if (link) click = () => (link.dataset.wl ? void follow_(link.dataset.wl, id) : openWeb(link.dataset.href!))
+      if (link) click = () => act(link, id)
     } else {
       g = finger ? pan() : marquee(w0, e.shiftKey ? sel : [])
       if (!e.shiftKey) setSel([])
@@ -1013,7 +1022,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const double = (e: React.MouseEvent) => {
     // The pointer was captured by the stage, so look up what is really there.
     const t = document.elementFromPoint(e.clientX, e.clientY) ?? (e.target as Element)
-    if (t.closest('.ui, .inside, .pin, [data-dot], [contenteditable]') || step !== null || planning || PACK || made !== null || tool !== 'select') return
+    if (t.closest('.ui, .inside, .pin, [data-dot], [data-task], [contenteditable]') || step !== null || planning || PACK || made !== null || tool !== 'select') return
     const id = t.closest<HTMLElement>('[data-id]')?.dataset.id
     if (!id) return void addText(cam.toWorld(e.clientX, e.clientY))
     const item = find(id)
@@ -1496,7 +1505,9 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     if (now === text) return
     // A link on its own becomes a card, unless it was one already and was turned back into words.
     const card = field === 'text' && (item?.type === 'text' || item?.type === 'note') && !!lone(text) !== !!lone(item.text) ? { card: (lone(text) ? true : null) as true } : {}
-    const op: Op = field === 'label' ? { op: 'set-arrow', id, props: { label: text } } : { op: 'set', id, props: { [field]: text, ...card } }
+    // Typing in a note from before turns it into Markdown only when nothing already there would look different.
+    const md = field === 'text' && item?.type === 'note' && item.md === undefined && plainLooking(was) ? { md: true } : {}
+    const op: Op = field === 'label' ? { op: 'set-arrow', id, props: { label: text } } : { op: 'set', id, props: { [field]: text, ...card, ...md } }
     // If it cannot be saved, the words stay on screen.
     void save([op], (why) => (text ? keepWords(where, op, text, now === undefined ? 'It was deleted while you typed.' : why) : say(why))).then((r) => {
       if (r && now !== undefined && now !== was) say('This changed while you typed. Yours was kept.', { name: 'Undo', run: () => void post('undo', { ...where, rev: r.rev }) })

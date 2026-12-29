@@ -1073,4 +1073,38 @@ describe('a person', { concurrency: 4 }, () => {
     await page.evaluate(() => void (location.hash = '%'))
     await see('.home')
   })
+
+  // ---------- notes ----------
+
+  const OLD = '- an old line\n# not a heading\nmy_file_name **stars**'
+  use('writes a note in Markdown, checks a box in it, and old notes stay as they were', 'markdown', [{ op: 'add', item: { type: 'note', id: 'old', text: OLD, x: 600, y: 0, w: 260, h: 140 } }], async ({ page, see, gone, press, pick, at, click, count }) => {
+    assert.equal(await page.$eval('[data-id="old"] .note', (el) => (el as HTMLElement).innerText), OLD)
+    await pick('n', 'note')
+    const p = await at('.stage', 200, 200)
+    await page.mouse.click(p.x, p.y)
+    await see('.note[contenteditable]')
+    await page.keyboard.type('# Shopping')
+    await press('Shift Enter')
+    await page.keyboard.type('- [ ] milk')
+    await press('Enter')
+    await page.keyboard.type('bread')
+    await press('Enter')
+    await press('Tab')
+    await page.keyboard.type('brown ')
+    await press('Control b')
+    await page.keyboard.type('only')
+    await press('Escape')
+    await gone('[contenteditable]')
+    const made = () => saved('markdown').items.find((i) => i.id !== 'old')!
+    await soon(() => assert.equal(made().text, '# Shopping\n- [ ] milk\n- [ ] bread\n  - [ ] brown **only**'))
+    assert.equal(made().md, true)
+    await see('.nt h1')
+    assert.equal(await count('.nt .box'), 3)
+    await click('.nt li:nth-child(2) .box')
+    await soon(() => assert.equal(made().text, '# Shopping\n- [ ] milk\n- [x] bread\n  - [ ] brown **only**'))
+    await see('.nt li.done')
+    await gone('[contenteditable]')
+    assert.equal(one('markdown', 'old').md, undefined)
+    assert.equal(one('markdown', 'old').text, OLD)
+  })
 })

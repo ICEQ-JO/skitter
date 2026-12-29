@@ -20,6 +20,7 @@ export type Item = {
   auto?: boolean // height follows the content
   src?: string // web address, or a file in the project's assets folder
   text?: string // notes and text
+  md?: boolean // a note written in Markdown. Notes from before are plain words
   meta?: Meta
   // Drawing. Colors are names, so they adapt to light and dark.
   shape?: ShapeKind

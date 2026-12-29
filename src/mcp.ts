@@ -71,7 +71,7 @@ server.registerTool(
           near: z.string().optional().describe('id to place it beside'),
           html: z.string().optional().describe('body content only: <style>, markup, <script>'),
           big: z.boolean().optional().describe('text as a canvas heading, not a note'),
-          text: z.string().optional().describe('sticky note'),
+          text: z.string().optional().describe('note, Markdown'),
           x: z.number().optional(),
           y: z.number().optional(),
         }),

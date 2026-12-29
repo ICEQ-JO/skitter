@@ -326,7 +326,7 @@ export async function write(b: Board, items: WriteItem[], links: string[] | unde
       ops.push(await fileOp(b, path.basename(file), fs.readFileSync(file), place))
     } else if (i.text !== undefined) {
       const { near, ...item } = place
-      ops.push({ op: 'add', item: { ...item, ...(i.big ? headSize(i.text) : item.h && { h: 180 }), type: i.big ? 'text' : 'note', auto: true, text: i.text, color: i.color }, near })
+      ops.push({ op: 'add', item: { ...item, ...(i.big ? headSize(i.text) : item.h && { h: 180 }), type: i.big ? 'text' : 'note', auto: true, text: i.text, color: i.color, ...(!i.big && { md: true }) }, near })
     } else throw new Oops('each item needs html, url, file or text')
   }
   const rev = b.side.rev
