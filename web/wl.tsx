@@ -90,7 +90,7 @@ export function PeekCard({ where, off }: { where: Where; off: boolean }) {
     const over = (e: PointerEvent) => {
       if (e.buttons || e.pointerType === 'touch') return
       // Things on the canvas lie under a shield until they are used, so look through it.
-      const el = document.elementsFromPoint(e.clientX, e.clientY).slice(0, 4).find((x) => x.matches('[data-wl], [data-href]')) as HTMLElement | undefined
+      const el = document.elementsFromPoint(e.clientX, e.clientY).slice(0, 4).find((x) => x.matches('[data-wl], [data-href], [data-task], [data-tag]')) as HTMLElement | undefined
       if (el === (on ?? undefined)) return
       leave()
       document.body.classList.toggle('on-link', !!el)

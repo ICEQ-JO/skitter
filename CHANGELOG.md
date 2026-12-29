@@ -7,6 +7,12 @@ What people will notice in each version. The newest is first.
 - **Workers.** A box with a job in plain words, such as "Pull out the 5 key ideas". Point arrows at it from notes, files, sections or other workers, and press **Run**. What it makes appears beside it. The workers before it go first when they need to. When something it works from changes, it says so. Try one job 3 ways and keep the best. Only you can start one, and it can only change what it made itself. Press W to add one.
 - **Tables.** Add one from **Add**, paste cells from a spreadsheet, or drop a small .csv file. Click a cell and type. Columns can hold text, numbers, checkboxes, dates or choices, and can be sorted and summed.
 - **Charts that follow a table.** Press **Chart** above a table. Draw an arrow from a table to any frame and it gets what is in the table, while you type.
+- **Notes are written in Markdown.** Headings, **bold**, lists, quotes, code, ==highlights== and boxes you can check. Enter goes on with a list, Tab moves a line in, Ctrl+B and Ctrl+I work. Your older notes look as they did.
+- **Open a note as a page.** Press **Open** or Shift+Enter for room to read and write, with what links to it underneath. If an agent writes in the same note while you type, both are kept.
+- **Today's note.** Press J. Each project keeps them on a canvas of its own, a column for each weekday.
+- **#tags** in notes are small chips. Click one to see everything that has it.
+- **Outlines for notes** of a meeting, a day, an idea or something you read, under **Add**.
+- **Copy as Markdown** takes a note elsewhere, and pasted Markdown arrives as a note.
 - **A calmer canvas.** Six tools stay in sight, each with its name. Everything else is under **Add**, by name too: all shapes, section, line, eraser, links, files and empty frames. A tool from there stands in the row while you use it. All shortcuts still work.
 - Menus are half as long. **Copy as**, **Arrange**, **Agents** and **Settings** open to show the rest.
 - **3 ways** and **Plan first** show up with their names when you go to write to the agent.

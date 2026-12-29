@@ -20,6 +20,12 @@ One word for each thing, in the code, the app, the docs and issues. If the right
 
 **Table**: rows and columns you type in, on the canvas. Each column has a kind: text, number, checkbox, date or choice. Arrows from it carry what is in it. Not "database", "grid" or "spreadsheet".
 
+**Note**: an item of words on a colored square. It is written in Markdown. Opened large it is the note's **page**. Not "sticky" or "document".
+
+**Today's note**: the note of one day, on the project's `daily-notes` canvas. Not "journal".
+
+**Tag**: a `#word` written in a note. Not a fact, and not the name shown above an item (`.tag` in code).
+
 **Shape**: a native drawn item, such as a box, diamond or cylinder. Diagrams are made of shapes.
 
 **Arrow**: a line that ties two items together, or an item and a point. Not "edge" or "connector".

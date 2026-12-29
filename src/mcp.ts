@@ -76,7 +76,7 @@ server.registerTool(
           near: z.string().optional().describe('id to place it beside'),
           html: z.string().optional().describe('body content only: <style>, markup, <script>'),
           big: z.boolean().optional().describe('text as a canvas heading, not a note'),
-          text: z.string().optional().describe('sticky note'),
+          text: z.string().optional().describe('note, Markdown'),
           color: z.enum(COLORS).optional().describe('of a note'),
           table: z.string().optional().describe('CSV, first line names columns. An arrow from it gives a frame rows and each column'),
           x: z.number().optional(),

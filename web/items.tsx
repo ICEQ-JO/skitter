@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ExternalLink, FileText, Play } from 'lucide-react'
+import { ExternalLink, FileText, Maximize2, Play } from 'lucide-react'
 import type { Item } from '../src/types.ts'
 import { FACTS, FOOT } from '../src/diagram.ts'
 import { measure, post, type Where } from './api.ts'
@@ -13,6 +13,8 @@ import { hasLinks, Pdf, rich, TextFile, useSpot, Video } from './docs.tsx'
 import { Suggest } from './suggest.tsx'
 import { TableView } from './table.tsx'
 import { useTyping } from './typing.ts'
+import { noteKey, select } from './note-keys.ts'
+import { NoteText } from './note-md.tsx'
 import { LinkCard } from './wl.tsx'
 import { useShown, Window } from './window.tsx'
 
@@ -185,28 +187,34 @@ function Words({ item, where, got, editing, onDone }: { item: Item; where: Where
     return hasLinks(s) ? rich(s) : s
   }
   const suggest = useRef<(e: React.KeyboardEvent) => boolean>(null)
+  const note = item.type === 'note'
+  // A long note is rarely typed over, so the caret goes to its end and nothing is selected.
+  useLayoutEffect(() => void (editing && note && item.text?.includes('\n') && select(ref.current!, ref.current!.textContent!.length)), [editing])
   // Drawn as a card only when the item says so, so canvases from before look as they did.
   const to = item.card && !shape && !editing ? lone(item.text) : undefined
+  const marked = note && item.md && !editing && !to
   const box = (
     <div
       // A fresh element per text keeps React and contentEditable from fighting. While typing it stays.
-      key={key} ref={ref} dir="auto" className={`${shape ? 'label' : item.type} ${item.facts && !shape ? 'has-facts' : ''} ${item.card && shape ? 'card' : ''} ${to ? 'links-to' : ''} ${to && item.view ? 'views' : ''} ${font}`} style={{ fontSize: size, ...(to && item.view && { width: item.w }) }} role={editing ? 'textbox' : undefined} aria-label={editing ? 'Text' : undefined}
+      key={key} ref={ref} dir="auto" className={`${shape ? 'label' : item.type} ${item.facts && !shape ? 'has-facts' : ''} ${item.card && shape ? 'card' : ''} ${marked ? 'md-note' : ''} ${to ? 'links-to' : ''} ${to && item.view ? 'views' : ''} ${font}`} style={{ fontSize: size, ...(to && item.view && { width: item.w }) }} role={editing ? 'textbox' : undefined} aria-label={editing ? 'Text' : undefined}
       data-hint={item.job ? 'What should it do?' : undefined}
       contentEditable={editing ? 'plaintext-only' : undefined} suppressContentEditableWarning spellCheck={editing}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return // Enter and Escape belong to the keyboard that is still making a word
         if (editing && suggest.current?.(e)) return
+        if (editing && note && noteKey(e, e.currentTarget)) return void e.stopPropagation()
         if (!editing || (e.key === 'Tab' && shape)) return // Tab goes on to the next box
         e.stopPropagation()
         if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) e.preventDefault(), e.currentTarget.blur()
       }}
     >
-      {to ? (item.view && !shown ? <Window to={to} where={where} w={item.w} draw={still} none={<LinkCard to={to} where={where} />} /> : <LinkCard to={to} where={where} h={item.type === 'text' ? item.h : item.h - 36} />) : item.card && shape && !editing && item.text?.includes('\n') ? <><b>{show(item.text.slice(0, item.text.indexOf('\n')))}</b><span>{show(item.text.slice(item.text.indexOf('\n') + 1))}</span></> : show(text)}
+      {marked ? <NoteText>{got ? fill(item.text ?? '', JSON.parse(got)) : (item.text ?? '')}</NoteText> : to ? (item.view && !shown ? <Window to={to} where={where} w={item.w} draw={still} none={<LinkCard to={to} where={where} />} /> : <LinkCard to={to} where={where} h={item.type === 'text' ? item.h : item.h - 36} />) : item.card && shape && !editing && item.text?.includes('\n') ? <><b>{show(item.text.slice(0, item.text.indexOf('\n')))}</b><span>{show(item.text.slice(item.text.indexOf('\n') + 1))}</span></> : show(text)}
     </div>
   )
   const facts = item.facts && <Facts of={item.facts} />
   const list = editing && <Suggest field={ref} keys={suggest} where={where} id={item.id} />
-  return shape ? <><Shape i={item} /><div className={`words in-${item.shape ?? 'round'} ${item.fill === 'solid' ? 'on-solid' : ''} ${facts ? 'has-facts' : ''} ${item.job ? 'has-job' : ''}`}>{box}{facts}</div>{list}</> : <>{box}{facts}{list}</>
+  const page = note && !editing && !shown && !PACK && <button type="button" className="open-page" data-open tabIndex={-1} aria-label="Open as a page" title="Open as a page (Shift Enter)"><Maximize2 aria-hidden /></button>
+  return shape ? <><Shape i={item} /><div className={`words in-${item.shape ?? 'round'} ${item.fill === 'solid' ? 'on-solid' : ''} ${facts ? 'has-facts' : ''} ${item.job ? 'has-job' : ''}`}>{box}{facts}</div>{list}</> : <>{box}{facts}{page}{list}</>
 }
 
 const nothing = () => {}

@@ -18,6 +18,7 @@ import { FRAME_CSP, page } from './page.ts'
 import { view } from './window.ts'
 import * as crew from './crew.ts'
 import { openObsidian } from './obsidian.ts'
+import { saveText, tagged, today } from './notes-store.ts'
 import { facts, pack, unpack, wrap } from './send.ts'
 import { takePicture } from './picture.ts'
 import { closeBrowser } from './shot.ts'
@@ -127,6 +128,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
         return json({ peek: is && !/^(note|text|file|docx|audio|x|linkedin)$/.test(is.type ?? '') && !SHAPES.includes(is.type as never) ? { ...is, sketch: store.sketch(is.project, is.canvas) } : is })
       }
       if (a === 'linked') return json(linked(store.get(q.get('project')!, q.get('canvas')!), q.get('id') || undefined, store.all(from), store.links(from)))
+      if (a === 'tagged') return json({ found: tagged(store.all(from), q.get('tag') ?? '', from.project) })
       if (a === 'linkmap') return json(linkMap(store.all(), store.links()))
       if (a === 'resolve') return json({ to: store.resolve(q.get('project')!, q.get('canvas')!, q.get('to') ?? '') })
       if (a === 'send') {
@@ -217,6 +219,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       await join(d.brain, MINE).catch((e) => { throw new Oops(`Could not connect it: ${e.message}`) })
       return json({ joined: joined(MINE) })
     }
+    if (a === 'today') return json(today(store, String(d.project), String(d.day)))
     if (a === 'rename') return store.rename(d.project, d.canvas, d.to), json({ ok: true })
     if (a === 'order') return store.setOrder(String(d.project), d.order), json({ ok: true })
     if (a === 'restore') return store.restore(String(d.token), d.project, d.canvas), json({ ok: true })
@@ -225,6 +228,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
     switch (a) {
       case 'create': return json({ ok: true })
       case 'ops': return json({ ids: board.apply(d.ops as Op[], 'user'), links: board.followed, rev: board.side.rev })
+      case 'note-save': return json(saveText(board, String(d.id), d.text, d.was))
       case 'decide': board.decide(!!d.keep, Array.isArray(d.ids) ? d.ids.map(String) : undefined); return json({ ok: true })
       case 'answer': return json(chat.answer(board, d, PORT))
       case 'mermaid': return json(agent.paste(board, String(d.text ?? ''), { x: Number(d.at?.x) || 0, y: Number(d.at?.y) || 0 }))

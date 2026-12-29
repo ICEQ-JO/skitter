@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, ChartColumn, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow } from 'lucide-react'
+import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, ChartColumn, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow, Maximize2 } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { areas, nameOf, spotOf } from '../src/areas.ts'
 import { beatsOf, pieces, withInner } from '../src/beats.ts'
@@ -9,6 +9,11 @@ import { inside as holds, route, SIDES, sidePoint, spread, type P } from '../src
 import { linkName, linksIn, lone, type Ref } from '../src/wiki.ts'
 import { mermaidKind, toMermaid } from '../src/mermaid.ts'
 import { goSpot } from './docs.tsx'
+import { asMarkdown, dayOf, plainLooking, TEMPLATES, toggleTask, type Template } from '../src/notes.ts'
+import { NotePage } from './note-page.tsx'
+import { TagPanel } from './tags.tsx'
+import { askToday, goNote } from './today.ts'
+import { copyText } from './md.tsx'
 import { kind as kindOf, PeekCard, setLeads } from './wl.tsx'
 import { arriving, carried, targets } from '../src/live.ts'
 import { chart, fromFile, markdown, NEW, pasted, read as readTable, tableItem, tsv } from '../src/table.ts'
@@ -87,6 +92,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const [sel, setSel] = useState<string[]>([])
   const [inside, setInside] = useState<{ id: string; mode: 'use' | 'edit' } | null>(null)
   const [pick, setPick] = useState<Pick | null>(null)
+  const [page, setPage] = useState<{ id: string; fresh?: boolean } | null>(null) // the note that is open as a page
   const [typingIn, setTypingIn] = useState('') // the frame whose words are being typed
   const [hover, setHover] = useState<string | null>(null)
   const [follow, setFollow] = useState(true)
@@ -343,6 +349,30 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     addEventListener('skitter:leave', on)
     return () => removeEventListener('skitter:leave', on)
   }, [leave])
+  const openNote = (id: string, fresh?: boolean) => (leave(), setSel([id]), setPop(null), setMenu(null), setPage({ id, fresh }))
+  // Coming from another canvas, or asked for from home.
+  useEffect(() => {
+    const id = state && sessionStorage.getItem('skitter-page')
+    if (!id) return
+    const fresh = !!sessionStorage.getItem('skitter-page-new')
+    sessionStorage.removeItem('skitter-page')
+    sessionStorage.removeItem('skitter-page-new')
+    openNote(id, fresh)
+  }, [!state])
+  /** A new note with the outline of its kind, open and ready to fill in. */
+  const addTemplate = async (t: Template) => {
+    setPop(null)
+    const r = await run({ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', id: t, md: true, text: TEMPLATES[t].text, auto: true, w: 360, h: 260, ...middle({ w: 360, h: 420 }) } })
+    if (r) openNote(r.ids[0], true)
+  }
+  const openToday = async () => {
+    const r = await askToday(where.project)
+    if (!r) return
+    if (r.canvas !== where.canvas) return goNote(where.project, r.canvas, r.id, r.made)
+    openNote(r.id, r.made)
+    // Once it is here, the canvas behind the page goes to it, so closing lands on it.
+    setTimeout(() => { const i = find(r.id); if (i) cam.fly(i, 120, 1) }, 80)
+  }
   const openItem = (i: Item) => i.type !== 'ink' && enter(i, EDITS.has(i.type) && i.type !== 'html' ? 'edit' : 'use')
   // Something in use lets go as soon as the selection moves elsewhere.
   useEffect(() => {
@@ -610,7 +640,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const there = cut > 0 ? await resolve(target.slice(0, cut)) : null
     const [on, name] = there && !there.id ? [{ project: there.project, canvas: there.canvas }, target.slice(cut + 1).trim()] : [where, target]
     const away = on !== where && (on.project !== where.project || on.canvas !== where.canvas)
-    const r = await sendOps(on, [{ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', id: 'note', text: name, auto: true, w: 260, h: 110 }, near: away ? undefined : from }])
+    const r = await sendOps(on, [{ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', id: 'note', text: name, md: true, auto: true, w: 260, h: 110 }, near: away ? undefined : from }])
     if (!r) return
     if (away) return openRef({ ...on, id: r.ids[0], name })
     say(`Made “${name}”`, { name: 'Undo', run: () => void post('undo', { ...where, rev: r.rev }) })
@@ -620,6 +650,36 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   }
   const links = useRef(follow_)
   links.current = follow_
+  /** A click on something a note shows: a link, or a box to check. */
+  const act = (el: HTMLElement, id?: string) => {
+    const { wl, href, task, tag } = el.dataset
+    if (tag) return void showTag(tag)
+    if (el.dataset.open !== undefined) return void (id && openNote(id))
+    if (wl) return void follow_(wl, id)
+    if (href) return openWeb(href)
+    const i = find(id ?? '')
+    if (i && task !== undefined) void run({ op: 'set', id: i.id, props: { text: toggleTask(i.text ?? '', +task) } })
+  }
+  /** A link on a note's page. A note opens as a page too, anything else is gone to on the canvas. */
+  const openFromPage = (r: Ref) => {
+    const here = r.project === where.project && r.canvas === where.canvas
+    const note = r.id && (here ? find(r.id)?.type === 'note' : r.type === 'note')
+    if (note && here) return void openNote(r.id!)
+    if (note) return goNote(r.project, r.canvas, r.id!)
+    setPage(null)
+    openRef(r)
+  }
+  const followFromPage = async (target: string) => {
+    const r = await fetch(`/api/resolve?${new URLSearchParams({ project: where.project, canvas: where.canvas, to: target })}`).then((x) => x.json(), () => null)
+    if (r?.to) return openFromPage(r.to), null
+    const make = async () => {
+      const made = await sendOps(where, [{ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', id: 'note', md: true, text: `# ${target}\n\n`, auto: true, w: 320, h: 140 }, near: page?.id }])
+      if (made) openNote(made.ids[0])
+    }
+    return { missing: () => void make() }
+  }
+  const [tag, setTag] = useState<string | null>(null) // whose things are listed at the side
+  const showTag = (t: string) => (setLinksOn(false), setPop(null), setTag(t))
   const openWeb = (url: string) => void window.open(url, '_blank', 'noopener,noreferrer')
   useEffect(() => {
     // Links in something in use get their own clicks. The canvas handles the rest.
@@ -872,7 +932,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   }
   const clipRef = useRef((_: ClipboardEvent) => {})
   clipRef.current = (e) => {
-    if ((e.target as Element).closest?.('input, textarea, [contenteditable]') || step !== null || planning || PACK || made !== null || dialog) return
+    if (page || (e.target as Element).closest?.('input, textarea, [contenteditable]') || step !== null || planning || PACK || made !== null || dialog) return
     if (e.type !== 'paste') {
       if (!sel.length || getSelection()?.toString()) return
       copy(e.type === 'cut')
@@ -893,10 +953,10 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     else if (mermaid) void pasteMermaid(text, mermaid)
     else pasteNote(text)
   }
-  const pasteNote = (text: string) => run({ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', text, auto: true, w: text.length > 12000 ? 1200 : text.length > 4000 ? 800 : text.length > 300 ? 480 : 260, ...middle({ w: 260, h: 180 }) } })
+  const pasteNote = (text: string, md = true) => run({ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', text, ...(md && { md }), auto: true, w: text.length > 12000 ? 1200 : text.length > 4000 ? 800 : text.length > 300 ? 480 : 260, ...middle({ w: 260, h: 180 }) } })
   /** A flowchart comes in as shapes and arrows. What cannot is kept as a note, with a word about why. */
   const pasteMermaid = async (text: string, kind: 'flowchart' | 'other') => {
-    const keep = (why: string) => (pasteNote(text), say(`${why} Kept as a note.`))
+    const keep = (why: string) => (pasteNote(text, false), say(`${why} Kept as a note.`))
     if (kind === 'other') return keep('Only flowcharts can be turned into shapes.')
     const r = await post<{ ids: string[]; box: Rect }>('mermaid', { ...where, text, at: middle({ w: 0, h: 0 }) }, keep)
     if (!r) return
@@ -1042,7 +1102,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       else setSel(now), (g = slide(w0, now))
       // One click on a page, video or document puts it to use, once it is big enough on screen to work with.
       const item = find(id)
-      const link = !e.shiftKey && document.elementsFromPoint(start.x, start.y).find((x) => x.matches('[data-wl], [data-href]') && x.closest('[data-id]')?.getAttribute('data-id') === id) as HTMLElement | undefined
+      const link = !e.shiftKey && document.elementsFromPoint(start.x, start.y).find((x) => x.matches('[data-wl], [data-href], [data-task], [data-tag], [data-open]') && x.closest('[data-id]')?.getAttribute('data-id') === id) as HTMLElement | undefined
       const use = !name && !e.shiftKey && family.length === 1 && item && !DRAWN.has(item.type) && item.type !== 'image'
       const alone = has && sel.length === 1
       // Too small to work with: the first click selects it, the next goes closer.
@@ -1052,7 +1112,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       if (cardTo && alone && !e.shiftKey) click = () => void follow_(cardTo, id)
       // A table is typed in from the first click. Dragging it still moves it.
       if (item?.type === 'table' && !e.shiftKey && !name && family.length === 1) click = () => (aimCell(start.x, start.y), enter(item, 'edit'))
-      if (link) click = () => (link.dataset.wl ? void follow_(link.dataset.wl, id) : openWeb(link.dataset.href!))
+      if (link) click = () => act(link, id)
     } else {
       g = finger ? pan() : marquee(w0, e.shiftKey ? sel : [])
       if (!e.shiftKey) setSel([])
@@ -1069,7 +1129,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const double = (e: React.MouseEvent) => {
     // The pointer was captured by the stage, so look up what is really there.
     const t = document.elementFromPoint(e.clientX, e.clientY) ?? (e.target as Element)
-    if (t.closest('.ui, .inside, .pin, [data-dot], [contenteditable], .tbl.editing') || step !== null || planning || PACK || made !== null || tool !== 'select') return
+    if (t.closest('.ui, .inside, .pin, [data-dot], [data-task], [data-tag], [data-open], [contenteditable], .tbl.editing') || step !== null || planning || PACK || made !== null || tool !== 'select') return
     const id = t.closest<HTMLElement>('[data-id]')?.dataset.id
     if (!id) return void addText(cam.toWorld(e.clientX, e.clientY))
     const item = find(id)
@@ -1336,6 +1396,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     return ids.length > 1 ? [{ name: `Put cards in columns by ${by}`, run: () => run({ op: 'group', ids, by }) }, { name: `Color cards by ${by}`, run: () => run({ op: 'paint', ids, by }) }] : []
   }), ...[...counts(all.filter(factful))].flatMap(([k, vs]) => (vs.size > 1 && vs.size <= 12 ? [...vs.keys()].map((v): Action => ({ name: `Show only ${k}: ${v}`, run: () => setPicks({ k, v }) })) : []))]
   const selection: Action[] = [
+    ...(one?.type === 'note' && !PACK ? [{ name: 'Open as a page', keys: 'Shift Enter', run: () => openNote(one.id) }] : []),
     { name: 'Edit text', keys: one?.type === 'html' ? undefined : 'Enter', off: !one || !EDITS.has(one.type), run: () => one && enter(one, 'edit') },
     { name: 'Ask the agent about this', keys: '/', run: ask },
     ...(one?.job ? [nest('Worker', workerActions(state!, lives, where, one, seeThread))] : []),
@@ -1348,6 +1409,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     { name: 'Duplicate', keys: keys('Ctrl D'), run: () => duplicate() },
     nest('Copy as', [
     { name: 'Copy as [[link]]', off: !one, run: () => one && void fetch(`/api/address?${new URLSearchParams({ project: where.project, canvas: where.canvas, id: one.id })}`).then((r) => r.json()).then((r) => r.link && navigator.clipboard.writeText(r.link)).then(() => say('Copied. Paste it in any note or box.'), () => say('Could not copy the link.')) },
+    ...(one?.type === 'note' ? [{ name: 'Copy as Markdown', run: () => void copyText(asMarkdown(one)).then((ok) => say(ok ? 'Copied as Markdown.' : 'Could not copy it.')) }] : []),
     ...(all.some((i) => sel.includes(i.id) && (i.type === 'shape' || i.type === 'section')) ? [{ name: 'Copy as Mermaid', run: copyMermaid }] : []),
     ...(one?.type === 'table' ? [{ name: 'Copy as table text', run: () => copyTable(one, 'text') }, { name: 'Copy as Markdown', run: () => copyTable(one, 'markdown') }] : []),
     { name: 'Copy as picture', run: () => void asPicture('copy') },
@@ -1374,6 +1436,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   ]
   const wheelAction: Action = { name: wheelZooms() ? 'Make the mouse wheel move the canvas' : 'Make the mouse wheel zoom', run: () => (setWheelZooms(!wheelZooms()), say(wheelZooms() ? 'The mouse wheel zooms now. A touchpad still moves the canvas.' : 'The mouse wheel moves the canvas now. Hold Ctrl to zoom.'), redraw((x) => x + 1)) }
   const views: Action[] = [
+    ...(PACK ? [] : [{ name: 'Today’s note', keys: 'J', run: () => void openToday() }]),
     { name: 'Show everything', keys: 'Shift 1', run: () => fit() },
     { name: 'Go back to where you were', keys: 'Alt ←', off: trail.current.at < 1 && !cameFrom(), run: () => jump(-1) },
     { name: 'Find or go to a place', keys: keys('Ctrl F'), run: () => setSeeking(true) },
@@ -1449,7 +1512,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const keyRef = useRef((_: KeyboardEvent) => {})
   keyRef.current = (e) => {
     const typing = (e.target as Element).closest?.('input, textarea, select, [contenteditable]')
-    if (dialog || menu) return
+    if (dialog || menu || page) return
     if (e.key === 'Tab' && inside?.mode === 'edit' && find(inside.id)?.type === 'shape') {
       // Keep typing: Tab makes the next box and links it.
       e.preventDefault()
@@ -1466,6 +1529,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       else if (part) setPart(null)
       else if (pop) setPop(null)
       else if (tool !== 'select') setTool('select'), setAim(null)
+      else if (tag) setTag(null)
       else if (hunt) setHunt(null)
       else if (sel.length) setSel([])
       else setMapOn(false)
@@ -1511,6 +1575,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       const list = all.filter((i) => sel.includes(i.id))
       return void (list.length && run(...list.map((i): Op => ({ op: 'set', id: i.id, props: { x: i.x + dx, y: i.y + dy } }))))
     }
+    if (k === 'enter' && e.shiftKey && one?.type === 'note') return stop(), openNote(one.id)
     if (k === 'enter' && sel.length === 1) return stop(), one ? openItem(one) : setInside({ id: sel[0], mode: 'edit' })
     if (/^page(up|down)$/.test(k)) return stop(), turn(k === 'pagedown' ? 1 : -1)
     if (k === 'f') {
@@ -1523,6 +1588,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       return
     }
     if (k === 'w') return stop(), void addWorker(sel.length ? picked() : [])
+    if (k === 'j') return stop(), void openToday()
     if (k === 'b') return stop(), e.shiftKey ? setDialog('linkmap') : setLinksOn(!linksOn)
     const t = tools.find((x) => x[2].toLowerCase() === k)
     if (t) return stop(), choose(t[0], t[4])
@@ -1565,7 +1631,12 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     if (now === text) return
     // A link on its own becomes a card, unless it was one already and was turned back into words.
     const card = field === 'text' && (item?.type === 'text' || item?.type === 'note') && !!lone(text) !== !!lone(item.text) ? { card: (lone(text) ? true : null) as true } : {}
-    const op: Op = field === 'label' ? { op: 'set-arrow', id, props: { label: text } } : { op: 'set', id, props: { [field]: text, ...card } }
+    // Typing in a note from before turns it into Markdown only when nothing already there would look different.
+    const md = field === 'text' && item?.type === 'note' && item.md === undefined && plainLooking(was) ? { md: true } : {}
+    const op: Op = field === 'label' ? { op: 'set-arrow', id, props: { label: text } } : { op: 'set', id, props: { [field]: text, ...card, ...md } }
+    // A note someone else wrote in meanwhile keeps what both of them wrote.
+    if (field === 'text' && item?.type === 'note' && text && now !== undefined && now !== was && !('card' in card))
+      return void post('note-save', { ...where, id, text, was }, (why) => keepWords(where, op, text, why)).then((r) => r && say('This changed while you typed. Both are kept.'))
     // If it cannot be saved, the words stay on screen.
     void save([op], (why) => (text ? keepWords(where, op, text, now === undefined ? 'It was deleted while you typed.' : why) : say(why))).then((r) => {
       if (r && now !== undefined && now !== was) say('This changed while you typed. Yours was kept.', { name: 'Undo', run: () => void post('undo', { ...where, rev: r.rev }) })
@@ -1773,6 +1844,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                     {!!chosen.length && <><button onClick={ask}><MessageSquare />Ask</button><hr /></>}
                     {!!kinds.size && <><StyleBar kinds={kinds} look={lookOf(chosen.filter((i) => KNOWS[i.type]), lines)} set={setLook} open={part} setOpen={setPart} /><hr /></>}
                     {one?.type === 'table' && <button title="A chart beside it that follows the table" onClick={() => void makeChart(one)}><ChartColumn />Chart</button>}
+                    {one?.type === 'note' && <button onClick={() => openNote(one.id)}><Maximize2 />Open</button>}
                     {one?.type === 'html' && <><button onClick={() => enter(one, 'edit')}><Pencil />Edit text</button><button className="icon" title="Code" aria-label="Code" onClick={() => setPop({ code: one.id })}><Code /></button>{info.chat && <button title="Turn this into separate pieces" onClick={() => split(one)}><Ungroup />Split up</button>}</>}
                     {one && inside?.mode === 'use' && APP && isPage(one) && <><button className="icon" title="Back" aria-label="Back" onClick={() => webview(one.id)?.goBack()}><ArrowLeft /></button><button className="icon" title="Reload" aria-label="Reload" onClick={() => webview(one.id)?.reload()}><RotateCw /></button></>}
                     {one && isPage(one) && <button className="icon" title="Open in your browser" aria-label="Open in your browser" onClick={() => openWeb(webview(one.id)?.getURL() || one.src!)}><ExternalLink /></button>}
@@ -1829,7 +1901,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               })}
               {inUse && <button className="tool" aria-label={inUse[1]} aria-pressed onClick={() => choose('select')}>{inUse[3]}<small>{inUse[1].split(' ')[0]}</small></button>}
               <button className="tool add" data-tip="More to add" data-key="I" aria-label="Add" aria-expanded={pop === 'insert'} onClick={() => setPop(pop === 'insert' ? null : 'insert')}><Plus /><small>Add</small></button>
-              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onShape={(k) => choose('shape', k)} onWorker={() => void addWorker(sel.length ? picked() : [])} onTable={newTable} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
+              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onToday={() => (setPop(null), void openToday())} onTemplate={(t) => void addTemplate(t)} onShape={(k) => choose('shape', k)} onWorker={() => void addWorker(sel.length ? picked() : [])} onTable={newTable} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
             </div>
 
             <div className="ui zoom">
@@ -1843,6 +1915,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
 
             {!small && <Minimap items={all} cam={cam} refresh={map} />}
 
+            {tag && !linksOn && !(pop === 'notes' || pop === 'look' || (pop && typeof pop === 'object')) && <TagPanel where={where} tag={tag} rev={state.rev} onGo={openRef} onClose={() => setTag(null)} />}
             {linksOn && !(pop === 'notes' || pop === 'look' || (pop && typeof pop === 'object')) && <LinksPanel where={where} id={one?.id} rev={state.rev} arrows={one ? tiesOf(one.id, true) : []} onGo={openRef} onFollow={(t, from) => void follow_(t, from ?? one?.id)} onAll={() => setSel([])} onMap={() => setDialog('linkmap')} onClose={() => setLinksOn(false)} />}
             {pop === 'notes' && <NotesPanel project={where.project} notes={state.notes} onSave={async (text) => !!(await post('notes', { ...where, text }))} onClose={() => setPop(null)} />}
             {pop === 'look' && <LookPanel key={state.design} css={state.design} presets={info.presets} onPictures={info.chat ? fromPicture : undefined} onSave={(css) => run({ op: 'design', css })} onClose={() => setPop(null)} />}
@@ -1870,6 +1943,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       {dialog === 'connect' && <Connect mcp={info.mcp} env={info.mcpEnv} dir={info.dir} brains={info.brains} onClose={() => setDialog(null)} />}
       {dialog === 'send' && <SendDialog project={where.project} canvas={where.canvas} book={info.tree.find((t) => t.project === where.project)?.canvases.filter((c) => c.count).length ?? 1} onClose={() => setDialog(null)} />}
       {dialog === 'linkmap' && <LinkMap where={where} onGo={openRef} onClose={() => setDialog(null)} />}
+      {page && <NotePage key={page.id} where={where} {...page} item={find(page.id)} rev={state.rev} say={say} onClose={() => (setPage(null), stage.current?.focus({ preventScroll: true }))} onGo={openFromPage} onFollow={followFromPage} onTag={(tag) => (setPage(null), showTag(tag))} />}
       {dialog === 'help' && <Help onClose={() => setDialog(null)} />}
       {dialog === 'commands' && (
         <Palette onClose={() => setDialog(null)} more={elsewhere} actions={[
@@ -1879,6 +1953,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
           ...SHAPE_ICONS.filter(([k]) => !['round', 'diamond', 'ellipse'].includes(k)).map(([k, name]) => ({ name, group: 'Draw', run: () => choose('shape', k) })),
           { name: 'Table', group: 'Draw', run: newTable },
           { name: 'Insert a link or file', keys: 'I', group: 'Draw', run: () => setPop('insert') },
+          ...Object.entries(TEMPLATES).map(([t, v]) => ({ name: `New ${v.name.toLowerCase()} note`, group: 'Notes', run: () => void addTemplate(t as Template) })),
           ...views.map((a) => ({ ...a, group: 'View' })),
           { name: 'Undo', keys: keys('Ctrl Z'), group: 'Edit', off: !state.canUndo, run: undo }, { name: 'Redo', keys: keys('Ctrl Shift Z'), group: 'Edit', off: !state.canRedo, run: redo },
           { name: 'Change the project look', group: 'View', run: () => setPop('look') }, { name: 'Light or dark', group: 'View', run: flipTheme }, { name: pace.on ? 'Let every frame run at full speed' : 'Save power on small frames', group: 'View', run: () => pace.toggle() },

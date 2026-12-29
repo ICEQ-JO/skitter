@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, ChevronDown, FileUp, MapPin, MousePointerClick, Presentation, Route, Workflow, MoreHorizontal, Moon, Plug, Plus, Search, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, FileUp, MapPin, MousePointerClick, Presentation, Route, Workflow, MoreHorizontal, Moon, NotebookPen, Plug, Plus, Search, X } from 'lucide-react'
 import type { Sketch, Tree } from '../src/types.ts'
 import type { Info } from './App.tsx'
 import { BrainPicker, brainNow } from './brain.tsx'
 import { slug } from '../src/names.ts'
+import { goToday } from './today.ts'
 import { AddPicture, Pics, usePictures } from './pictures.tsx'
 import { Crew, goToMate } from './crew.tsx'
 import { openSent, post, upload, type Where } from './api.ts'
@@ -216,6 +217,7 @@ export function Home({ info, refresh, open, say }: { info: Info; refresh: () => 
             <div className="make" role="group" aria-label="Ways to start">
               {info.chat && MAKE.map(([n, , , Icon], k) => <button type="button" key={n} aria-pressed={make === k} onClick={() => (setMake(make === k ? null : k), say2.current?.focus())}><Icon />{n}</button>)}
               <button type="button" onClick={() => blank(into)}><Plus />Blank canvas</button>
+              <button type="button" onClick={() => void goToday(into)}><NotebookPen />Today's note</button>
               <button type="button" onClick={() => fileIn.current!.click()}><FileUp />Open a file</button>
             </div>
           </section>

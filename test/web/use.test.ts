@@ -1159,4 +1159,120 @@ describe('a person', { concurrency: 4 }, () => {
     await page.evaluate(() => void (location.hash = '%'))
     await see('.home')
   })
+
+  // ---------- notes ----------
+
+  const OLD = '- an old line\n# not a heading\nmy_file_name **stars**'
+  use('writes a note in Markdown, checks a box in it, and old notes stay as they were', 'markdown', [{ op: 'add', item: { type: 'note', id: 'old', text: OLD, x: 600, y: 0, w: 260, h: 140 } }], async ({ page, see, gone, press, pick, at, click, count }) => {
+    assert.equal(await page.$eval('[data-id="old"] .note', (el) => (el as HTMLElement).innerText), OLD)
+    await pick('n', 'note')
+    const p = await at('.stage', 200, 200)
+    await page.mouse.click(p.x, p.y)
+    await see('.note[contenteditable]')
+    await page.keyboard.type('# Shopping')
+    await press('Shift Enter')
+    await page.keyboard.type('- [ ] milk')
+    await press('Enter')
+    await page.keyboard.type('bread')
+    await press('Enter')
+    await press('Tab')
+    await page.keyboard.type('brown ')
+    await press('Control b')
+    await page.keyboard.type('only')
+    await press('Escape')
+    await gone('[contenteditable]')
+    const made = () => saved('markdown').items.find((i) => i.id !== 'old')!
+    await soon(() => assert.equal(made().text, '# Shopping\n- [ ] milk\n- [ ] bread\n  - [ ] brown **only**'))
+    assert.equal(made().md, true)
+    await see('.nt h1')
+    assert.equal(await count('.nt .nt-box'), 3)
+    await click('.nt li:nth-child(2) .nt-box')
+    await soon(() => assert.equal(made().text, '# Shopping\n- [ ] milk\n- [x] bread\n  - [ ] brown **only**'))
+    await see('.nt li.nt-done')
+    await gone('[contenteditable]')
+    assert.equal(one('markdown', 'old').md, undefined)
+    assert.equal(one('markdown', 'old').text, OLD)
+  })
+
+  use('writes on the page of a note while someone else writes in it too, follows a link, and comes back to the same place', 'page', [
+    { op: 'add', item: { type: 'note', id: 'plan', md: true, text: '# Plan\n- [ ] one\nSee [[Next steps]]', x: 0, y: 0, w: 320, h: 140, auto: true } },
+  ], async ({ page, see, gone, press, at, click, says, view }) => {
+    const was = await view()
+    await click('[data-id="plan"] .note', 200, 100)
+    await press('Shift Enter')
+    await see('.note-read h1')
+    await click('.note-read .nt-box')
+    await soon(() => assert.match(one('page', 'plan').text!, /- \[x\] one/))
+    await press('Enter')
+    await see('.note-write')
+    await press('Enter')
+    await page.keyboard.type('Mine, typed here')
+    // Someone else changes the same note before those words are saved.
+    await post('ops', { project: 'web', canvas: 'page', ops: [{ op: 'set', id: 'plan', props: { text: one('page', 'plan').text!.replace('# Plan', '# Plan for May') } }] })
+    await page.keyboard.type(' and on')
+    await soon(() => assert.equal(one('page', 'plan').text, '# Plan for May\n- [x] one\nSee [[Next steps]]\nMine, typed here and on'))
+    await says('.note-write', /Plan for May[\s\S]*Mine, typed here and on/)
+    await press('Control e')
+    // The read view holds the note once, with nothing left over from writing.
+    await see('.note-read h1')
+    assert.ok(!(await page.$eval('.note-read', (el) => el.textContent)).includes('# Plan'))
+    await click('.note-read [data-wl]')
+    await see('.note-missing')
+    await click('.note-missing .solid')
+    await see('.note-write')
+    await page.keyboard.type('First step')
+    await press('Escape')
+    await gone('.note-page')
+    await soon(() => assert.ok(saved('page').items.some((i) => i.text === '# Next steps\n\nFirst step' && i.md)))
+    assert.deepEqual(await view(), was)
+    await at('[data-id="plan"]')
+  })
+
+  use("opens today's note with one key, ready to write", 'today-from', [], async ({ page, see, press }) => {
+    await see('.hello')
+    await press('j')
+    await see('.note-write')
+    await page.keyboard.type('Call the printer')
+    await press('Escape')
+    await soon(() => {
+      const [note] = saved('daily-notes').items
+      assert.match(note.id, /^day-\d{4}-\d{2}-\d{2}$/)
+      assert.match(note.text!, /## Today\n- \[ \] Call the printer\n/)
+    })
+    assert.match(await page.evaluate(() => location.hash), /web\/daily-notes$/)
+    // The same key later finds the same note.
+    await press('j')
+    await see('.note-read .nt-box')
+    assert.equal(saved('daily-notes').items.length, 1)
+  })
+
+  use('clicks a tag and sees everything that has it', 'tags', [
+    { op: 'add', item: { type: 'note', id: 'a', md: true, text: 'First one #garden', x: 0, y: 0, w: 260, h: 110 } },
+    { op: 'add', item: { type: 'note', id: 'b', md: true, text: 'Second one #garden/seeds', x: 0, y: 200, w: 260, h: 110 } },
+  ], async ({ click, says, count, press, gone }) => {
+    await click('[data-id="a"] .hashtag')
+    await says('.tagged h2', '#garden')
+    await soon(async () => assert.equal(await count('.tagged li'), 2))
+    await press('Escape')
+    await gone('.tagged')
+  })
+
+  use('starts a meeting note from the Add panel, pastes Markdown as a note, and copies it back', 'templates', [], async ({ page, see, press, gone }) => {
+    await see('.hello')
+    await press('i')
+    await (await see('.add-notes button'))!.click()
+    await see('.note-write')
+    await page.keyboard.type('Ship on Friday')
+    await press('Escape')
+    await gone('.note-page')
+    await soon(() => assert.match(saved('templates').items[0].text!, /## To do\n- \[ \] |## Talked about\n- Ship on Friday/))
+    await press('Escape')
+    await page.evaluate(() => {
+      const data = new DataTransfer()
+      data.setData('text/plain', '## Pasted\n- [ ] yes')
+      dispatchEvent(new ClipboardEvent('paste', { clipboardData: data }))
+    })
+    await soon(() => assert.ok(saved('templates').items.some((i) => i.md && i.text === '## Pasted\n- [ ] yes')))
+    await see('.nt h2')
+  })
 })

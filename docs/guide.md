@@ -154,6 +154,22 @@ A worker is a box with a job in plain words. Press **W**, or pick **Worker** und
 - Agents can draw workers for you. Only you can start them.
 - It uses the agent and model that are picked in the chat.
 
+## Notes
+
+A note is plain Markdown: `#` headings, `**bold**`, `*italic*`, `==highlight==`, `~~struck~~`, lists, `- [ ]` boxes, quotes, code, tables, `[[links]]` and `#tags`. What you type is what is saved. One line break is one line break. While typing, Enter goes on with a list or box, Tab and Shift+Tab move lines in and out, and Ctrl+B and Ctrl+I make words bold or italic. Click a box to check it.
+
+Notes made before this stay plain words, so they look as they did. One becomes Markdown when you add to it, if nothing already in it would change.
+
+**As a page.** Press **Open** above a note, the small arrows in its corner, or Shift+Enter. It saves as you write. What someone else writes in the same note meanwhile is put together with yours, and where you both changed the same words, both stay. **Ctrl+E** switches between reading and writing, Esc goes back to the canvas where you were. Under the note is what links to it. A link to something that is not there yet offers to make it.
+
+**Today's note.** Press **J**, or **Today's note** under **Add** or on the home page. It lives on the canvas `daily-notes` of the project, a column for each weekday and a row for each week. `[[2026-12-29]]` links to a day.
+
+**Tags.** Click a `#tag` to list everything that has it, on every canvas. `#work` also finds `#work/meetings`. Colors such as `#fff` are not tags.
+
+**Outlines.** Meeting, Daily, Idea and Reading under **Add**, or on the page of an empty note.
+
+**In and out.** **Copy as Markdown** is on the page and under **Copy as**. Paste Markdown onto the canvas and it arrives as a note. Notes that agents write are Markdown too.
+
 ## Linking
 
 Type `[[` in a note, box or heading and pick from the list. What is on this canvas comes first and lights up as you move through the list. Under it are your other canvases, each with what is on it. `[[Name]]` links to that item, section or canvas. Add `#p3` for a PDF page or `#1:30` for a moment in a video, or write `[[Name|words to show]]`. It works in Markdown files and frames too, and frames can use `data-link="Name"` on a button.
@@ -212,6 +228,7 @@ Press `?` in the app for all of them. The ones worth learning first:
 - `R` box, `D` decision, `A` arrow, `P` pen, `T` text, `S` section.
 - `Ctrl` + arrow key adds the next box, already linked. `Tab` does it while you type.
 - Drag a dot on any side to connect. Drop it on empty space to make a new box there.
+- `N` note, `J` today's note, `Shift+Enter` opens a note as a page.
 - `0` shows everything, `Shift+P` presents (see [Presenting](#presenting)), `/` goes to the chat, `C` marks something for the agent.
 
 ### Presenting

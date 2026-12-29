@@ -22,6 +22,7 @@ export type Item = {
   src?: string // web address, or a file in the project's assets folder
   text?: string // notes and text. A table: its cells as CSV
   cols?: Cols // tables: a chosen kind or last line of a column, by its name
+  md?: boolean // a note written in Markdown. Notes from before are plain words
   meta?: Meta
   // Drawing. Colors are names, so they adapt to light and dark.
   shape?: ShapeKind
