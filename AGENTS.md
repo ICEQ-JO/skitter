@@ -37,6 +37,7 @@ Before you start, read [docs/agents/working.md](docs/agents/working.md). Use the
 | `src/window.ts`, `web/window.tsx` | A section of one canvas, live on another |
 | `web/asks.tsx` | Questions of agents, on the canvas and in the chat |
 | `src/crew.ts`, `web/crew.tsx` | Which agents are here |
+| `src/cursors.ts`, `web/cursors.tsx` | Where agents are working, and their cursors |
 | `src/versions.ts` | Copies of a canvas to try something else in |
 | `src/beats.ts` | Step by step: in which pieces a stop is shown, and in which order |
 | `src/diagram.ts`, `src/areas.ts`, `src/deck.ts`, `src/wiki.ts` | Text to diagram, parts of a canvas, what presenting shows, `[[links]]` |

@@ -33,6 +33,14 @@ Paste a picture into the chat box, drop it there, or press the picture button. T
 
 A picture that is on the canvas already works too: select it and ask. Pictures you send are kept in the project's `assets` folder, and go to the agent you use.
 
+### Seeing agents at work
+
+An agent that works on the canvas has a cursor with its name: the one in the chat, each of the **3 ways**, and agents connected through MCP. It goes to what the agent reads, writes and changes, and a thin outline marks what just changed. While it thinks, it rests.
+
+Press its name to follow it: the view moves along until you press `Esc` or move the canvas yourself. When it is out of sight, a small tag at the edge points to it. Press that to go there.
+
+An agent from outside cannot say that it is done, so its cursor fades a little after its last request. To hide all cursors, open the canvas menu, **Settings**, **Hide agent cursors**. They are never in pictures, talks or sent files.
+
 ### Any agent through MCP
 
 The easy way is to let the agent do it. Paste this into any agent that can run commands:

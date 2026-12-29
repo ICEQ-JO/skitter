@@ -1,0 +1,29 @@
+/* Agent cursors. They lie over the canvas, keep their size at every zoom, and only take clicks on their names. */
+.mates { position: absolute; inset: 0; overflow: hidden; z-index: 4; pointer-events: none; --on-c: light-dark(#fff, #101315); }
+:is(.mate, .mate-ring, .mate-edge) { --fill: light-dark(color-mix(in oklab, var(--c) 86%, #000), var(--c)); position: absolute; left: 0; top: 0; }
+.mate { width: 0; height: 0; will-change: transform; transition: opacity 0.4s; animation: mate-in 0.3s; }
+.mate.mate-led { z-index: 1; }
+.mate-body { position: absolute; transform-origin: 0 0; }
+.mate svg { position: absolute; left: -1px; top: -1px; display: block; overflow: visible; fill: var(--fill); stroke: light-dark(#fff, #101315); stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 1.5px 2px light-dark(#0f171c40, #000a)); }
+.mate-tag, .mate-edge { display: flex; align-items: center; gap: 5px; height: 22px; min-height: 0; padding: 0 8px; border: 0; border-radius: 6px; font-size: 12px; line-height: 1; white-space: nowrap; pointer-events: auto; cursor: pointer; }
+.mate-tag, .mate-tag:hover, .mate-edge, .mate-edge:hover { background: var(--fill); color: var(--on-c); box-shadow: 0 2px 8px -2px light-dark(#0f171c4d, #000c); }
+.mate-tag { position: absolute; left: 12px; top: 17px; border-top-left-radius: 2px; }
+.mate.mate-flip .mate-tag { left: auto; right: 0; border-radius: 6px 2px 6px 6px; }
+.mate-tag::after { content: ''; position: absolute; inset: -5px -3px; }
+.mate-tag b, .mate-edge b { font-weight: 650; }
+.mate-tag span { font-weight: 450; opacity: 0.9; }
+.mate-body.mate-rest { animation: breathe 3.2s ease-in-out infinite; }
+.mate.mate-out, .mate-edge.mate-out, .mate.mate-away { opacity: 0; pointer-events: none; }
+.mate:is(.mate-out, .mate-away) .mate-tag { pointer-events: none; }
+.mate-edge { will-change: transform; z-index: 2; transition: opacity 0.3s; }
+.mate-edge:not(.mate-away) { visibility: hidden; }
+.mate-edge svg { width: 13px; height: 13px; stroke-width: 2.6; }
+.mate-ring { border: 1.5px solid var(--fill); border-radius: 9px; box-shadow: 0 0 0 3px color-mix(in oklab, var(--fill) 16%, transparent); opacity: 0; box-sizing: border-box; }
+.following-edge { position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--c); }
+.following { position: absolute; top: 72px; left: 50%; translate: -50% 0; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 3px 3px 3px 12px; background: var(--panel); border-radius: var(--r); box-shadow: var(--float); white-space: nowrap; font-size: 14px; pointer-events: auto; animation: mate-in 0.2s; }
+.following span::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--c); }
+.following button { min-height: 30px; }
+@keyframes mate-in { from { opacity: 0; } }
+@keyframes breathe { 50% { opacity: 0.85; transform: scale(0.94); } }
+@media (max-width: 760px) { .following { top: 120px; } }
+@media (prefers-reduced-motion: reduce) { .mate, .mate-body.mate-rest, .following, .mate-edge { animation: none; transition: none; } }

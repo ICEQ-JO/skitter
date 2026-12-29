@@ -7,6 +7,7 @@ import { isBeats } from './beats.ts'
 import { cachedText } from './files.ts'
 import { keep, relinked, Web, type Links, type Relink } from './backlinks.ts'
 import { eachText } from './html.ts'
+import * as cursors from './cursors.ts'
 import { follow, keepSome, reject, suggest, type Was } from './suggest.ts'
 import { linkName, type Place, type Ref } from './wiki.ts'
 import { PRESETS } from './design.ts'
@@ -500,6 +501,7 @@ export class Board {
     this.weigh(before, by === 'agent' ? this.careful.get(agentOf.getStore() ?? '') : undefined)
     this.save()
     this.push(by, changes.map((c) => c.id))
+    if (by === 'agent') cursors.made(this, agentOf.getStore(), before.doc, changes.map((c) => c.id))
     if (by === 'user') for (const w of this.waiters) w()
   }
 

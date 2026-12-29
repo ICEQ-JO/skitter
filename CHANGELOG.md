@@ -13,6 +13,7 @@ What people will notice in each version. The newest is first.
 - **#tags** in notes are small chips. Click one to see everything that has it.
 - **Outlines for notes** of a meeting, a day, an idea or something you read, under **Add**.
 - **Copy as Markdown** takes a note elsewhere, and pasted Markdown arrives as a note.
+- **See your agents at work.** Each one has a cursor with its name, in its own color. It goes to what the agent reads, writes and changes, and rests while it thinks. Press its name to follow it, until you press `Esc` or move the canvas. An arrow at the edge points to one that is out of sight. Turn cursors off under **Settings**.
 - **A calmer canvas.** Six tools stay in sight, each with its name. Everything else is under **Add**, by name too: all shapes, section, line, eraser, links, files and empty frames. A tool from there stands in the row while you use it. All shortcuts still work.
 - Menus are half as long. **Copy as**, **Arrange**, **Agents** and **Settings** open to show the rest.
 - **3 ways** and **Plan first** show up with their names when you go to write to the agent.

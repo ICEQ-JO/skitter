@@ -123,7 +123,9 @@ export type State = { project: string; canvas: string; rev: number; doc: Doc; v:
 /** What an agent is writing, before it is finished. html has only what can be shown already, code names the frames whose script is being written. */
 export type Draft = { chat: string; items: Item[]; arrows: Arrow[]; html: Record<string, string>; code?: string[] }
 /** from: the page that sent the values, so it does not hear itself. */
-export type Push = { state: State; by: By; touched: string[] } | { chat: Chat } | { lives: Lives; from: string } | { draft: Draft }
+/** Where an agent works. to: places to go over, in order. mark: outline them, they were changed. */
+export type Cursor = { id: string; name: string; color: string; does?: string; to?: { x: number; y: number; w: number; h: number }[]; mark?: boolean; gone?: boolean }
+export type Push = { state: State; by: By; touched: string[] } | { chat: Chat } | { lives: Lives; from: string } | { draft: Draft } | { cursor: Cursor }
 
 export type Op =
   | { op: 'add'; item: Partial<Item> & { type: ItemType }; html?: string; near?: string; free?: boolean }

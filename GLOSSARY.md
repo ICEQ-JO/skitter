@@ -54,6 +54,8 @@ One word for each thing, in the code, the app, the docs and issues. If the right
 
 **Embed**: a page from another site shown on the canvas, such as a YouTube video.
 
+**Cursor**: the pointer with a name that shows where an agent is working. Only agents have one. **Follow** one and the view moves with it.
+
 **Mark**: a request pinned to something, for an agent to do and then clear. Not "comment" or "annotation".
 
 **Link**: `[[Name]]` in text, leading to an item, section or canvas. A web address is a "web link".
