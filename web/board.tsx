@@ -1565,6 +1565,9 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     // Typing in a note from before turns it into Markdown only when nothing already there would look different.
     const md = field === 'text' && item?.type === 'note' && item.md === undefined && plainLooking(was) ? { md: true } : {}
     const op: Op = field === 'label' ? { op: 'set-arrow', id, props: { label: text } } : { op: 'set', id, props: { [field]: text, ...card, ...md } }
+    // A note someone else wrote in meanwhile keeps what both of them wrote.
+    if (field === 'text' && item?.type === 'note' && text && now !== undefined && now !== was && !('card' in card))
+      return void post('note-save', { ...where, id, text, was }, (why) => keepWords(where, op, text, why)).then((r) => r && say('This changed while you typed. Both are kept.'))
     // If it cannot be saved, the words stay on screen.
     void save([op], (why) => (text ? keepWords(where, op, text, now === undefined ? 'It was deleted while you typed.' : why) : say(why))).then((r) => {
       if (r && now !== undefined && now !== was) say('This changed while you typed. Yours was kept.', { name: 'Undo', run: () => void post('undo', { ...where, rev: r.rev }) })

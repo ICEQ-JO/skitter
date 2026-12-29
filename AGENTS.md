@@ -37,6 +37,8 @@ Before you start, read [docs/agents/working.md](docs/agents/working.md). Use the
 | `src/versions.ts` | Copies of a canvas to try something else in |
 | `src/beats.ts` | Step by step: in which pieces a stop is shown, and in which order |
 | `src/diagram.ts`, `src/areas.ts`, `src/deck.ts`, `src/wiki.ts` | Text to diagram, parts of a canvas, what presenting shows, `[[links]]` |
+| `src/notes.ts`, `src/notes-store.ts` | What a note's Markdown means, typing keys, putting two writers together, today's note, tags |
+| `web/note-md.tsx`, `web/note-page.tsx` | How a note is drawn, and its page |
 | `src/send.ts`, `src/obsidian.ts` | A canvas as one file and back, and canvases from Obsidian |
 | `src/frame.js`, `src/links.ts`, `src/files.ts`, `src/shot.ts` | Inside frames, web links, documents, screenshots |
 | `web/board.tsx`, `web/home.tsx`, `web/chat/` | The canvas, the home page and the chat |

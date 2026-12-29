@@ -4,6 +4,12 @@ What people will notice in each version. The newest is first.
 
 ## Next
 
+- **Notes are written in Markdown.** Headings, **bold**, lists, quotes, code, ==highlights== and boxes you can check. Enter goes on with a list, Tab moves a line in, Ctrl+B and Ctrl+I work. Your older notes look as they did.
+- **Open a note as a page.** Press **Open** or Shift+Enter for room to read and write, with what links to it underneath. If an agent writes in the same note while you type, both are kept.
+- **Today's note.** Press J. Each project keeps them on a canvas of its own, a column for each weekday.
+- **#tags** in notes are small chips. Click one to see everything that has it.
+- **Outlines for notes** of a meeting, a day, an idea or something you read, under **Add**.
+- **Copy as Markdown** takes a note elsewhere, and pasted Markdown arrives as a note.
 - **A calmer canvas.** Six tools stay in sight, each with its name. Everything else is under **Add**, by name too: all shapes, section, line, eraser, links, files and empty frames. A tool from there stands in the row while you use it. All shortcuts still work.
 - Menus are half as long. **Copy as**, **Arrange**, **Agents** and **Settings** open to show the rest.
 - **3 ways** and **Plan first** show up with their names when you go to write to the agent.

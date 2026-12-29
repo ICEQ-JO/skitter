@@ -65,6 +65,7 @@ function Page({ where, id, fresh, item, rev, say, onClose, onGo, onFollow, onTag
   const busy = useRef(false)
   const chain = useRef(Promise.resolve())
   const timer = useRef(0)
+  const since = useRef(0) // when the oldest word that is not saved yet was typed
   const caret = useRef<number | null>(fresh ? blank(text) : null)
   const began = useRef(!text.trim() && !item?.title)
 
@@ -100,6 +101,7 @@ function Page({ where, id, fresh, item, rev, say, onClose, onGo, onFollow, onTag
   const once = async () => {
     if (draft.current === base.current || !latest.current.item) return
     const [sent, was] = [draft.current, base.current]
+    since.current = 0
     busy.current = true
     let why = ''
     const r = await post<{ text: string; rev: number }>('note-save', { ...where, id, text: sent, was }, (m) => (why = m))
@@ -125,7 +127,9 @@ function Page({ where, id, fresh, item, rev, say, onClose, onGo, onFollow, onTag
     const at = el && selected(el)
     const naming = !latest.current.item?.title && latest.current.back.length && firstLine(draft.current) !== firstLine(base.current)
     if (naming && at && !draft.current.slice(0, at[0]).trim().includes('\n')) return
-    timer.current = window.setTimeout(save, 600)
+    since.current ||= Date.now()
+    // After a short pause, and every few seconds while there is none.
+    timer.current = window.setTimeout(save, Math.max(0, Math.min(600, since.current + 3000 - Date.now())))
   }
   const type = (next: string) => (show(next), keepDraft(), later())
 
