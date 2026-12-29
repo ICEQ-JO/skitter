@@ -122,9 +122,9 @@ export function useDive(cam: Camera, world: React.RefObject<HTMLDivElement | nul
     if (!free || m.busy || !state || !cam.stage) return
     const b = view()
     const leave = out.current(f, cam.k, allAt(roomOf(doc()), { w: b.width, h: b.height }), performance.now())
-    if (performance.now() - m.since < 500) return
-    m.own = true
-    if (leave && path.length) return queueMicrotask(() => back(undefined, { x: cam.x, y: cam.y, k: cam.k }))
+    const landing = performance.now() - m.since < 500
+    if (!landing) m.own = true
+    if (leave && path.length && !landing) return queueMicrotask(() => back(undefined, { x: cam.x, y: cam.y, k: cam.k }))
     const i = itemAt(cam.toWorld(px, py))
     // A section with things on this canvas is zoomed into for those, not for what it holds.
     const holding = i?.inner && i.inner !== now.current.where.canvas && canHold(i) && !(i.type === 'section' && all.some((o) => o !== i && holds(i, o)))
@@ -134,7 +134,7 @@ export function useDive(cam: Camera, world: React.RefObject<HTMLDivElement | nul
     m.towards = i.id
     // On a slow computer the picture may come after they crossed the line, and towards a corner the middle does. Then the next step goes in.
     if (crosses(f, cam.k, full)) m.late = i.id
-    if (!seen.get(at(now.current.where.project, i.inner!))?.items.length) return fade('', 0)
+    if (landing || !seen.get(at(now.current.where.project, i.inner!))?.items.length) return fade('', 0)
     if (dives({ f, k: cam.k, at: full, middle: central, late: m.late === i.id })) return (m.busy = true), queueMicrotask(() => enter(i))
     fade(i.id, central && cam.k < full ? nearness(cam.k, full) : 0)
   }

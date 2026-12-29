@@ -100,7 +100,11 @@ it('follows an agent until Esc or a move of the canvas', async () => {
   await page.locator('.mate-tag').click()
   await page.waitForSelector('.following')
   await agent('diagram', { text: 'far: Far away', x: 6000, y: 3000 })
-  await onScreen()
+  // It has gone there, and is not still where it was.
+  await soon(async () => {
+    const [c, i] = [await box('.mate svg'), await box('.item[data-id="far"]')]
+    assert.ok(Math.abs(c.x - i.x) < 500 && Math.abs(c.y - i.y) < 400, 'the agent is not at its new box yet')
+  })
   await soon(async () => {
     const c = await box('.mate svg')
     assert.ok(Math.abs(c.x - 600) < 320 && Math.abs(c.y - 400) < 240, `not in the middle: ${c.x}, ${c.y}`)

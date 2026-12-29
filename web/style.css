@@ -1344,7 +1344,8 @@ ol.sent i { color: var(--soft); font-style: normal; }
 [data-app] :is(button, a, input, textarea, select, label, dialog, .ui) { app-region: no-drag; }
 [data-app] .docked .stage { --wr: 0px; }
 [data-app] .dock header { padding-top: 15px; padding-right: calc(10px + var(--wr)); }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important; } }
+/* Not 1ms for transitions: then everything has one, on every change, which made a full canvas slow. */
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 0s !important; } }
 
 /* Links written as [[names]], and web addresses in words. */
 .wl { color: var(--hot-text); text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer; }

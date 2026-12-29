@@ -76,6 +76,7 @@ const middle = async (page: Page, sel: string) => {
 const still = async (page: Page, sel: string) => {
   for (let was = await middle(page, sel); ; ) {
     await wait(200)
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     const is = await middle(page, sel)
     if (Math.hypot(is.x - was.x, is.y - was.y) < 1) return is
     was = is
@@ -139,7 +140,7 @@ describe('canvases inside boxes', { concurrency: 3 }, () => {
   for (const motion of [false, true])
     use(`zooming onto a box goes in, and zooming out comes back${motion ? ', with motion' : ''}`, `${motion ? 'moving' : 'still'}/shop`, async (page) => {
       const p = motion ? 'moving' : 'still'
-      const pay = await middle(page, '[data-id="pay"]')
+      const pay = await still(page, '[data-id="pay"]')
       await until(page, pay, -1, `${p}/payments`)
       assert.deepEqual(await crumbs(page), ['Shop'])
       // And further, into what is in there.
