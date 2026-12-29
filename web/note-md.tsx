@@ -30,6 +30,7 @@ function inline(s: string): ReactNode[] {
 
 const STARTS = /^\s*(```|\||>|#{1,6}\s|(---+|\*\*\*+|___+)\s*$)/
 const item = (s: string) => ITEM.exec(s)
+const RTL = /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u
 
 /** rows from line `first` of the note. tasks counts the boxes, in the order toggleTask knows them. */
 function blocks(rows: string[], first: number, tasks: { n: number }): ReactNode[] {
@@ -55,7 +56,11 @@ function blocks(rows: string[], first: number, tasks: { n: number }): ReactNode[
       out.push(<H key={key} dir="auto" data-line={at}>{inline(head[2])}</H>)
       i++
     } else if (/^\s*(---+|\*\*\*+|___+)\s*$/.test(r)) out.push(<hr key={key} data-line={at} />), i++
-    else if (/^\s*>/.test(r)) out.push(<blockquote key={key}>{blocks(take((s) => /^\s*>/.test(s)).map((s) => s.replace(QUOTE, '')), at, tasks)}</blockquote>)
+    else if (/^\s*>/.test(r)) {
+      const inside = take((s) => /^\s*>/.test(s)).map((s) => s.replace(QUOTE, ''))
+      // Its lines say their own direction, so the line beside them is told here.
+      out.push(<blockquote key={key} dir={RTL.test(inside.join(' ')) ? 'rtl' : undefined}>{blocks(inside, at, tasks)}</blockquote>)
+    }
     else if (item(r)) {
       // How deep a line is follows from the lines above it, so two spaces or four both work.
       const deep: number[] = []
