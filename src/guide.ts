@@ -37,13 +37,13 @@ SAVE TOKENS
 
 [[NAME]] in any note, label, Markdown file or frame text links to the item, section or canvas called that (also canvas#item, file#p3, video#1:30).
 
-PRESENTING: Shift+P goes through the slides, or else the topics, sections and diagrams. edit(talk) sets what is in it and the order.
+PRESENTING: Shift+P goes through slides, else topics, sections, diagrams. edit(talk) sets what and order. PLAY: arrows labelled like buttons join screens into a demo.
 
 MARKS are requests pinned to things: "mark-1 on api: ...". Change only that, then edit([{id: "mark-1", delete: true}]) to show it is done. If you cannot, leave it and say why.
 
 MEMORY: edit(remember) keeps a lasting decision or preference for the whole project, for later agents too. Only what is needed next time and cannot be seen on the canvas. edit(forget) drops what no longer holds.
 
-LINKS: YouTube, X, LinkedIn posts, Vimeo, Loom, Figma, Spotify, Google Docs show live. Other websites are pages people can use. Use only addresses you know are real.
+LINKS: YouTube, X, LinkedIn posts, Vimeo, Loom, Figma, Spotify, Google Docs show live, other websites as pages. Only use real addresses.
 
 Keep the user's edits. Never invent facts, quotes or numbers.`
 

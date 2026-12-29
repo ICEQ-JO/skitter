@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, ChartColumn, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow, Maximize2, Wand2, LayoutPanelTop } from 'lucide-react'
+import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, ChartColumn, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow, Maximize2, Wand2, LayoutPanelTop, CirclePlay } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { areas, nameOf, spotOf } from '../src/areas.ts'
 import { beatsOf, pieces, withInner } from '../src/beats.ts'
@@ -57,6 +57,8 @@ import { CodePanel, NotesPanel, Help, flat, InsertMenu, linger, lookOf, LookPane
 import { drags, hit, RATIO, usePointer, type Drag, type Tool } from './pointer.ts'
 import { addPicture } from './chat/pics.ts'
 import { draftKey } from './chat/store.ts'
+import { Player } from './play.tsx'
+import { playable } from '../src/play.ts'
 import { headed, Pieces, Planner, Presenting, Route, Steps, type Veil } from './present.tsx'
 import { MapPanel, placeAt, Signs, type Saved } from './places.tsx'
 import { ArrowLabel, ArrowView, inkPath } from './shapes.tsx'
@@ -136,6 +138,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const [saved, setSaved] = useState<Saved[]>(() => JSON.parse(localStorage.getItem(`skitter-saved:${spot}`) ?? '[]'))
   const [chat, setChat] = useState<string | null>(null)
   const [at, setAt] = useState<At | null>(null) // the slide being shown
+  const [playing, setPlaying] = useState('') // the screen a demo starts on
   const step = at?.n ?? null
   const [stops, setStops] = useState(false) // the list of slides
   const [plan, setPlan] = useState<string | null>(null) // choosing what to present. Holds the stop to start from
@@ -296,7 +299,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
         // Editing text reloads the frame; switch the fresh copy back to edit mode.
         if (d.sk === 'hello' && mode === 'edit') tell(id, true)
         // A copy on a stress wall saves no values of its own.
-        if (!item.stress) wires.current.hear(id, d)
+        if (!item.stress) wires.current.hear(id, d, e.source)
       }
       else if (d.sk === 'text') {
         if (writing.current.id === id && Date.now() < writing.current.until && [d.find, d.replace].every((s) => typeof s === 'string' && s.length <= 20_000)) run({ op: 'replace', id, find: d.find, replace: d.replace, nth: d.nth })
@@ -1486,7 +1489,9 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const ids = (cards.length > 1 ? cards : all.filter((i) => factful(i) && i.facts)).map((i) => i.id)
     return ids.length > 1 ? [{ name: `Put cards in columns by ${by}`, run: () => run({ op: 'group', ids, by }) }, { name: `Color cards by ${by}`, run: () => run({ op: 'paint', ids, by }) }] : []
   }), ...[...counts(all.filter(factful))].flatMap(([k, vs]) => (vs.size > 1 && vs.size <= 12 ? [...vs.keys()].map((v): Action => ({ name: `Show only ${k}: ${v}`, run: () => setPicks({ k, v }) })) : []))]
+  const play = one && doc && playable(doc, one.id) ? () => (leave(), setPop(null), setPlaying(one.id)) : null
   const selection: Action[] = [
+    ...(play ? [{ name: 'Play', run: play }] : []),
     ...(one?.type === 'note' && !PACK ? [{ name: 'Open as a page', keys: 'Shift Enter', run: () => openNote(one.id) }] : []),
     ...(sketched ? [{ name: 'Make it real', run: () => void makeReal() }] : []),
     ...(one && canHold(one) && !PACK ? [{ name: 'Open inside', run: () => void dive.open(one) }] : []),
@@ -1607,7 +1612,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const keyRef = useRef((_: KeyboardEvent) => {})
   keyRef.current = (e) => {
     const typing = (e.target as Element).closest?.('input, textarea, select, [contenteditable]')
-    if (dialog || menu || page) return
+    if (dialog || menu || page || playing) return
     if (e.key === 'Tab' && inside?.mode === 'edit' && find(inside.id)?.type === 'shape') {
       // Keep typing: Tab makes the next box and links it.
       e.preventDefault()
@@ -1949,6 +1954,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                   <>
                     {!!chosen.length && <><button onClick={ask}><MessageSquare />Ask</button>{sketched && <button onClick={() => void makeReal()} title={info.chat ? 'An agent makes a working screen from this sketch' : 'No agent on this computer'}><Wand2 />Make it real</button>}<hr /></>}
                     {!!kinds.size && <><StyleBar kinds={kinds} look={lookOf(chosen.filter((i) => KNOWS[i.type]), lines)} set={setLook} open={part} setOpen={setPart} /><hr /></>}
+                    {play && <button title="Click through the screens its arrows lead to" onClick={play}><CirclePlay />Play</button>}
                     {one?.type === 'table' && <button title="A chart beside it that follows the table" onClick={() => void makeChart(one)}><ChartColumn />Chart</button>}
                     {one?.type === 'note' && <button onClick={() => openNote(one.id)}><Maximize2 />Open</button>}
                     <MediaTools chosen={chosen} all={all} where={where} say={say} run={run} note={pinNote} taken={(ids, from) => (setSel(ids), showWith(ids, from))} />
@@ -2051,6 +2057,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
           onDrop={(id) => (leave(), setSel(id ? sel.filter((s) => s !== id) : []))} onClearPick={() => setPick(null)} onGo={(id) => { const a = parts.find((x) => x.id === id) ?? find(id); if (a) visit(a) }} />
       )}
       {!SHOT && <PeekCard where={where} off={!!inside || moving || step !== null} />}
+      {playing && doc && <Player start={playing} doc={doc} where={where} v={state.v} lives={lives} onClose={() => setPlaying('')} />}
       {menu && <Menu {...menu} onClose={() => setMenu(null)} />}
       {dialog === 'connect' && <Connect mcp={info.mcp} env={info.mcpEnv} dir={info.dir} brains={info.brains} onClose={() => setDialog(null)} />}
       {dialog === 'send' && <SendDialog project={where.project} canvas={where.canvas} book={info.tree.find((t) => t.project === where.project)?.canvases.filter((c) => c.count).length ?? 1} onClose={() => setDialog(null)} />}
