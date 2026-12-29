@@ -1156,4 +1156,15 @@ describe('a person', { concurrency: 4 }, () => {
     await see('.note-read .nt-box')
     assert.equal(saved('daily-notes').items.length, 1)
   })
+
+  use('clicks a tag and sees everything that has it', 'tags', [
+    { op: 'add', item: { type: 'note', id: 'a', md: true, text: 'First one #garden', x: 0, y: 0, w: 260, h: 110 } },
+    { op: 'add', item: { type: 'note', id: 'b', md: true, text: 'Second one #garden/seeds', x: 0, y: 200, w: 260, h: 110 } },
+  ], async ({ click, says, count, press, gone }) => {
+    await click('[data-id="a"] .hashtag')
+    await says('.tagged h2', '#garden')
+    await soon(async () => assert.equal(await count('.tagged li'), 2))
+    await press('Escape')
+    await gone('.tagged')
+  })
 })

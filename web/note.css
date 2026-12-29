@@ -86,3 +86,4 @@
 .item:is(.on, :hover) .open-page { opacity: 0.85; pointer-events: auto; }
 .item .body:dir(rtl) .open-page { right: auto; left: 4px; }
 .shot .open-page { display: none; }
+.side-panel.tagged h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

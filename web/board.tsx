@@ -11,6 +11,7 @@ import { mermaidKind, toMermaid } from '../src/mermaid.ts'
 import { goSpot } from './docs.tsx'
 import { asMarkdown, dayOf, plainLooking, TEMPLATES, toggleTask, type Template } from '../src/notes.ts'
 import { NotePage } from './note-page.tsx'
+import { TagPanel } from './tags.tsx'
 import { askToday, goNote } from './today.ts'
 import { copyText } from './md.tsx'
 import { kind as kindOf, PeekCard, setLeads } from './wl.tsx'
@@ -642,7 +643,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   links.current = follow_
   /** A click on something a note shows: a link, or a box to check. */
   const act = (el: HTMLElement, id?: string) => {
-    const { wl, href, task } = el.dataset
+    const { wl, href, task, tag } = el.dataset
+    if (tag) return void showTag(tag)
     if (el.dataset.open !== undefined) return void (id && openNote(id))
     if (wl) return void follow_(wl, id)
     if (href) return openWeb(href)
@@ -667,7 +669,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     }
     return { missing: () => void make() }
   }
-  const showTag = (tag: string) => say(`#${tag}`)
+  const [tag, setTag] = useState<string | null>(null) // whose things are listed at the side
+  const showTag = (t: string) => (setLinksOn(false), setPop(null), setTag(t))
   const openWeb = (url: string) => void window.open(url, '_blank', 'noopener,noreferrer')
   useEffect(() => {
     // Links in something in use get their own clicks. The canvas handles the rest.
@@ -1039,7 +1042,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       else setSel(now), (g = slide(w0, now))
       // One click on a page, video or document puts it to use, once it is big enough on screen to work with.
       const item = find(id)
-      const link = !e.shiftKey && document.elementsFromPoint(start.x, start.y).find((x) => x.matches('[data-wl], [data-href], [data-task], [data-open]') && x.closest('[data-id]')?.getAttribute('data-id') === id) as HTMLElement | undefined
+      const link = !e.shiftKey && document.elementsFromPoint(start.x, start.y).find((x) => x.matches('[data-wl], [data-href], [data-task], [data-tag], [data-open]') && x.closest('[data-id]')?.getAttribute('data-id') === id) as HTMLElement | undefined
       const use = !name && !e.shiftKey && family.length === 1 && item && !DRAWN.has(item.type) && item.type !== 'image'
       const alone = has && sel.length === 1
       // Too small to work with: the first click selects it, the next goes closer.
@@ -1064,7 +1067,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const double = (e: React.MouseEvent) => {
     // The pointer was captured by the stage, so look up what is really there.
     const t = document.elementFromPoint(e.clientX, e.clientY) ?? (e.target as Element)
-    if (t.closest('.ui, .inside, .pin, [data-dot], [data-task], [data-open], [contenteditable]') || step !== null || planning || PACK || made !== null || tool !== 'select') return
+    if (t.closest('.ui, .inside, .pin, [data-dot], [data-task], [data-tag], [data-open], [contenteditable]') || step !== null || planning || PACK || made !== null || tool !== 'select') return
     const id = t.closest<HTMLElement>('[data-id]')?.dataset.id
     if (!id) return void addText(cam.toWorld(e.clientX, e.clientY))
     const item = find(id)
@@ -1459,6 +1462,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       else if (part) setPart(null)
       else if (pop) setPop(null)
       else if (tool !== 'select') setTool('select'), setAim(null)
+      else if (tag) setTag(null)
       else if (hunt) setHunt(null)
       else if (sel.length) setSel([])
       else setMapOn(false)
@@ -1831,6 +1835,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
 
             {!small && <Minimap items={all} cam={cam} refresh={map} />}
 
+            {tag && !linksOn && !(pop === 'notes' || pop === 'look' || (pop && typeof pop === 'object')) && <TagPanel where={where} tag={tag} rev={state.rev} onGo={openRef} onClose={() => setTag(null)} />}
             {linksOn && !(pop === 'notes' || pop === 'look' || (pop && typeof pop === 'object')) && <LinksPanel where={where} id={one?.id} rev={state.rev} arrows={one ? tiesOf(one.id, true) : []} onGo={openRef} onFollow={(t, from) => void follow_(t, from ?? one?.id)} onAll={() => setSel([])} onMap={() => setDialog('linkmap')} onClose={() => setLinksOn(false)} />}
             {pop === 'notes' && <NotesPanel project={where.project} notes={state.notes} onSave={async (text) => !!(await post('notes', { ...where, text }))} onClose={() => setPop(null)} />}
             {pop === 'look' && <LookPanel key={state.design} css={state.design} presets={info.presets} onPictures={info.chat ? fromPicture : undefined} onSave={(css) => run({ op: 'design', css })} onClose={() => setPop(null)} />}
