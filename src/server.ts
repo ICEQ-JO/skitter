@@ -90,7 +90,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       const stress = board.snap.doc.items.find((i) => i.id === c)?.stress
       const from = stress?.of || c
       res.writeHead(200, FRAME_HEAD)
-      return res.end(page(html, { design: store.design(a, b), css: FRAME_CSS, js: FRAME_JS, stress: stress?.as, began: { ...board.lives[from], got: arriving(board.snap.doc, board.lives, from) } }))
+      return res.end(page(html, { design: store.design(a, b), css: FRAME_CSS, js: FRAME_JS, stress: stress?.as, tune: board.snap.doc.items.find((i) => i.id === c)?.tune, began: { ...board.lives[from], got: arriving(board.snap.doc, board.lives, from) } }))
     }
     if (root === 'draft') {
       if (!store.names().some((t) => t.project === a)) return json({ error: 'not found' }, 404)

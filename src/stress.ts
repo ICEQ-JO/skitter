@@ -1,6 +1,7 @@
 // Stress wall: one screen beside itself as a phone, in the dark, empty, right to left and so on.
 // Each copy is an ordinary frame that follows the original. What makes it different happens inside its sandbox, in src/frame.js.
 import { nameOf } from './areas.ts'
+import { tidy } from './tune.ts'
 import type { Doc, Item, Op } from './types.ts'
 
 export const STRESS = { phone: 'Phone', tablet: 'Tablet', dark: 'Dark', light: 'Light', empty: 'Empty', loading: 'Loading', error: 'Error', long: 'Very long text (words repeated)', rtl: 'Right to left (made-up Arabic)' } as const
@@ -34,7 +35,13 @@ export function mirror(doc: Doc, html: Record<string, string>) {
   doc.items.forEach((i, n) => {
     if (i.type !== 'html' || !i.stress?.of) return
     const of = i.stress.of
-    if (doc.items.some((o) => o.id === of && o.type === 'html' && !o.stress?.of)) html[i.id] = html[of] ?? ''
-    else doc.items[n] = { ...i, stress: { ...i.stress, of: '' } }
+    const from = doc.items.find((o) => o.id === of && o.type === 'html' && !o.stress?.of)
+    if (from) {
+      html[i.id] = html[of] ?? ''
+      // Tuned like the original. A dark or light copy keeps its own colors.
+      const { colors, ...rest } = from.tune ?? {}
+      const tune = tidy(/^(dark|light)$/.test(i.stress.as) ? rest : { ...rest, colors })
+      if (JSON.stringify(i.tune ?? null) !== JSON.stringify(tune)) doc.items[n] = { ...i, tune: tune ?? undefined }
+    } else doc.items[n] = { ...i, stress: { ...i.stress, of: '' } }
   })
 }

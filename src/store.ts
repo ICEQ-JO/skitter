@@ -17,6 +17,7 @@ import { bounds, hits, inside, route, type Rect } from './geometry.ts'
 import { baseOf, idOf, SLUG, versionOf } from './names.ts'
 import { makeRoom } from './plan.ts'
 import { mirror, STRESS } from './stress.ts'
+import { isTune } from './tune.ts'
 import { clean, empty, tellValues, type Lives } from './live.ts'
 import * as tables from './table.ts'
 import { loose } from './types.ts'
@@ -609,6 +610,7 @@ export class Board {
     if (p.job && (typeof p.job !== 'object' || Array.isArray(p.job))) this.fail('job must be {}')
     if (p.picks && !(Array.isArray(p.picks) && p.picks.every((x) => typeof x === 'string'))) this.fail('picks must be words')
     if (p.stress && !(typeof p.stress.of === 'string' && Object.hasOwn(STRESS, p.stress.as))) this.fail('stress is {of, as}')
+    if (p.tune != null && !isTune(p.tune)) this.fail('tune is {space, type, radius, colors, look}')
     if (p.beats && !isBeats(p.beats)) this.fail('beats must be lists of ids')
     if (p.inner != null && !(typeof p.inner === 'string' && SLUG.test(p.inner))) this.fail('inner is the name of a canvas')
     if (p.facts && (!goodFacts(p.facts) || Object.keys(p.facts).length > MOST)) this.fail(`facts look like {"status": "todo"}: up to ${MOST}, names of letters, values up to 80 characters`)
