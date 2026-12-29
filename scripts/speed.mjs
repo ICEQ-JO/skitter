@@ -2,6 +2,7 @@
 // npm run build && npm run speed
 // Without a window Chrome draws in software: raster costs more than on a real computer and the graphics card is not measured.
 // HEADED=1 npm run speed opens a window and measures it too. Leave the window in front.
+// GPU=1 npm run speed uses the graphics card without a window (Linux). Nothing can cover it, but it is not quite what a window does.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -142,7 +143,7 @@ try {
     await nap(100)
   }
   const awake = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']
-  browser = await puppeteer.launch({ executablePath: findChrome(), headless: !process.env.HEADED, args: [...awake, ...(process.env.CI ? ['--no-sandbox'] : [])] })
+  browser = await puppeteer.launch({ executablePath: findChrome(), headless: !process.env.HEADED, args: [...awake, ...(process.env.GPU ? ['--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'] : []), ...(process.env.CI ? ['--no-sandbox'] : [])] })
   const small = await measure('small')
   const full = await measure('full')
   const close = await measure('full', true)
@@ -160,7 +161,7 @@ try {
   const show = (name, r, most, hitch, open) => {
     for (const k of ['move', 'zoom']) {
       const m = r[k]
-      const gpu = process.env.HEADED ? `, gpu ${m.gpu.toFixed(0)}` : ''
+      const gpu = process.env.HEADED || process.env.GPU ? `, gpu ${m.gpu.toFixed(0)}` : ''
       check(`${name}, ${k}, a frame`, m.mean, 16, small[k].mean, most, ` (95th ${m.most.toFixed(1)}, worst ${m.worst.toFixed(1)}; in all: raster ${m.raster.toFixed(0)}, compositor ${m.compositor.toFixed(0)}${gpu})`)
     }
     check(`${name}, hitch after a zoom`, r.hitch, 250, small.hitch, hitch)

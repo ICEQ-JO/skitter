@@ -1064,6 +1064,26 @@ describe('a person', { concurrency: 4 }, () => {
     await soon(() => assert.ok(one('window', 'to-two').h > 500, String(one('window', 'to-two').h)))
   })
 
+  use('keeps small what is inside a picture of another canvas, at any zoom', 'pictures', [link('there', '[[pictures-2#Part]]', 0), box('holder', 400, 0)], async ({ page, see, click, press }) => {
+    await post('create', { project: 'web', canvas: 'pictures-2' })
+    const part = (id: string, x: number, w: number): Op => ({ op: 'add', item: { id, type: 'section', title: id, x, y: x, w, h: w } })
+    await post('ops', { project: 'web', canvas: 'pictures-2', ops: [part('Part', 0, 900), part('Sub', 100, 400)] })
+    const { canvas } = (await post('inside', { project: 'web', canvas: 'pictures', id: 'holder' })) as { canvas: string }
+    await post('ops', { project: 'web', canvas, ops: [box('a', 0, 0), box('b', 400, 0), { op: 'arrow', arrow: { id: 'in', from: 'a', to: 'b' } }] })
+    await post('ops', { project: 'web', canvas: 'pictures', ops: [{ op: 'set', id: 'there', props: { view: true } }] })
+    await page.reload()
+    await see('.window .there .tag')
+    await see('.inner-pic .hit')
+    for (let n = 0; n < 6; n++) await press('-')
+    await soon(async () => {
+      // The names in a window grow with the canvas around it, like all names of sections.
+      const [name, want] = await page.$eval('.window .there .tag', (t) => [new DOMMatrix(getComputedStyle(t).transform).a, Math.min(2.6, 1 / new DOMMatrix(document.querySelector<HTMLElement>('.pan')!.style.transform).a)])
+      assert.ok(want > 1.5 && Math.abs(name - want) < 0.15, `${name} for ${want}`)
+      // A wide line in a box would take clicks from what is around it.
+      assert.equal(await page.$eval('.inner-pic .hit', (p) => getComputedStyle(p).strokeWidth), '16px')
+    })
+  })
+
   // ---------- tables ----------
 
   use('types in a table, makes a chart of it, and sees the chart follow', 'table', [], async ({ page, see, gone, click, press, inside, count }) => {

@@ -194,7 +194,7 @@ button.update { background: var(--hot); color: #200803; font-weight: 600; } butt
 /* How much to grow what keeps its size on screen. Passed down only to what uses it: a change then leaves the rest of a full canvas alone. Add here what newly reads it. */
 @property --ik { syntax: '*'; inherits: false; initial-value: 1; }
 .over, .over *, .over *::before, .over *::after, .sketches, .sketches > *, .there,
-.item:is(:not(.is-shape, .is-ink, .is-note, .is-text, .is-table), .born, .flash, .target, .inside, .on, .glow, .holds, [data-aim]), .tool-select .item:hover, .item::before, .item::after, .item > :is(.tag, .edge), .holds > .body, .dive-sign,
+.item:is(:not(.is-shape, .is-ink, .is-note, .is-text, .is-table), .born, .flash, .target, .inside, .on, .glow, .holds, [data-aim]), .tool-select .item:hover, .item::before, .item::after, .item > :is(.tag, .edge), .holds > .body, .dive-sign, .views, .window, .pane,
 .lines:has(> .on), .lines > .on, .on > .hit, .kin, .kin > path, .labels:has(> .editing), .labels > .editing, .editing > .arrow-label, .editing span { --ik: inherit; }
 
 .item { position: absolute; }
@@ -394,6 +394,8 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .world:where([data-grip='0']) .hit { stroke-width: 16px; } .world:where([data-grip='1']) .hit { stroke-width: 32px; } .world:where([data-grip='2']) .hit { stroke-width: 64px; }
 .world:where([data-grip='3']) .hit { stroke-width: 128px; } .world:where([data-grip='4']) .hit { stroke-width: 256px; } .world:where([data-grip='5']) .hit { stroke-width: 512px; }
 .world:where([data-grip='6']) .hit { stroke-width: 800px; }
+/* The picture of a canvas inside a box is small already. Wide lines there would take clicks from what is around it. */
+.world .inner-pic .hit { stroke-width: 16px; }
 .arrow .tip { fill: var(--c); }
 .arrow:hover .hit { stroke: color-mix(in oklab, var(--hot) 14%, transparent); }
 .arrow.on .hit { stroke: color-mix(in oklab, var(--hot) 22%, transparent); stroke-width: calc(9px * var(--ik)); }
