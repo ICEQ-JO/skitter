@@ -530,6 +530,29 @@
     else if (!editing && /^(Arrow(Left|Right|Up|Down)|Page(Up|Down)|Home|End|Enter| |[gb.\d])$/i.test(e.key) && !e.target.closest?.('input, textarea, select, button, a, summary, [contenteditable]')) setTimeout(() => e.defaultPrevented || send('key', { key: e.key }))
   })
   addEventListener('blur', commit)
+  // Play: all a frame says is that something was pressed. The page decides where that leads.
+  const pressable = (el) => {
+    const hit = el.closest('[data-go], button, a, summary, [role=button], input:is([type=button], [type=submit], [type=image])')
+    if (hit) return hit
+    // A box to tick or type in is for using, not for going anywhere.
+    if (el.closest('input, select, textarea, label, video, audio')) return null
+    // Anything else that shows a hand, such as a card with its own onclick.
+    let at = null
+    for (let x = el; x && x !== document.body && getComputedStyle(x).cursor === 'pointer'; x = x.parentElement) at = x
+    return at
+  }
+  addEventListener('click', (e) => {
+    const el = e.isTrusted && !editing && !e.target.closest?.('[data-link]') && e.target.closest && pressable(e.target)
+    if (!el || el.matches('a[href^="http"]') || (el.type === 'submit' && el.form && !el.form.noValidate && !el.form.checkValidity())) return
+    // A link to another page would leave this one for nothing. There is no other page.
+    if (el.matches('a[href]') && !/^(#|javascript:|mailto:|data:|blob:|https?:)/i.test(el.getAttribute('href'))) e.preventDefault()
+    const said = (x) => (x || '').trim().replace(/\s+/g, ' ').slice(0, 80)
+    send('press', { go: said(el.dataset.go), words: said(el.innerText || el.value || el.getAttribute('aria-label') || el.title || el.querySelector('img')?.alt) })
+  }, true)
+  addEventListener('keydown', (e) => {
+    const typing = e.target.closest?.('input, textarea, select, [contenteditable]')
+    if (!editing && ((e.key === 'Backspace' && !typing) || (e.altKey && e.key === 'ArrowLeft'))) send('back')
+  })
   // A click turns the slide, unless it is on something to use, or the page listens for clicks itself.
   let ears = false
   const listen = EventTarget.prototype.addEventListener

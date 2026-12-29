@@ -57,7 +57,7 @@ export function useLive(where: Where, doc: Doc | undefined, problem: (id: string
     still.current = setTimeout(() => setMoving([]), 700)
   }, [])
   /** A message from a frame. quiet means another page caused it and has saved it. */
-  const hear = useCallback((id: string, d: { sk: string; list?: unknown; need?: unknown; hop?: unknown; quiet?: unknown }) => {
+  const hear = useCallback((id: string, d: { sk: string; list?: unknown; need?: unknown; hop?: unknown; quiet?: unknown }, from?: MessageEventSource | null) => {
     if (d.sk === 'spots') {
       const list = (Array.isArray(d.list) ? d.list : []).slice(0, 60).filter((r) => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite)) as number[][]
       return setHoles((h) => ({ ...h, [id]: list.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}h${-w}Z`).join('') }))
@@ -73,6 +73,8 @@ export function useLive(where: Where, doc: Doc | undefined, problem: (id: string
     const spread = !same(all.current[id]?.out, now.out)
     all.current[id] = now
     draw()
+    // A screen that is open twice, as in Play, has the same in both. Else the one behind saves what it had.
+    if (!d.quiet && from) for (const f of frames(id)) if (f.contentWindow !== from) f.contentWindow?.postMessage({ sk: 'live', got: arriving(last.current!, all.current, id), hop, quiet: true, mine: now }, '*')
     if (!d.quiet) unsaved.current.add(id), (timer.current ??= setTimeout(save, 400))
     if (!spread || !last.current) return
     flow(id)

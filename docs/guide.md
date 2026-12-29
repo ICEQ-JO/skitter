@@ -267,6 +267,16 @@ Press `?` in the app for all of them. The ones worth learning first:
 - `N` note, `J` today's note, `Shift+Enter` opens a note as a page.
 - `0` shows everything, `Shift+P` presents (see [Presenting](#presenting)), `/` goes to the chat, `C` marks something for the agent.
 
+### Play
+
+Join screens with arrows, select the first one and press **Play**. It fills the window, and pressing a button goes where the arrow leads. **Back** (or `Alt` + left arrow) goes back, `Esc` stops.
+
+- A screen is a frame, a picture, or a section you drew boxes in. In a section, click a shape to follow its arrow.
+- A button follows the arrow whose label is the same as its words, such as **Sign in**. Without one, it follows the arrow to the screen with that name.
+- If a screen has just one arrow with no label, any button follows it.
+- In a frame, `data-go="Home"` on anything says where it goes, whatever it says.
+- What you type in a named field shows on the next screen through the arrow, as [values](#a-canvas-that-runs) do.
+
 ### Presenting
 
 Press `Shift+P` or Present. The canvas itself becomes the plan: every stop has a number, a line shows the way, and all stops stand in a strip below. Choose the slides, everything, or what you had selected. `Enter` starts.
