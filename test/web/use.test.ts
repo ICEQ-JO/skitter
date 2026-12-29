@@ -1297,4 +1297,51 @@ describe('a person', { concurrency: 4 }, () => {
     await soon(() => assert.ok(saved('templates').items.some((i) => i.md && i.text === '## Pasted\n- [ ] yes')))
     await see('.nt h2')
   })
+
+  use('coasts with the arrow keys, jumps to a far place, and closes the map from the keyboard', 'getting-around', [
+    { op: 'add', item: { type: 'text', id: 'light', text: 'Light', size: 64, x: 40, y: 40, w: 280, h: 80 } },
+    { op: 'add', item: { type: 'section', id: 'reactions', title: 'reactions', x: 40, y: 140, w: 480, h: 280 } },
+    box('near', 80, 200),
+    { op: 'add', item: { type: 'text', id: 'water', text: 'Water', size: 64, x: 3000, y: 40, w: 320, h: 80 } },
+    { op: 'add', item: { type: 'shape', shape: 'round', id: 'lantern', text: 'Lanternwick', x: 3200, y: 200, w: 180, h: 90 } },
+  ], async ({ page, press, see, gone, click, says, view }) => {
+    const start = await view()
+    await press('ArrowRight')
+    assert.ok((await view()).x > start.x + 40)
+    await press('Control f')
+    await see('.places')
+    assert.match(await page.$eval('.places', (el) => el.textContent ?? ''), /All projects/)
+    await page.keyboard.type('Lanternwick')
+    await press('Enter')
+    await soon(async () => assert.ok((await view()).x > 2000))
+    await press('m')
+    await see('.map')
+    await soon(async () => assert.ok(await page.evaluate(() => !!document.activeElement?.closest('.map'))))
+    await press('Escape')
+    await gone('.map')
+    await press('Escape')
+    await says('.where b', 'Water')
+    const x = one('getting-around', 'lantern').x
+    const at = await view()
+    await click('[data-id="lantern"]')
+    await see('.frame')
+    await page.keyboard.down('Space')
+    await press('ArrowLeft')
+    await page.keyboard.up('Space')
+    assert.equal(one('getting-around', 'lantern').x, x)
+    assert.ok((await view()).x < at.x - 40)
+    await page.evaluate(() => void (location.hash = ''))
+    await see('.home')
+    const find = await page.$eval('.find input', (el) => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })
+    await page.mouse.click(find.x, find.y)
+    await page.keyboard.type('Lanternwick')
+    await see('.results a')
+    await press('ArrowDown')
+    await soon(async () => {
+      const marks = await page.$$eval('.results a', (all) => all.map((a) => a.getAttribute('aria-current')))
+      assert.ok(marks.length >= 2)
+      assert.equal(marks.filter(Boolean).length, 1)
+      assert.equal(marks[1], 'true')
+    })
+  })
 })

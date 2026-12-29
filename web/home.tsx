@@ -57,6 +57,7 @@ export function Home({ info, refresh, open, say }: { info: Info; refresh: () => 
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; actions: Action[] } | null>(null)
   const [connect, setConnect] = useState(false)
   const [q, setQ] = useState('')
+  const [pick, setPick] = useState(0)
   const [found, setFound] = useState<Found[] | null>(null)
   const [idea, setIdea] = useState('')
   const pics = usePictures()
@@ -164,6 +165,7 @@ export function Home({ info, refresh, open, say }: { info: Info; refresh: () => 
   }
   const groups = found && Object.entries(Object.groupBy(found, (f) => `${f.project}/${f.canvas}`)) as [string, Found[]][] | null
   const [typing, setTyping] = useState(false)
+  let hit = 0
 
   return (
     <main className={`home ${starting ? 'going' : ''} ${over ? 'waiting' : ''}`} onDragOver={(e) => e.dataTransfer.types.includes('Files') && (e.preventDefault(), setOver(true))} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(false)} onDrop={(e) => e.dataTransfer.files.length && (e.preventDefault(), setOver(false), void take([...e.dataTransfer.files]))}>
@@ -172,10 +174,19 @@ export function Home({ info, refresh, open, say }: { info: Info; refresh: () => 
       <i className="grab" aria-hidden />
       <header className="head-bar">
         <h1><Mark />Skitter</h1>
-        <label className="find"><Search aria-hidden /><input ref={find} dir="auto" value={q} placeholder="Search" aria-label="Search everything" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => {
-          if (e.key === 'Escape') setQ(''), e.currentTarget.blur()
-          if (e.key === 'Enter') document.querySelector<HTMLElement>('.results li a')?.click()
-        }} />{q ? <button className="icon" aria-label="Clear search" onClick={() => setQ('')}><X /></button> : <kbd>{keys('Ctrl K')}</kbd>}</label>
+        <label className="find"><Search aria-hidden /><input ref={find} dir="auto" value={q} placeholder="Search" aria-label="Search everything" onChange={(e) => (setQ(e.target.value), setPick(0))} onKeyDown={(e) => {
+          const links = () => [...document.querySelectorAll<HTMLAnchorElement>('.results a')]
+          if (e.key === 'Escape') return setQ(''), setPick(0), void e.currentTarget.blur()
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            const all = links()
+            if (!all.length) return
+            e.preventDefault()
+            const next = e.key === 'ArrowDown' ? (pick + 1) % all.length : (pick - 1 + all.length) % all.length
+            setPick(next)
+            all[next].scrollIntoView({ block: 'nearest' })
+          }
+          if (e.key === 'Enter') (links()[pick] ?? links()[0])?.click()
+        }} />{q ? <button className="icon" aria-label="Clear search" onClick={() => (setQ(''), setPick(0))}><X /></button> : <kbd>{keys('Ctrl K')}</kbd>}</label>
         <Update short />
         <Crew onGo={goToMate} />
         <button aria-label="Connect an agent" onClick={() => setConnect(true)}><Plug /><span>Connect an agent</span></button>
@@ -188,8 +199,8 @@ export function Home({ info, refresh, open, say }: { info: Info; refresh: () => 
           <h2>{found!.length ? `“${q}”` : `Nothing says “${q}”`}</h2>
           {groups.map(([id, list]) => (
             <div key={id}>
-              <h3><a href={`#${id}`}>{pretty(id.split('/')[1])}</a><span>{pretty(id.split('/')[0])}</span></h3>
-              <ul>{list.map((f) => <li key={f.id}><a href={`#${id}`} onClick={() => sessionStorage.setItem('skitter-goto', f.id)}><span dir="auto">{f.text}</span>{f.area && <small>{f.area}</small>}</a></li>)}</ul>
+              <h3><a href={`#${id}`} aria-current={hit++ === pick || undefined}>{pretty(id.split('/')[1])}</a><span>{pretty(id.split('/')[0])}</span></h3>
+              <ul>{list.map((f) => <li key={f.id}><a href={`#${id}`} aria-current={hit++ === pick || undefined} onClick={() => sessionStorage.setItem('skitter-goto', f.id)}><span dir="auto">{f.text}</span>{f.area && <small>{f.area}</small>}</a></li>)}</ul>
             </div>
           ))}
         </section>

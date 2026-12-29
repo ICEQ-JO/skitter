@@ -32,10 +32,27 @@ type Props = {
 export function MapPanel({ list, items, saved, at, onGo, onView, onSave, onForget, onClose }: Props) {
   const [shut, setShut] = useState<Record<string, boolean>>({})
   const box = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLElement>(null)
   useEffect(() => void box.current?.querySelector('.now')?.scrollIntoView({ block: 'nearest' }), [at.area, at.section])
+  useEffect(() => {
+    const el = root.current
+    if (!el) return
+    const now = el.querySelector<HTMLElement>('.now')
+    ;(now?.matches('button') ? now : now?.querySelector<HTMLElement>('button:not(.icon)') ?? el.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true })
+  }, [])
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') return e.stopPropagation(), e.preventDefault(), void onClose()
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const buttons = [...root.current!.querySelectorAll<HTMLButtonElement>('button')]
+    if (!buttons.length) return
+    e.preventDefault()
+    e.stopPropagation()
+    const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    buttons[e.key === 'ArrowDown' ? (i + 1) % buttons.length : (i <= 0 ? buttons.length : i) - 1].focus()
+  }
   const loose = (i: Item) => <li key={i.id}><button onClick={() => onGo(i)}><span>{nameOf(i)}</span><small>{KIND[i.type] ?? i.type}</small></button></li>
   return (
-    <aside className="ui map" aria-label="Map of this canvas">
+    <aside className="ui map" aria-label="Map of this canvas" ref={root} onKeyDown={keys}>
       <header><h2>Map</h2><button className="icon" aria-label="Close map" onClick={onClose}><X /></button></header>
       <div ref={box}>
           <>

@@ -5,6 +5,7 @@ What people will notice in each version. The newest is first.
 ## Next
 
 - Moving and zooming a full canvas is smoother, and there is less of a hitch when a zoom ends. Far out, the fine lines of hatched shapes show as a tint.
+- Arrow keys coast across a canvas, and Space plus an arrow moves you while something stays selected. The bar names the place you are in. Find lists other canvases and the way home. The map and the first-page search take the arrow keys.
 
 ## 0.10.1, 29 December 2026
 
