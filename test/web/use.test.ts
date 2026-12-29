@@ -136,7 +136,8 @@ async function visit(canvas: string, { width = 1280, height = 800, motion = fals
   const view = () => soon(() => page.evaluate(() => {
     const [stage, world] = [document.querySelector('.stage')!.getBoundingClientRect(), document.querySelector<HTMLElement>('.world')!]
     if (!world.style.transform) throw new Error('The canvas has no place yet')
-    const m = new DOMMatrix(getComputedStyle(world).transform)
+    // With less motion every change takes 1 ms, and the computed style would still be the old place in that moment.
+    const m = new DOMMatrix(world.style.transform)
     return { x: Math.round((stage.width / 2 - m.e) / m.a), y: Math.round((stage.height / 2 - m.f) / m.a), k: +m.a.toFixed(3) }
   }))
   return { page, context, errors, see, gone, count, says, at, drag, click, press, pick, inside, view }
