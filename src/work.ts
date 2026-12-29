@@ -113,7 +113,9 @@ export async function gather(b: Board, w: Item, anew = false): Promise<string> {
       parts.push(`== ${name}\n${text}`)
     }
   }
-  const got = Object.entries(arriving(b.snap.doc, b.lives, w.id))
+  // The cells of a table stand above already.
+  const tables = new Set(b.snap.doc.items.filter((i) => i.type === 'table').map((i) => i.id))
+  const got = Object.entries(arriving({ ...b.snap.doc, arrows: b.snap.doc.arrows.filter((x) => !tables.has(x.from as string)) }, b.lives, w.id))
   if (got.length) parts.push(`== values\n${got.map(([k, v]) => `${k} = ${short(v).slice(0, 2000)}`).join('\n')}`)
   const mine = anew ? [] : madeBy(b.snap.doc, w)
   return [
