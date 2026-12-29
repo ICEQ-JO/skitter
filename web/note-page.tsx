@@ -242,8 +242,8 @@ function Page({ where, id, fresh, item, rev, say, onClose, onGo, onFollow, onTag
           <article onClick={click}>
             {!heading && <input key={item.title} className="note-title" dir="auto" defaultValue={item.title} placeholder="Title" aria-label="Title" onClick={(e) => e.stopPropagation()} onBlur={(e) => name(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), name(e.currentTarget.value), write())} />}
             {writing
-              ? <div ref={field} className="note-write" dir="auto" role="textbox" aria-multiline="true" aria-label="Note" contentEditable="plaintext-only" suppressContentEditableWarning spellCheck data-empty={!shown || undefined} onInput={(e) => type(read(e.currentTarget))} onBlur={() => void save()} />
-              : <div className="note-read">{words}</div>}
+              ? <div key="write" ref={field} className="note-write" dir="auto" role="textbox" aria-multiline="true" aria-label="Note" contentEditable="plaintext-only" suppressContentEditableWarning spellCheck data-empty={!shown || undefined} onInput={(e) => type(read(e.currentTarget))} onBlur={() => void save()} />
+              : <div key="read" className="note-read">{words}</div>}
             {writing && <Suggest field={field} keys={suggest} where={where} id={id} />}
             {!shown.trim() && <div className="note-start" onClick={(e) => e.stopPropagation()}><span>Start with</span>{(Object.keys(TEMPLATES) as Template[]).map((t) => <button key={t} onClick={() => template(t)}>{TEMPLATES[t].name}</button>)}</div>}
           </article>

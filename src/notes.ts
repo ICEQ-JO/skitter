@@ -181,10 +181,10 @@ export function merge(base: string, mine: string, theirs: string): string {
 // ---------- templates ----------
 
 export const TEMPLATES = {
-  meeting: { name: 'Meeting', text: '# Meeting\n\nWho was there:\n\n## Talked about\n- \n\n## Decided\n- \n\n## To do\n- [ ] ' },
-  daily: { name: 'Daily', text: '## Today\n- [ ] \n\n## Notes\n\n## Tomorrow\n- ' },
-  idea: { name: 'Idea', text: '# Idea\n\n## What it is\n\n## Why it matters\n\n## First step\n- [ ] \n\n#idea' },
-  reading: { name: 'Reading', text: '# Title of what you read\n\nBy:\n\n## In one line\n\n## Worth keeping\n> \n\n## What I think\n\n#reading' },
+  meeting: { name: 'Meeting', about: 'a meeting', text: '# Meeting\n\nWho was there:\n\n## Talked about\n- \n\n## Decided\n- \n\n## To do\n- [ ] ' },
+  daily: { name: 'Daily', about: 'a day', text: '## Today\n- [ ] \n\n## Notes\n\n## Tomorrow\n- ' },
+  idea: { name: 'Idea', about: 'an idea', text: '# Idea\n\n## What it is\n\n## Why it matters\n\n## First step\n- [ ] \n\n#idea' },
+  reading: { name: 'Reading', about: 'something you read', text: '# Title of what you read\n\nBy:\n\n## In one line\n\n## Worth keeping\n> \n\n## What I think\n\n#reading' },
 } as const
 export type Template = keyof typeof TEMPLATES
 

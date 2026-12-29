@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { NotebookPen, ArrowRight, ChevronLeft, ChevronRight, Circle, Cloud, CornerDownRight, Cylinder, Diamond, FileUp, Hexagon, Link, Monitor, Presentation, Slash, Smartphone, Spline, Square, SquareRoundCorner, Triangle, UserRound, X } from 'lucide-react'
+import { TEMPLATES, type Template } from '../src/notes.ts'
 import { COLORS, FILLS, type Arrow, type ArrowStyle, type Item, type ShapeKind } from '../src/types.ts'
 import { AddPicture } from './pictures.tsx'
 import { post, type Where } from './api.ts'
@@ -71,7 +72,7 @@ export function StyleBar({ kinds, look, set, open, setOpen }: { kinds: Set<strin
 }
 
 /** Everything that can be put on a canvas or done to it with the pointer, by name. The rail only keeps what is used most. */
-export function InsertMenu({ onLink, onFiles, onFrame, onShape, onToday, tools }: { onToday: () => void; onLink: (url: string) => void; onFiles: () => void; onFrame: (w: number, h: number, t: string) => void; onShape: (k: ShapeKind) => void; tools: { name: string; keys: string; icon: ReactNode; on: boolean; run: () => void }[] }) {
+export function InsertMenu({ onLink, onFiles, onFrame, onShape, onToday, onTemplate, tools }: { onToday: () => void; onTemplate: (t: Template) => void; onLink: (url: string) => void; onFiles: () => void; onFrame: (w: number, h: number, t: string) => void; onShape: (k: ShapeKind) => void; tools: { name: string; keys: string; icon: ReactNode; on: boolean; run: () => void }[] }) {
   const [bad, setBad] = useState(false)
   return (
     <div className="ui popover insert" role="dialog" aria-label="Add">
@@ -81,6 +82,7 @@ export function InsertMenu({ onLink, onFiles, onFrame, onShape, onToday, tools }
       <div className="add-tools">{tools.map((t) => <button key={t.name} aria-pressed={t.on} onClick={t.run}>{t.icon}{t.name}<kbd>{t.keys}</kbd></button>)}</div>
       <h3>Notes</h3>
       <button onClick={onToday}><NotebookPen />Today's note<kbd>J</kbd></button>
+      <div className="add-notes">{(Object.keys(TEMPLATES) as Template[]).map((t) => <button key={t} title={`A new note with the outline of ${TEMPLATES[t].about}`} onClick={() => onTemplate(t)}>{TEMPLATES[t].name}</button>)}</div>
       <h3>From somewhere else</h3>
       <form onSubmit={(e) => {
         e.preventDefault()

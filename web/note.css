@@ -87,3 +87,6 @@
 .item .body:dir(rtl) .open-page { right: auto; left: 4px; }
 .shot .open-page { display: none; }
 .side-panel.tagged h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-notes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+.insert .add-notes button { justify-content: center; padding: 0 4px; min-width: 0; background: var(--raise); }
+.insert .add-notes button:hover { background: var(--line); }

@@ -356,6 +356,12 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     sessionStorage.removeItem('skitter-page-new')
     openNote(id, fresh)
   }, [!state])
+  /** A new note with the outline of its kind, open and ready to fill in. */
+  const addTemplate = async (t: Template) => {
+    setPop(null)
+    const r = await run({ op: 'add', item: { ...only(brush('note'), 'note'), type: 'note', id: t, md: true, text: TEMPLATES[t].text, auto: true, w: 360, h: 260, ...middle({ w: 360, h: 420 }) } })
+    if (r) openNote(r.ids[0], true)
+  }
   const openToday = async () => {
     const r = await askToday(where.project)
     if (!r) return
@@ -1821,7 +1827,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               })}
               {inUse && <button className="tool" aria-label={inUse[1]} aria-pressed onClick={() => choose('select')}>{inUse[3]}<small>{inUse[1].split(' ')[0]}</small></button>}
               <button className="tool add" data-tip="More to add" data-key="I" aria-label="Add" aria-expanded={pop === 'insert'} onClick={() => setPop(pop === 'insert' ? null : 'insert')}><Plus /><small>Add</small></button>
-              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onToday={() => (setPop(null), void openToday())} onShape={(k) => choose('shape', k)} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
+              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onToday={() => (setPop(null), void openToday())} onTemplate={(t) => void addTemplate(t)} onShape={(k) => choose('shape', k)} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
             </div>
 
             <div className="ui zoom">
@@ -1872,6 +1878,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
           ...tools.map(([t, name, k, , sh]) => ({ name, keys: k, group: 'Draw', run: () => choose(t, sh) })),
           ...SHAPE_ICONS.filter(([k]) => !['round', 'diamond', 'ellipse'].includes(k)).map(([k, name]) => ({ name, group: 'Draw', run: () => choose('shape', k) })),
           { name: 'Insert a link or file', keys: 'I', group: 'Draw', run: () => setPop('insert') },
+          ...Object.entries(TEMPLATES).map(([t, v]) => ({ name: `New ${v.name.toLowerCase()} note`, group: 'Notes', run: () => void addTemplate(t as Template) })),
           ...views.map((a) => ({ ...a, group: 'View' })),
           { name: 'Undo', keys: keys('Ctrl Z'), group: 'Edit', off: !state.canUndo, run: undo }, { name: 'Redo', keys: keys('Ctrl Shift Z'), group: 'Edit', off: !state.canRedo, run: redo },
           { name: 'Change the project look', group: 'View', run: () => setPop('look') }, { name: 'Light or dark', group: 'View', run: flipTheme }, { name: pace.on ? 'Let every frame run at full speed' : 'Save power on small frames', group: 'View', run: () => pace.toggle() },
