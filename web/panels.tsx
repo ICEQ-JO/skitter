@@ -80,7 +80,7 @@ export function InsertMenu({ onLink, onFiles, onFrame, onShape, onWorker, tools 
       <h3>Tools</h3>
       <div className="add-tools">{tools.map((t) => <button key={t.name} aria-pressed={t.on} onClick={t.run}>{t.icon}{t.name}<kbd>{t.keys}</kbd></button>)}</div>
       <h3>Work</h3>
-      <button onClick={onWorker}><Cog />Worker<span>A box with a job. Point arrows at it and press Run</span><kbd>W</kbd></button>
+      <button onClick={onWorker}><Cog />Worker<span>A box with a job</span><kbd>W</kbd></button>
       <h3>From somewhere else</h3>
       <form onSubmit={(e) => {
         e.preventDefault()
