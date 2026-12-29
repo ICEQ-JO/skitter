@@ -90,7 +90,7 @@
 body,body *{background-color:transparent !important}
 body [data-sk-box]{box-shadow:inset 0 0 0 1px ${PEN} !important}
 body [data-sk-fill]{background-color:#d8d8d8 !important}
-${tune.look === 'sketch' ? `body [data-sk-box]{box-shadow:none !important;border-color:transparent !important;border-image:${sketched} !important}` : ''}
+${tune.look === 'sketch' ? `body [data-sk-box]:not([data-sk-dot]){box-shadow:none !important;border-color:transparent !important;border-image:${sketched} !important}` : ''}
 img,video,canvas,[data-sk-pic]{object-position:-9999px 0 !important;background:${cross} !important;background-color:#ececec !important}
 svg{filter:grayscale(1)}`
   }
@@ -105,7 +105,7 @@ svg{filter:grayscale(1)}`
     changed = []
     sheet?.remove()
     sheet = undefined
-    for (const el of document.querySelectorAll('[data-sk-box], [data-sk-fill], [data-sk-pic]')) el.removeAttribute('data-sk-box'), el.removeAttribute('data-sk-fill'), el.removeAttribute('data-sk-pic')
+    for (const el of document.querySelectorAll('[data-sk-box], [data-sk-pic]')) for (const a of ['box', 'fill', 'dot', 'pic']) el.removeAttribute(`data-sk-${a}`)
   }
   const clear = (c) => c === 'transparent' || /(,\s*0|\/\s*0)\)$/.test(c)
   const colorful = (c) => {
@@ -149,18 +149,19 @@ svg{filter:grayscale(1)}`
       // Dots and round pictures stay round.
       const circle = Math.abs(r.width - r.height) < 2 && (round.endsWith('%') ? parseFloat(round) >= 50 : parseFloat(round) >= r.width / 2 && r.width > 0)
       if (radius !== undefined && !whole && !circle && (box || parseFloat(round))) to.push(['border-radius', `${radius}px`])
-      return { el, to, box, fill: box && !clear(s.backgroundColor) && (colorful(s.backgroundColor) || /^(BUTTON|A)$/.test(el.tagName)), pic: /url\(/.test(s.backgroundImage), width: sides.map((side) => (s.getPropertyValue(`border-${side}-style`) === 'none' ? '0px' : s.getPropertyValue(`border-${side}-width`))).join(' ') }
+      return { el, to, box, fill: box && (s.backgroundImage.includes('gradient(') || (!clear(s.backgroundColor) && (colorful(s.backgroundColor) || /^(BUTTON|A)$/.test(el.tagName)))), circle, pic: /url\(/.test(s.backgroundImage), width: sides.map((side) => (s.getPropertyValue(`border-${side}-style`) === 'none' ? '0px' : s.getPropertyValue(`border-${side}-width`))).join(' ') }
     })
     still.remove()
-    for (const { el, to, box, fill, pic, width } of read) {
+    for (const { el, to, box, fill, circle, pic, width } of read) {
       for (const [prop, v] of to) force(el, prop, v)
       if (!look) continue
       if (pic) el.dataset.skPic = ''
       else if (box) {
         el.dataset.skBox = ''
         if (fill) el.dataset.skFill = ''
+        if (circle) el.dataset.skDot = ''
         // A drawn line needs a border to be drawn on. It keeps the width it had, so nothing moves.
-        if (look === 'sketch') force(el, 'border-width', width), force(el, 'border-style', 'solid')
+        if (look === 'sketch' && !circle) force(el, 'border-width', width), force(el, 'border-style', 'solid')
       }
     }
     // A sketch or wireframe has its own greys.

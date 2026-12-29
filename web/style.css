@@ -1516,6 +1516,8 @@ webview.site { display: flex; }
 .linkmap .tie.on { stroke: var(--c); }
 @media (max-width: 760px) {
   .side-panel.links, .side-panel.knobs { top: auto; right: 12px; left: 12px; bottom: 132px; width: auto; max-height: 46%; z-index: 8; }
+  .side-panel.knobs { max-height: 38%; gap: 8px; }
+  .knobs > p:first-of-type { font-size: 12.5px; }
   .linkmap { width: 100vw; height: 100dvh; margin: 0; border-radius: 0; }
   .linkmap header { flex-wrap: wrap; gap: 8px; } .linkmap header p { order: 5; flex-basis: 100%; }
   .linkmap header h2 { flex: 1; }
