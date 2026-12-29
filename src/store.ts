@@ -7,6 +7,7 @@ import { isBeats } from './beats.ts'
 import { cachedText } from './files.ts'
 import { keep, relinked, Web, type Links, type Relink } from './backlinks.ts'
 import { eachText } from './html.ts'
+import * as cursors from './cursors.ts'
 import { follow, keepSome, reject, suggest, type Was } from './suggest.ts'
 import { linkName, type Place, type Ref } from './wiki.ts'
 import { PRESETS } from './design.ts'
@@ -16,6 +17,7 @@ import { bounds, hits, inside, route, type Rect } from './geometry.ts'
 import { baseOf, idOf, SLUG, versionOf } from './names.ts'
 import { makeRoom } from './plan.ts'
 import { clean, empty, tellValues, type Lives } from './live.ts'
+import * as tables from './table.ts'
 import { loose } from './types.ts'
 import type { Arrow, ArrowStyle, By, Chat, Doc, Draft, End, Entry, Item, Op, Push, State, Sketch, Tree, Version } from './types.ts'
 
@@ -44,7 +46,7 @@ export const SIZES: Record<string, { w: number; h: number; auto?: boolean }> = {
   card: { w: 480, h: 320, auto: true },
 }
 const DEFAULT: Record<string, { w: number; h: number }> = {
-  mark: { w: 4, h: 4 }, shape: { w: 180, h: 90 }, ink: { w: 100, h: 100 }, section: { w: 1000, h: 640 },
+  mark: { w: 4, h: 4 }, table: { w: 480, h: 150 }, shape: { w: 180, h: 90 }, ink: { w: 100, h: 100 }, section: { w: 1000, h: 640 },
   html: SIZES.page, note: { w: 260, h: 180 }, text: { w: 520, h: 80 }, image: { w: 640, h: 420 }, video: { w: 960, h: 540 }, audio: { w: 420, h: 64 },
   pdf: { w: 720, h: 940 }, docx: { w: 820, h: 940 }, file: { w: 320, h: 110 }, youtube: { w: 960, h: 540 }, x: { w: 520, h: 420 }, linkedin: { w: 504, h: 680 }, embed: { w: 960, h: 600 }, web: { w: 420, h: 330 },
 }
@@ -242,6 +244,7 @@ function carry(on: Snap, before: Snap, after: Snap): Snap {
 function mend(c: Chat) {
   c.busy = false
   delete c.status
+  delete c.waits
   if (c.queue?.length) c.held = true
   for (const m of c.msgs) (m.id ??= randomUUID()), delete m.undo, delete m.back, m.ways?.forEach((w) => (delete w.busy, delete w.status))
   const last = c.msgs.at(-1)
@@ -322,6 +325,8 @@ export class Board {
     // One that worked for a message goes with it. Older versions had threads like that without one.
     this.side.chats = this.side.chats.filter((c) => !c.way?.in || this.side.chats.some((p) => p.id === c.way!.in))
     for (const c of this.side.chats) if (c.way && !c.way.in) delete c.way
+    // The thread of a worker that is gone.
+    this.side.chats = this.side.chats.filter((c) => !c.job || this.snap.doc.items.some((i) => i.id === c.job && i.job))
     this.loadLives()
   }
   private file = (name: string) => path.join(this.dir, name)
@@ -383,6 +388,11 @@ export class Board {
     this.past.push(before)
     if (this.past.length > 100) this.past.shift()
     this.future = []
+  }
+
+  /** The change just made and the one before it are undone in one step. */
+  fold() {
+    this.past.pop()
   }
 
   close() {
@@ -491,6 +501,7 @@ export class Board {
     this.weigh(before, by === 'agent' ? this.careful.get(agentOf.getStore() ?? '') : undefined)
     this.save()
     this.push(by, changes.map((c) => c.id))
+    if (by === 'agent') cursors.made(this, agentOf.getStore(), before.doc, changes.map((c) => c.id))
     if (by === 'user') for (const w of this.waiters) w()
   }
 
@@ -549,9 +560,12 @@ export class Board {
     }
   }
   /** One of several agents that try different directions at once may only change what it made itself. */
-  fence(agent: string) {
+  fence(agent: string, but: string[] = []) {
     this.made.set(agent, new Set())
     this.shadow(`way ${agent}`, agent)
+    // What it made in an earlier run is its own too.
+    const { doc } = this.snap
+    if (but.length) this.shadows.set(`way ${agent}`, { ...this.snap, doc: { items: doc.items.filter((i) => !but.includes(i.id)), arrows: doc.arrows.filter((a) => !but.includes(a.from as string) || !but.includes(a.to as string)) } })
   }
   unfence(agent: string) {
     this.shadows.delete(`way ${agent}`)
@@ -568,7 +582,7 @@ export class Board {
     for (const o of ops) {
       const ids = o.op === 'design' ? ['the look'] : 'ids' in o ? o.ids : 'id' in o ? [o.id] : []
       const not = ids.find((id) => o.op === 'design' || this.fenced(agent, id))
-      if (not) this.fail(`you are trying one of several directions, so ${not} cannot be changed. Add new things instead, or change what you made`)
+      if (not) this.fail(`you may only change what you made here, so ${not} cannot be changed. Add new things instead`)
     }
   }
 
@@ -589,8 +603,10 @@ export class Board {
   private check(p: Partial<Item>) {
     for (const k of ['x', 'y', 'w', 'h'] as const) if (p[k] !== undefined && !Number.isFinite(p[k])) this.fail(`${k} must be a number`)
     for (const k of ['title', 'text', 'src'] as const) if (p[k] !== undefined && p[k] !== null && typeof p[k] !== 'string') this.fail(`${k} must be text`)
+    if (p.job && (typeof p.job !== 'object' || Array.isArray(p.job))) this.fail('job must be {}')
     if (p.picks && !(Array.isArray(p.picks) && p.picks.every((x) => typeof x === 'string'))) this.fail('picks must be words')
     if (p.beats && !isBeats(p.beats)) this.fail('beats must be lists of ids')
+    if (p.inner != null && !(typeof p.inner === 'string' && SLUG.test(p.inner))) this.fail('inner is the name of a canvas')
     if (p.facts && (!goodFacts(p.facts) || Object.keys(p.facts).length > MOST)) this.fail(`facts look like {"status": "todo"}: up to ${MOST}, names of letters, values up to 80 characters`)
   }
 
@@ -627,7 +643,9 @@ export class Board {
           if (o.html !== undefined && typeof o.html !== 'string') this.fail('html must be text')
           const part = this.partOf(o.near, doc)
           const given = Object.fromEntries(Object.entries(o.item).filter(([, v]) => v !== undefined)) as Partial<Item>
-          const item = { title: '', x: 0, y: 0, ...size, ...given, id: fresh(o.item.id || o.item.title || o.item.type) } as Item
+          // A copy of a worker has made nothing yet.
+          if (given.job) given.job = {}
+          const item = { title: '', x: 0, y: 0, ...size, ...(o.item.type === 'table' && { auto: true, ...tables.sizeOf(tables.read(given)) }), ...given, id: fresh(o.item.id || o.item.title || o.item.type) } as Item
           if (given.x === undefined || given.y === undefined) Object.assign(item, this.spot(doc, item, o.near, batch, o.html && LIVE.test(o.html) ? WIRED : GAP))
           else if (o.free) Object.assign(item, clear(doc, item))
           item.x = Math.round(item.x)
@@ -660,6 +678,8 @@ export class Board {
           const { id: _, type: __, ...p } = o.props as Partial<Item>
           this.check(p)
           const was = { ...item }
+          // Drawing it again does not make a worker forget what it made.
+          if (p.job && item.job) delete p.job
           const { facts, ...plain } = p
           Object.assign(item, plain)
           if (facts) merge(item, facts)
@@ -671,7 +691,7 @@ export class Board {
           item.h = Math.max(4, item.h)
           const moved = was.x !== item.x || was.y !== item.y
           const sized = was.w !== item.w || was.h !== item.h
-          const parts = [moved && `moved to ${item.x},${item.y}`, sized && `resized to ${item.w}x${item.h}`, was.title !== item.title && `title "${item.title}"`, was.text !== item.text && `text ${JSON.stringify(item.text)}`, was.color !== item.color && `color ${item.color}`, was.shape !== item.shape && `shape ${item.shape}`, JSON.stringify(was.facts) !== JSON.stringify(item.facts) && `facts ${sayFacts(item.facts ?? {})}`].filter(Boolean)
+          const parts = [moved && `moved to ${item.x},${item.y}`, sized && `resized to ${item.w}x${item.h}`, was.title !== item.title && `title "${item.title}"`, (was.text !== item.text || (item.type === 'table' && JSON.stringify(was.cols) !== JSON.stringify(item.cols))) && (item.type === 'table' ? tables.changed(was, item) : `text ${JSON.stringify(item.text)}`), was.color !== item.color && `color ${item.color}`, was.shape !== item.shape && `shape ${item.shape}`, JSON.stringify(was.facts) !== JSON.stringify(item.facts) && `facts ${sayFacts(item.facts ?? {})}`].filter(Boolean)
           if (parts.length || JSON.stringify(was) !== JSON.stringify(item)) log.push({ id: o.id, text: item.type === 'mark' ? `~ ${markLine(doc, item)}` : `~ ${o.id}: ${parts.join(', ') || 'settings'}`, content: was.text !== item.text })
           break
         }
@@ -682,16 +702,18 @@ export class Board {
           html[o.id] = o.html
           break
         case 'replace': {
-          if (this.need(doc, o.id).type !== 'html') this.fail(`"${o.id}" is not an html frame`)
-          const src = html[o.id]
+          const it = this.need(doc, o.id)
+          if (it.type !== 'html' && it.type !== 'table') this.fail(`"${o.id}" is not an html frame`)
+          const src = it.type === 'table' ? (it.text ?? '') : html[o.id]
           let next: string | null
-          if (by === 'user') next = replaceText(src, o.find, o.replace, o.nth) ?? this.fail('That text is made by code in the frame. Ask the agent to change it.')
+          if (by === 'user' && it.type === 'html') next = replaceText(src, o.find, o.replace, o.nth) ?? this.fail('That text is made by code in the frame. Ask the agent to change it.')
           else {
             const n = o.find ? src.split(o.find).length - 1 : 0
             if (n !== 1) this.fail(n ? `"${o.find.slice(0, 60)}" appears ${n} times in ${o.id}. Use a longer, unique piece` : `not found in ${o.id}: "${o.find.slice(0, 80)}". Read it first`)
             next = src.replace(o.find, () => o.replace)
           }
-          html[o.id] = next
+          if (it.type === 'table') it.text = next
+          else html[o.id] = next
           const cut = (s: string) => JSON.stringify(s.trim().length > 60 ? s.trim().slice(0, 60) + '…' : s.trim())
           log.push({ id: o.id, text: by === 'user' ? `~ ${o.id}: ${cut(o.find)} is now ${cut(o.replace)}` : `~ ${o.id}: edited`, content: true })
           break
@@ -863,6 +885,19 @@ export class Board {
       this.commit(before, by, lines)
     }
     return ids.length
+  }
+
+  /** A canvas inside a box was renamed. The box keeps leading to it, also after undo. */
+  retarget(from: string, to: string) {
+    const fix = (s: Snap): Snap => (s.doc.items.some((i) => i.inner === from) ? { ...s, doc: { ...s.doc, items: s.doc.items.map((i) => (i.inner === from ? { ...i, inner: to } : i)) } } : s)
+    this.past = this.past.map(fix)
+    this.future = this.future.map(fix)
+    if (this.side.was) this.side.was = fix(this.side.was)
+    const now = fix(this.snap)
+    if (now === this.snap) return this.saveSide()
+    this.snap = now
+    this.save()
+    this.push('user', [])
   }
 
   /** Open space for a block of things, beside something or under everything. */
@@ -1073,7 +1108,7 @@ export class Board {
     const items = d.items.filter((i) => i.type !== 'mark')
     if (items.length > 60) return this.overview(items)
     const line = (i: Item) =>
-      `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.facts ? ` ${sayFacts(i.facts)}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}`
+      `${i.id} ${i.job ? 'worker' : i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.type === 'table' ? ` ${tables.outline(i)}` : i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.facts ? ` ${sayFacts(i.facts)}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}${i.inner ? ` inside: ${this.project}/${i.inner}` : ''}`
     return [
       `${this.name}: ${items.length} items`,
       ...items.map(line),
@@ -1109,7 +1144,7 @@ export class Board {
     const mine = d.items.filter((i) => i !== s && i.type !== 'mark' && inside(s, i))
     const ids = new Set(mine.map((i) => i.id))
     return [
-      ...mine.map((i) => `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h} ${JSON.stringify((i.text || i.title || '').slice(0, 200))}${i.facts ? ` ${sayFacts(i.facts)}` : ''}`),
+      ...mine.map((i) => `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h} ${i.type === 'table' ? `${JSON.stringify(i.title)} ${tables.outline(i)}` : JSON.stringify((i.text || i.title || '').slice(0, 200))}${i.facts ? ` ${sayFacts(i.facts)}` : ''}`),
       `arrows: ${d.arrows.filter((a) => ids.has(a.from as string) || ids.has(a.to as string)).map((a) => `${arrowName(a)}${a.label ? `: ${a.label}` : ''}`).join('; ') || 'none'}`,
     ].join('\n')
   }
@@ -1339,6 +1374,13 @@ export class Store {
     for (const b of this.all()) for (const i of b.snap.doc.items) if (i.src && !/^https?:/.test(i.src)) await cachedText(this.assets(b.project), i.src)
   }
 
+  /** What can be read on a thing: its name, its text, what a frame shows and what a file holds. */
+  wordsIn(project: string, i: Item, html?: string) {
+    const kept = i.src && !/^https?:/.test(i.src) && path.join(this.dir, project, 'assets', '.text', `${path.basename(i.src)}.txt`)
+    const file = kept && fs.existsSync(kept) ? fs.readFileSync(kept, 'utf8').slice(0, 200_000) : ''
+    return [i.title, i.type === 'table' ? tables.words(i) : i.text, i.meta?.title, html?.replace(/<(script|style)\b[\s\S]*?<\/\1>|<[^>]*>/gi, ' '), file].filter(Boolean).join(' ').replace(/\s+/g, ' ')
+  }
+
   /** Find words anywhere: in every canvas, box, note, frame and thread title. */
   search(q: string, only?: Place) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
@@ -1348,13 +1390,9 @@ export class Store {
         if (only && (project !== only.project || canvas !== only.canvas)) continue
         const parts = areas(doc.items)
         const sections = doc.items.filter((i) => i.type === 'section')
-        const inFile = (i: Item) => {
-          const kept = i.src && path.join(this.assets(project), '.text', `${path.basename(i.src)}.txt`)
-          return kept && fs.existsSync(kept) ? fs.readFileSync(kept, 'utf8').slice(0, 200_000) : ''
-        }
         let n = 0
         for (const i of doc.items) {
-          const text = [i.title, i.text, i.meta?.title, html[i.id]?.replace(/<(script|style)\b[\s\S]*?<\/\1>|<[^>]*>/gi, ' '), inFile(i)].filter(Boolean).join(' ').replace(/\s+/g, ' ')
+          const text = this.wordsIn(project, i, html[i.id])
           const low = text.toLowerCase()
           if (!text || !words.every((w) => low.includes(w))) continue
           const at = Math.max(0, low.indexOf(words[0]) - 24)
@@ -1387,6 +1425,8 @@ export class Store {
     fs.renameSync(from, target)
     if (order.length) this.setOrder(project, order.map((c) => (c === canvas ? to : c)))
     this.release(project, canvas)
+    // Boxes that hold it keep holding it.
+    if (canvas) for (const b of this.all()) if (b.project === project) for (const x of [b, ...this.versions(project, b.canvas)]) x.retarget(canvas, to)
     // Links that named the old place name the new one.
     this.hold(old, 'user', { moved: (p) => (p.project !== project || (canvas && p.canvas !== canvas) ? p : canvas ? { ...p, canvas: to } : { ...p, project: to }) })
   }

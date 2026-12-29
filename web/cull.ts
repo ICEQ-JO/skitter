@@ -1,7 +1,7 @@
 import type { Arrow, Item } from '../src/types.ts'
 import type { Camera, Rect } from './camera.ts'
 
-const LIGHT = new Set(['shape', 'ink', 'note', 'text', 'section'])
+const LIGHT = new Set(['shape', 'ink', 'note', 'text', 'section', 'table'])
 const FEW = 200 // below this everything can stay
 const REST = 1500 // new and changed things measure their text first, so they are left alone this long
 

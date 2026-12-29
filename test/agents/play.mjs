@@ -76,6 +76,20 @@ export async function play(t) {
     if (!t.stopped()) await say('All made.')
     return reply
   }
+  // Make it real: a screen beside the sketch, or the same screen changed.
+  if (/^Make (this|the screen) real/.test(q)) {
+    const agent = async (action, input) => (await (await fetch(`http://127.0.0.1:${t.mcp.SKITTER_PORT}/api/agent/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': t.mcp.SKITTER_AGENT ?? 'fake' }, body: JSON.stringify(input) })).json())
+    const about = t.text.match(/^Selected by the user: (.+)$/m)?.[1].split(', ') ?? []
+    if (/again/.test(q)) {
+      const input = { canvas, changes: [{ id: about.find((id) => id.startsWith('screen')), find: 'Made', replace: 'Made again' }] }
+      await t.tool('edit', input, async () => (await agent('edit', input)).text)
+    } else {
+      const input = { canvas, items: [{ id: 'screen', title: 'Screen', size: [390, 600], near: about.at(-1), html: '<h1>Made</h1>' }] }
+      await t.tool('write', input, async () => (await agent('write', input)).text)
+    }
+    await say(`Made it from ${t.pics ?? 0} picture.`)
+    return reply
+  }
   const draw = q.match(/\bdraw\s+([\p{L}\p{N}_-]+)/u)?.[1]
   if (draw) {
     await diagram({ canvas, text: `${draw}: ${draw}` })

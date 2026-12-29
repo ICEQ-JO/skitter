@@ -42,7 +42,7 @@ In one line: there the canvas shows the agents at work, in Skitter it shows what
 
 | | Tools | Definitions |
 |---|---|---|
-| Skitter | 7 | 6,408 characters, and a 3,693 character guide |
+| Skitter | 7 | 7,160 characters, and a 3,693 character guide |
 | Google Stitch | 18 | 53,027 characters, or 404,635 with output schemas |
 
 Some clients load tools only when needed, which shrinks this gap.

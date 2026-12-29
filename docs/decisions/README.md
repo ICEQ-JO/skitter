@@ -18,5 +18,7 @@ Why Skitter is the way it is. If you want to change one of these, open an idea f
 | 12 | [Another way is a copy of the canvas](0012-versions-are-copies.md) | The chat and the canvas always match |
 | 13 | [Facts live on the cards](0013-facts-on-cards.md) | A board you can still draw on, and agents can sort it with one line |
 | 14 | [Suggestions are on the canvas already](0014-suggestions.md) | The agent and the canvas never disagree |
+| 15 | [A worker is a card, and only a person runs it](0015-workers.md) | You see what it knows, and what it costs is your choice |
+| 16 | [A table is CSV](0016-tables-are-csv.md) | People, agents and spreadsheets can all read it |
 
 To add one: the next number, one page at most, with **Decided**, **Why** and **What it costs us**.

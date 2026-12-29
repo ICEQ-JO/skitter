@@ -82,8 +82,8 @@ export function Navigator(p: Props) {
 
   return (
     <div className={`ui navigator ${open ? 'open' : ''}`} role="search" onBlur={(e) => open && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget && setOpen(false)}>
-      <button className="icon" data-tip="Back to where you were" data-key="Alt ←" aria-label="Back" disabled={!p.canBack} onClick={p.onBack}><ArrowLeft /></button>
-      <button className="icon" data-tip="Forward" data-key="Alt →" aria-label="Forward" disabled={!p.canForward} onClick={p.onForward}><ArrowRight /></button>
+      {(p.canBack || p.canForward) && <><button className="icon" data-tip="Back to where you were" data-key="Alt ←" aria-label="Back" disabled={!p.canBack} onClick={p.onBack}><ArrowLeft /></button>
+      <button className="icon" data-tip="Forward" data-key="Alt →" aria-label="Forward" disabled={!p.canForward} onClick={p.onForward}><ArrowRight /></button></>}
       <div className="address">
         {open ? (
           <>

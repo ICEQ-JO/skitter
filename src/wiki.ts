@@ -7,8 +7,10 @@ export const WIKI = /\[\[([^[\]\n|]+)(?:\|([^[\]\n]+))?\]\]/g
 /** A name without its file ending. */
 export const bare = (s: string) => s.replace(/\.\w{1,5}$/, '')
 
+/** A note in Markdown is not called by the marks its first line starts with, or by its highlights. */
+const unmarked = (s: string) => s.replace(/^\s*((>\s?|[-*+]\s+|\d+[.)]\s+)(\[[ xX]\](\s+|$))?)+/, '').replace(/==|~~/g, '')
 /** What an item is called: its title, else the first line written in it. */
-export const linkName = (i: Item) => (i.title || i.text?.split('\n').find((l) => l.trim())?.replace(WIKI, (_, t, l) => l ?? t).slice(0, 300).replace(/^#+\s*/, '').replace(/(\*\*|__|\*|`)(\S|\S.*?\S)\1/g, '$2') || i.id).trim().slice(0, 80).trim()
+export const linkName = (i: Item) => (i.title || [(i.type === 'table' ? undefined : i.text)?.split('\n').find((l) => l.trim())].map((l) => (l && i.md ? unmarked(l) : l))[0]?.replace(WIKI, (_, t, l) => l ?? t).slice(0, 300).replace(/^#+\s*/, '').replace(/(\*\*|__|\*|`)(\S|\S.*?\S)\1/g, '$2') || i.id).trim().slice(0, 80).trim()
 
 /** The target when a text is one link and nothing else. */
 export const lone = (text?: string) => text?.trim().match(/^\[\[([^[\]\n|]+)(?:\|[^[\]\n]+)?\]\]$/)?.[1].trim()

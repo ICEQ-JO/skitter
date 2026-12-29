@@ -15,7 +15,7 @@ export type Screen = { w: number; h: number }
 const NEAR = 170
 const gap = (a: Rect, b: Rect) => Math.max(b.x - a.x - a.w, a.x - b.x - b.w, b.y - a.y - a.h, a.y - b.y - b.h, 0)
 const CARD = new Set(['web', 'file', 'audio', 'x', 'linkedin'])
-const light = (i: Item) => i.type === 'note' || i.type === 'text' || i.type === 'shape'
+const light = (i: Item) => i.type === 'note' || i.type === 'text' || i.type === 'shape' || i.type === 'table'
 
 /** Things that only make sense together: joined by arrows, in one section, or a note right beside what it is about. */
 function groups(all: Item[], arrows: Arrow[]): Item[][] {

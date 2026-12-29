@@ -128,11 +128,12 @@ export function Composer(p: Props) {
           <button type="button" disabled={waiting} onClick={() => (send(undefined, true), input.current?.focus())}>Say now</button>
         </div>
       )}
-      <div className="compose">
+      {/* The box opens up as the cursor goes in. A press on a button must not do that, or the button moves away from under it. */}
+      <div className="compose" onMouseDown={(e) => !docked && e.currentTarget.contains((e.target as Element).closest('.compose > button, .compose > :not([popover]) > button')) && !(e.target as Element).closest('[popover]') && e.preventDefault()}>
         <button type="button" className="icon" title="Add a picture or file" aria-label="Add a picture or file" onClick={() => file.current!.click()}><ImagePlus /></button>
         <input ref={file} type="file" multiple hidden onChange={(e) => (take(p, [...e.target.files!]), (e.target.value = ''), input.current?.focus())} />
-        {!busy && <button type="button" className="icon" title="Get 3 different answers side by side" aria-label="Try 3 ways" aria-pressed={!!n} onClick={() => (setN(n ? 0 : 3), setPlan(false), input.current?.focus())}><Split /></button>}
-        {!busy && <button type="button" className="icon" title="See the parts as cards first, change them, then press Go" aria-label="Plan first" aria-pressed={plan} onClick={() => (setPlan(!plan), setN(0), input.current?.focus())}><ListOrdered /></button>}
+        {!busy && <button type="button" className="word-tool" title="Get 3 different answers side by side" aria-label="Try 3 ways" aria-pressed={!!n} onClick={() => (setN(n ? 0 : 3), setPlan(false), input.current?.focus())}><Split /><span>3 ways</span></button>}
+        {!busy && <button type="button" className="word-tool" title="See the parts as cards first, change them, then press Go" aria-label="Plan first" aria-pressed={plan} onClick={() => (setPlan(!plan), setN(0), input.current?.focus())}><ListOrdered /><span>Plan first</span></button>}
         <BrainPicker chat={chat} />
         <Careful />
         <span className="gap" />

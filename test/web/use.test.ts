@@ -133,11 +133,13 @@ async function visit(canvas: string, { width = 1280, height = 800, motion = fals
     return f
   })
   /** The middle of the view on the canvas, and how close it is. */
-  const view = () => page.evaluate(() => {
-    const [stage, world] = [document.querySelector('.stage')!.getBoundingClientRect(), document.querySelector('.world')!]
-    const m = new DOMMatrix(getComputedStyle(world).transform)
+  const view = () => soon(() => page.evaluate(() => {
+    const [stage, world] = [document.querySelector('.stage')!.getBoundingClientRect(), document.querySelector<HTMLElement>('.world')!]
+    if (!world.style.transform) throw new Error('The canvas has no place yet')
+    // With less motion every change takes 1 ms, and the computed style would still be the old place in that moment.
+    const m = new DOMMatrix(world.style.transform)
     return { x: Math.round((stage.width / 2 - m.e) / m.a), y: Math.round((stage.height / 2 - m.f) / m.a), k: +m.a.toFixed(3) }
-  })
+  }))
   return { page, context, errors, see, gone, count, says, at, drag, click, press, pick, inside, view }
 }
 
@@ -900,14 +902,39 @@ describe('a person', { concurrency: 4 }, () => {
 
   // ---------- pictures to send ----------
 
+  use('keeps seven tools in sight, and the others under Add by name', 'rail', [box('one', 0, 0)], async ({ page, see, gone, click, count, drag, press }) => {
+    await soon(async () => assert.equal(await count('.tools > .tool'), 7))
+    await click('[aria-label="Add"]')
+    await see('.insert')
+    await page.locator('::-p-aria([name="Database"][role="button"])').click()
+    await gone('.insert')
+    await drag({ x: 700, y: 500 }, { x: 900, y: 620 })
+    await soon(() => assert.ok(saved('rail').items.some((i) => i.shape === 'cylinder')))
+    await see('[contenteditable]')
+    await press('Escape')
+    await gone('[contenteditable]')
+    // A tool that is not in the rail shows there while it is used.
+    await press('e')
+    await see('.tools > [aria-label="Eraser"][aria-pressed="true"]')
+    await press('v')
+    await soon(async () => assert.equal(await count('.tools > .tool'), 7))
+  })
+
+  use('opens the chat with the first click, and names a canvas after its heading', 'untitled', [{ op: 'add', item: { id: 'head', type: 'text', text: 'Launch plan', x: 0, y: 0, w: 300, h: 60, size: 52 } }], async ({ page, see, click }) => {
+    await soon(async () => assert.equal(await page.$eval('.top.left b', (e) => e.textContent), 'Launch plan'))
+    await click('[aria-label="Open chat"]')
+    await see('.docked .composer')
+  })
+
   const png = (b: Buffer) => { assert.equal(b.subarray(1, 4).toString(), 'PNG'); return [b.readUInt32BE(16), b.readUInt32BE(20)] }
   use('copies what is selected as a picture', 'picture', [box('a', 0, 0), box('b', 400, 0), box('far', 0, 900)], async ({ page, context, click, at, see }) => {
     await context.overridePermissions(`http://localhost:${main.port}`, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write'])
-    const menu = async (name: string) => {
+    const line = async (name: string) => {
       const all = await page.$$('.menu button')
       for (const b of all) if ((await b.evaluate((e) => e.textContent))?.startsWith(name)) return b.click()
       assert.fail(`no "${name}" in the menu`)
     }
+    const menu = async (name: string) => (await line('Copy as'), await see('.menu .back'), await line(name))
     await click('[data-id="a"]')
     await page.keyboard.down('Shift')
     await click('[data-id="b"]')
@@ -1023,7 +1050,7 @@ describe('a person', { concurrency: 4 }, () => {
     await two({ op: 'add', item: { id: 'there', type: 'section', title: 'There', x: 0, y: 0, w: 900, h: 700 } }, box('b', 60, 60), { op: 'add', item: { id: 'to-one', type: 'text', title: '', text: '[[window#Here]]', card: true, view: true, x: 60, y: 260, w: 700, h: 300 } })
     await page.reload()
     await click('[data-id="to-two"]')
-    await (await page.waitForSelector('button ::-p-text(Show live)'))!.click()
+    await page.locator('button ::-p-text(Show live)').click()
     await soon(() => assert.equal(one('window', 'to-two').view, true))
     await see('[data-id="to-two"] .window .pane .is-shape')
     await says('.window .is-shape .label', 'b')
@@ -1037,6 +1064,92 @@ describe('a person', { concurrency: 4 }, () => {
     await soon(() => assert.ok(one('window', 'to-two').h > 500, String(one('window', 'to-two').h)))
   })
 
+  // ---------- tables ----------
+
+  use('types in a table, makes a chart of it, and sees the chart follow', 'table', [], async ({ page, see, gone, click, press, inside, count }) => {
+    await click('[aria-label="Add"]')
+    await (await see('.insert ::-p-text(Or paste)'))!.click()
+    await see('.tbl.editing textarea')
+    for (const word of ['Apples', '12', 'crisp, "sweet"', 'Pears', '7', 'مرحبا 🍐']) await page.keyboard.type(word), await press('Tab')
+    const table = () => saved('table').items.find((i) => i.type === 'table')!
+    await soon(() => assert.equal(table().text, 'Name,Amount,Notes\nApples,12,"crisp, ""sweet"""\nPears,7,مرحبا 🍐\n,,'))
+    await press('Escape')
+    await gone('.tbl.editing')
+    await (await see('.ui.bar ::-p-text(Chart)'))!.click()
+    await soon(() => assert.equal(saved('table').arrows.length, 1))
+    const chart = await inside('chart')
+    const shows = (text: RegExp) => soon(async () => assert.match((await chart.$$eval('svg text', (all) => all.map((x) => x.textContent))).join(' '), text))
+    await shows(/12 Apples 7 Pears/)
+
+    // The chart follows while the number is being typed, before it is saved.
+    await click('[data-cell="0,1"]')
+    await see('.tbl.editing textarea')
+    await page.keyboard.type('44')
+    await shows(/44 Apples/)
+    assert.match(table().text!, /Apples,12,/)
+    await press('Enter')
+    await soon(() => assert.match(table().text!, /Apples,44,/))
+    await press('ArrowDown')
+    await press('ArrowLeft')
+    await page.keyboard.type('Plums')
+    await press('Tab')
+    await page.keyboard.type('30')
+    await shows(/44 Apples 7 Pears 30 Plums/)
+
+    // Undo in a cell with nothing typed takes back the last edit, on the canvas's own steps.
+    await press('Enter')
+    await soon(() => assert.match(table().text!, /Plums,30,\n,,$/))
+    await press('Control z')
+    await soon(() => assert.match(table().text!, /Plums,30,$/))
+    await press('Control z')
+    await soon(() => assert.match(table().text!, /Plums,,$/))
+
+    await click('.tbl .add-row')
+    await soon(() => assert.equal(table().text!.split('\n').length, 5))
+    await click('.tbl [aria-label="Column Amount"]')
+    await (await see('.menu ::-p-text(Sort Z to A)'))!.click()
+    await soon(() => assert.match(table().text!, /^Name,Amount,Notes\nApples,44,.*\nPears,7,/))
+    await click('.tbl [aria-label="Column Amount"]')
+    await (await see('.menu ::-p-text(Show the sum)'))!.click()
+    await soon(() => assert.deepEqual(table().cols, { Amount: { foot: 'sum' } }))
+    await soon(async () => assert.match(await page.$eval('.tbl tfoot', (e) => e.textContent!), /Sum 51/))
+    await soon(async () => assert.equal(await count('.tbl tbody tr'), 4))
+  })
+
+  use('ticks a box, picks a choice, and fills cells by pasting into one', 'kinds', [{ op: 'add', item: { id: 't', type: 'table', text: 'Task,Done,Who\nA,no,Sam\nB,yes,Alex\nC,no,Sam\nD,no,Alex', x: 0, y: 0, w: 480 } }], async ({ page, see, click, press }) => {
+    const text = () => one('kinds', 't').text!
+    await click('[data-cell="0,1"] [role=checkbox]')
+    await soon(() => assert.match(text(), /A,yes,Sam/))
+    await click('[data-cell="1,2"]')
+    await (await see('.tbl .choices ::-p-text(Sam)'))!.click()
+    await soon(() => assert.match(text(), /B,yes,Sam/))
+    await click('[data-cell="3,0"]')
+    await page.evaluate(() => {
+      const data = new DataTransfer()
+      data.setData('text/plain', 'E\tyes\nF\tno\n')
+      document.querySelector('.tbl textarea')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    })
+    await soon(() => assert.equal(text(), 'Task,Done,Who\nA,yes,Sam\nB,yes,Sam\nC,no,Sam\nE,yes,Alex\nF,no,'))
+    await press('Escape')
+  })
+
+  use('makes a table from pasted cells and from a dropped .csv file', 'cells', [], async ({ page, see, count }) => {
+    await see('.hello')
+    await page.evaluate(() => {
+      const data = new DataTransfer()
+      data.setData('text/plain', 'City\tPeople\nAmman\t4000000\n')
+      dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    })
+    await soon(() => assert.equal(saved('cells').items[0]?.text, 'City,People\nAmman,4000000'))
+    await page.evaluate(() => {
+      const data = new DataTransfer()
+      data.items.add(new File(['a,b\n"x,y",2\n'], 'stock list.csv', { type: 'text/csv' }))
+      document.querySelector('.stage')!.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true, clientX: 900, clientY: 600 }))
+    })
+    await soon(() => assert.deepEqual(saved('cells').items.map((i) => [i.type, i.title, i.text]).at(-1), ['table', 'stock list', 'a,b\n"x,y",2']))
+    await soon(async () => assert.equal(await count('.tbl'), 2))
+  })
+
   // ---------- getting there ----------
 
   use('gets home from an address that makes no sense', '', [], async ({ page, see }) => {
@@ -1047,5 +1160,121 @@ describe('a person', { concurrency: 4 }, () => {
     await see('.stage')
     await page.evaluate(() => void (location.hash = '%'))
     await see('.home')
+  })
+
+  // ---------- notes ----------
+
+  const OLD = '- an old line\n# not a heading\nmy_file_name **stars**'
+  use('writes a note in Markdown, checks a box in it, and old notes stay as they were', 'markdown', [{ op: 'add', item: { type: 'note', id: 'old', text: OLD, x: 600, y: 0, w: 260, h: 140 } }], async ({ page, see, gone, press, pick, at, click, count }) => {
+    assert.equal(await page.$eval('[data-id="old"] .note', (el) => (el as HTMLElement).innerText), OLD)
+    await pick('n', 'note')
+    const p = await at('.stage', 200, 200)
+    await page.mouse.click(p.x, p.y)
+    await see('.note[contenteditable]')
+    await page.keyboard.type('# Shopping')
+    await press('Shift Enter')
+    await page.keyboard.type('- [ ] milk')
+    await press('Enter')
+    await page.keyboard.type('bread')
+    await press('Enter')
+    await press('Tab')
+    await page.keyboard.type('brown ')
+    await press('Control b')
+    await page.keyboard.type('only')
+    await press('Escape')
+    await gone('[contenteditable]')
+    const made = () => saved('markdown').items.find((i) => i.id !== 'old')!
+    await soon(() => assert.equal(made().text, '# Shopping\n- [ ] milk\n- [ ] bread\n  - [ ] brown **only**'))
+    assert.equal(made().md, true)
+    await see('.nt h1')
+    assert.equal(await count('.nt .nt-box'), 3)
+    await click('.nt li:nth-child(2) .nt-box')
+    await soon(() => assert.equal(made().text, '# Shopping\n- [ ] milk\n- [x] bread\n  - [ ] brown **only**'))
+    await see('.nt li.nt-done')
+    await gone('[contenteditable]')
+    assert.equal(one('markdown', 'old').md, undefined)
+    assert.equal(one('markdown', 'old').text, OLD)
+  })
+
+  use('writes on the page of a note while someone else writes in it too, follows a link, and comes back to the same place', 'page', [
+    { op: 'add', item: { type: 'note', id: 'plan', md: true, text: '# Plan\n- [ ] one\nSee [[Next steps]]', x: 0, y: 0, w: 320, h: 140, auto: true } },
+  ], async ({ page, see, gone, press, at, click, says, view }) => {
+    const was = await view()
+    await click('[data-id="plan"] .note', 200, 100)
+    await press('Shift Enter')
+    await see('.note-read h1')
+    await click('.note-read .nt-box')
+    await soon(() => assert.match(one('page', 'plan').text!, /- \[x\] one/))
+    await press('Enter')
+    await see('.note-write')
+    await press('Enter')
+    await page.keyboard.type('Mine, typed here')
+    // Someone else changes the same note before those words are saved.
+    await post('ops', { project: 'web', canvas: 'page', ops: [{ op: 'set', id: 'plan', props: { text: one('page', 'plan').text!.replace('# Plan', '# Plan for May') } }] })
+    await page.keyboard.type(' and on')
+    await soon(() => assert.equal(one('page', 'plan').text, '# Plan for May\n- [x] one\nSee [[Next steps]]\nMine, typed here and on'))
+    await says('.note-write', /Plan for May[\s\S]*Mine, typed here and on/)
+    await press('Control e')
+    // The read view holds the note once, with nothing left over from writing.
+    await see('.note-read h1')
+    assert.ok(!(await page.$eval('.note-read', (el) => el.textContent)).includes('# Plan'))
+    await click('.note-read [data-wl]')
+    await see('.note-missing')
+    await click('.note-missing .solid')
+    await see('.note-write')
+    await page.keyboard.type('First step')
+    await press('Escape')
+    await gone('.note-page')
+    await soon(() => assert.ok(saved('page').items.some((i) => i.text === '# Next steps\n\nFirst step' && i.md)))
+    assert.deepEqual(await view(), was)
+    await at('[data-id="plan"]')
+  })
+
+  use("opens today's note with one key, ready to write", 'today-from', [], async ({ page, see, press }) => {
+    await see('.hello')
+    await press('j')
+    await see('.note-write')
+    await page.keyboard.type('Call the printer')
+    await press('Escape')
+    await soon(() => {
+      const [note] = saved('daily-notes').items
+      assert.match(note.id, /^day-\d{4}-\d{2}-\d{2}$/)
+      assert.match(note.text!, /## Today\n- \[ \] Call the printer\n/)
+    })
+    assert.match(await page.evaluate(() => location.hash), /web\/daily-notes$/)
+    // The same key later finds the same note.
+    await press('j')
+    await see('.note-read .nt-box')
+    assert.equal(saved('daily-notes').items.length, 1)
+  })
+
+  use('clicks a tag and sees everything that has it', 'tags', [
+    { op: 'add', item: { type: 'note', id: 'a', md: true, text: 'First one #garden', x: 0, y: 0, w: 260, h: 110 } },
+    { op: 'add', item: { type: 'note', id: 'b', md: true, text: 'Second one #garden/seeds', x: 0, y: 200, w: 260, h: 110 } },
+  ], async ({ click, says, count, press, gone }) => {
+    await click('[data-id="a"] .hashtag')
+    await says('.tagged h2', '#garden')
+    await soon(async () => assert.equal(await count('.tagged li'), 2))
+    await press('Escape')
+    await gone('.tagged')
+  })
+
+  use('starts a meeting note from the Add panel, pastes Markdown as a note, and copies it back', 'templates', [], async ({ page, see, press, gone }) => {
+    await see('.hello')
+    await press('i')
+    await (await see('.add-notes button'))!.click()
+    await see('.note-write')
+    await page.keyboard.type('Ship on Friday')
+    await press('Escape')
+    await gone('.note-page')
+    await soon(() => assert.match(saved('templates').items[0].text!, /## To do\n- \[ \] |## Talked about\n- Ship on Friday/))
+    await press('Escape')
+    await page.evaluate(() => {
+      const data = new DataTransfer()
+      data.setData('text/plain', '## Pasted\n- [ ] yes')
+      dispatchEvent(new ClipboardEvent('paste', { clipboardData: data }))
+    })
+    await soon(() => assert.ok(saved('templates').items.some((i) => i.md && i.text === '## Pasted\n- [ ] yes')))
+    await see('.nt h2')
   })
 })

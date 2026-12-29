@@ -2,6 +2,33 @@
 
 What people will notice in each version. The newest is first.
 
+## 0.10.0, 29 December 2026
+
+- **Workers.** A box with a job in plain words, such as "Pull out the 5 key ideas". Point arrows at it from notes, files, sections or other workers, and press **Run**. What it makes appears beside it. The workers before it go first when they need to. When something it works from changes, it says so. Try one job 3 ways and keep the best. Only you can start one, and it can only change what it made itself. Press W to add one.
+- **Tables.** Add one from **Add**, paste cells from a spreadsheet, or drop a small .csv file. Click a cell and type. Columns can hold text, numbers, checkboxes, dates or choices, and can be sorted and summed.
+- **Charts that follow a table.** Press **Chart** above a table. Draw an arrow from a table to any frame and it gets what is in the table, while you type.
+- **Notes are written in Markdown.** Headings, **bold**, lists, quotes, code, ==highlights== and boxes you can check. Enter goes on with a list, Tab moves a line in, Ctrl+B and Ctrl+I work. Your older notes look as they did.
+- **Open a note as a page.** Press **Open** or Shift+Enter for room to read and write, with what links to it underneath. If an agent writes in the same note while you type, both are kept.
+- **Today's note.** Press J. Each project keeps them on a canvas of its own, a column for each weekday.
+- **#tags** in notes are small chips. Click one to see everything that has it.
+- **Outlines for notes** of a meeting, a day, an idea or something you read, under **Add**.
+- **Copy as Markdown** takes a note elsewhere, and pasted Markdown arrives as a note.
+- **See your agents at work.** Each one has a cursor with its name, in its own color. It goes to what the agent reads, writes and changes, and rests while it thinks. Press its name to follow it, until you press `Esc` or move the canvas. An arrow at the edge points to one that is out of sight. Turn cursors off under **Settings**.
+- **Make it real.** Select a rough sketch, such as a few boxes or pen strokes, and press **Make it real**. An agent turns it into a working screen beside it, with an arrow from the sketch. Write notes next to the sketch to say what you want. Press it again with the screen selected to change that screen.
+- **A box can hold a whole canvas.** Choose **Open inside** on a box, note or section. The box then shows a small picture of what is in it. Zoom in on it until it fills the window and you are inside. Zoom out to come back. The path at the top leads back too.
+- **A calmer canvas.** Six tools stay in sight, each with its name. Everything else is under **Add**, by name too: all shapes, section, line, eraser, links, files and empty frames. A tool from there stands in the row while you use it. All shortcuts still work.
+- Menus are half as long. **Copy as**, **Arrange**, **Agents** and **Settings** open to show the rest.
+- **3 ways** and **Plan first** show up with their names when you go to write to the agent.
+- **Share** is the new name for sending a canvas as one file.
+- A canvas nobody named goes by its first heading instead of Untitled.
+- The bar of a selected thing goes where it covers less of your work.
+- On a phone, a canvas opens where it begins, at a size you can read.
+- **Agents can search all your canvases.** Ask where you wrote something, and an agent looks on every canvas in one go.
+- Agents make fewer mistakes with canvas names. A name without its project works when only one canvas has it, and a wrong name gets the close ones back.
+- When an agent adds a card to a group that is there already, it goes into that section, not into a second one beside it.
+- Ready-made asks for agents that show them as commands: explain, plan, review and organise notes.
+- With **less motion** turned on in your system, a full canvas is as quick as without it.
+
 ## 0.9.0, 27 December 2026
 
 - **Show only some cards.** Under **Facts**, pick a value, such as owner: Sam. Those cards stand out and the others fade, until you press **Show all**. Only you see it, and nothing changes on the canvas. Dates are now shown short, like 31 Jan, and one that has gone by is marked until the card is done.

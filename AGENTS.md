@@ -26,17 +26,25 @@ Before you start, read [docs/agents/working.md](docs/agents/working.md). Use the
 | `src/server.ts` | HTTP and live updates |
 | `src/store.ts` | Canvases, history, search |
 | `src/agent.ts`, `src/mcp.ts`, `src/guide.ts` | What agents can do, their tools, and what they are told |
+| `src/find.ts`, `src/into.ts`, `src/prompts.ts` | Finding canvases and words, new cards in a section that is there, ready-made asks |
 | `src/chat.ts`, `src/talk*.ts`, `src/brains.ts` | The chat, keeping an agent open, and finding Claude Code, Codex and OpenCode |
+| `src/table.ts`, `web/table.tsx` | Tables: what they hold, what they send, and typing in them |
 | `src/facts.ts`, `src/mermaid.ts` | Facts on cards and their columns, Mermaid in and out |
 | `src/crop.ts`, `src/picture.ts` | A part of the canvas as a picture for people |
 | `src/plan.ts` | Plan first: cards that stand for parts not made yet, and what the agent is told about them |
+| `src/job.ts`, `src/work.ts`, `web/workers.tsx` | Workers: what they work from, running them, and their buttons |
 | `src/suggest.ts`, `web/suggested.tsx` | Changes of an agent that wait for a yes |
 | `src/window.ts`, `web/window.tsx` | A section of one canvas, live on another |
+| `src/dive.ts`, `src/inside.ts`, `web/dive.tsx` | A canvas inside a box, and zooming in and out of it |
+| `src/real.ts`, `src/make.ts` | Make it real: what a sketch is, and the message the agent gets |
 | `web/asks.tsx` | Questions of agents, on the canvas and in the chat |
 | `src/crew.ts`, `web/crew.tsx` | Which agents are here |
+| `src/cursors.ts`, `web/cursors.tsx` | Where agents are working, and their cursors |
 | `src/versions.ts` | Copies of a canvas to try something else in |
 | `src/beats.ts` | Step by step: in which pieces a stop is shown, and in which order |
 | `src/diagram.ts`, `src/areas.ts`, `src/deck.ts`, `src/wiki.ts` | Text to diagram, parts of a canvas, what presenting shows, `[[links]]` |
+| `src/notes.ts`, `src/notes-store.ts` | What a note's Markdown means, typing keys, putting two writers together, today's note, tags |
+| `web/note-md.tsx`, `web/note-page.tsx` | How a note is drawn, and its page |
 | `src/send.ts`, `src/obsidian.ts` | A canvas as one file and back, and canvases from Obsidian |
 | `src/frame.js`, `src/links.ts`, `src/files.ts`, `src/shot.ts` | Inside frames, web links, documents, screenshots |
 | `web/board.tsx`, `web/home.tsx`, `web/chat/` | The canvas, the home page and the chat |

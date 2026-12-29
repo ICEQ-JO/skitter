@@ -27,8 +27,8 @@ export function SendDialog({ project, canvas, book, onClose }: { project: string
     return () => void (on = false)
   }, [whole])
   return (
-    <dialog className="send-out" ref={ref} aria-label="Send" onClose={onClose} onClick={(e) => e.target === ref.current && ref.current!.close()}>
-      <header><h2>Send {whole ? pretty(project) : 'this canvas'}</h2><button className="icon" aria-label="Close" onClick={() => ref.current!.close()}><X /></button></header>
+    <dialog className="send-out" ref={ref} aria-label="Share" onClose={onClose} onClick={(e) => e.target === ref.current && ref.current!.close()}>
+      <header><h2>Share {whole ? pretty(project) : 'this canvas'}</h2><button className="icon" aria-label="Close" onClick={() => ref.current!.close()}><X /></button></header>
       {canvas && book > 1 && <div className="pair" role="radiogroup" aria-label="How much">{[false, true].map((w) => <button key={String(w)} role="radio" aria-checked={whole === w} onClick={() => setWhole(w)}><span>{w ? <>All {book} in <bdi>{pretty(project)}</bdi></> : 'This canvas'}</span></button>)}</div>}
       <p>One file that opens in any browser. No account, nothing to install.</p>
       <ul>
@@ -68,7 +68,7 @@ export function Book({ t, say, onSend, refresh, more }: { t: Tree[number]; say?:
       <header>
         <div><h2>{pretty(t.project)}</h2><p>{many(t.canvases.length, 'canvas').replace('canvass', 'canvases')}, {many(things, 'thing')}{!PACK && t.canvases.length > 1 && (t.ordered ? '' : '. Drag them into an order, and they become chapters.')}</p></div>
         <button className="solid" disabled={!full.length} onClick={start}><Play />{full.length > 1 ? 'Present all' : 'Present'}</button>
-        {onSend && <button disabled={!full.length} onClick={onSend}><Send />Send</button>}
+        {onSend && <button disabled={!full.length} onClick={onSend}><Send />Share</button>}
       </header>
       <ol>
         {t.canvases.map((c, n) => {

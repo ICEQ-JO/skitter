@@ -114,6 +114,9 @@ describe('the chat', () => {
     await click('[aria-label="Open chat"]')
     await write('hello')
     await says(reply, 'ok: hello')
+    await idle()
+    const [send, box] = await page.evaluate(() => ['.dock .send', '.dock .composer'].map((s) => document.querySelector(s)!.getBoundingClientRect().right))
+    assert.ok(send <= box, `the button to send is cut off: ${send} of ${box}`)
     await write('<img src=x onerror="window.ran=1">')
     await says(reply, /^ok: <img/)
     assert.equal(await page.evaluate(() => (window as { ran?: number }).ran), undefined)
@@ -226,7 +229,7 @@ describe('the chat', () => {
     await idle()
     await soon(() => assert.deepEqual(['Uno', 'Dos', 'Tres', 'New part'].filter((t) => texts().includes(`made ${t}`)).length, 4))
     await page.waitForSelector('.plan-row', { hidden: true })
-    assert.equal((await page.$$('.plan-n')).length, 0)
+    await soon(async () => assert.equal((await page.$$('.plan-n')).length, 0))
   })
 
   step('undoes what an older reply drew, and keeps the newer', async () => {
@@ -327,6 +330,37 @@ describe('the chat', () => {
     await idle()
   })
 
+  step('gives a note to a worker, runs it, and runs it again when the note changed', async () => {
+    await idle()
+    const post = (what: string, d: object) => fetch(`http://localhost:${port}/api/${what}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1' }, body: JSON.stringify({ project: 'web', canvas: 'jobs', ...d }) })
+    const ops = (list: object[]) => post('ops', { ops: list })
+    const saved = (): Doc => JSON.parse(fs.readFileSync(path.join(dir, 'web/jobs/canvas.json'), 'utf8'))
+    const item = (id: string) => saved().items.find((i) => i.id === id)
+    await post('create', {})
+    await ops([{ op: 'add', item: { type: 'note', id: 'source', text: 'Plums', x: 0, y: 0, w: 220, h: 140 } }])
+    await page.goto(`http://localhost:${port}/#web/jobs`)
+    await page.waitForSelector('[data-id="source"]')
+    await page.click('[data-id="source"]')
+    await page.waitForSelector('.frame')
+    await press('w')
+    await page.waitForSelector('.item [contenteditable]')
+    await page.keyboard.type('draw plum')
+    await press('Escape')
+    await soon(() => assert.equal(item('worker')?.text, 'draw plum'))
+    assert.ok(saved().arrows.some((a) => a.from === 'source' && a.to === 'worker'))
+    const foot = '[data-worker="worker"]'
+    await page.waitForSelector(`${foot} .run:not(:disabled)`)
+    await page.$eval(`${foot} .run`, (e) => (e as HTMLElement).click())
+    await page.waitForSelector(`${foot}.is-done`)
+    assert.ok(item('plum'), 'nothing was drawn')
+    assert.match(await page.$eval(`${foot} .say`, (e) => e.textContent!), /Made one thing/)
+    await ops([{ op: 'set', id: 'source', props: { text: 'Peaches' } }])
+    await page.waitForSelector(`${foot}.is-old`)
+    // Its thread opens from the worker, and is not in the list.
+    await page.$eval(`${foot} button.say`, (e) => (e as HTMLElement).click())
+    await says('.msg.user .said', 'draw plum')
+  })
+
   step('works on a phone', async () => {
     await page.browserContext().close()
     page = await visit(390, 780, true)
@@ -336,5 +370,46 @@ describe('the chat', () => {
     assert.ok(sizes.every(([w, h]) => w >= 44 && h >= 44), `a button is too small for a finger: ${JSON.stringify(sizes)}`)
     const box = await page.$eval('.bar-chat', (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, height: r.height } })
     assert.ok(box.left >= 0 && box.right <= 390 && box.height <= 780 * 0.4 + 1, JSON.stringify(box))
+  })
+
+  step('makes a sketch real, and the same screen again with a note', async () => {
+    await fetch(`http://localhost:${port}/api/create`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1' }, body: JSON.stringify({ project: 'web', canvas: 'sketch' }) })
+    const r = await fetch(`http://localhost:${port}/api/ops`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1' }, body: JSON.stringify({ project: 'web', canvas: 'sketch', ops: [
+      { op: 'add', item: { id: 'head', type: 'shape', shape: 'rect', text: 'Sign in', x: 0, y: 0, w: 300, h: 60 } },
+      { op: 'add', item: { id: 'go', type: 'shape', shape: 'round', text: 'Go', x: 0, y: 90, w: 300, h: 60 } },
+      { op: 'add', item: { id: 'say', type: 'note', text: 'Make the button blue', x: 340, y: 0, w: 200, h: 120 } },
+    ] }) })
+    assert.ok(r.ok)
+    page = await visit()
+    await page.goto(`http://localhost:${port}/#web/sketch`)
+    await page.waitForSelector('[data-id="go"]')
+    const sketch = (): Doc => JSON.parse(fs.readFileSync(path.join(dir, 'web/sketch/canvas.json'), 'utf8'))
+    const pick = async (...ids: string[]) => {
+      await press('Escape')
+      await page.keyboard.down('Shift')
+      for (const id of ids) await page.click(`[data-id="${id}"]`, { offset: { x: 8, y: 8 } })
+      await page.keyboard.up('Shift')
+    }
+    const button = () => page.$$eval('.ui.bar button', (all) => all.map((b) => b.textContent).filter((t) => t === 'Make it real').length)
+    await pick('head')
+    assert.equal(await button(), 0)
+    await pick('head', 'go')
+    await page.locator('.ui.bar button ::-p-text(Make it real)').click()
+    await says(reply, 'Made it from 1 picture.')
+    await says('.msg.user', /Make this real/)
+    await soon(() => {
+      const doc = sketch()
+      assert.equal(doc.items.filter((i) => i.type === 'html').length, 1)
+      assert.ok(doc.arrows.some((a) => a.to === 'screen' && ['head', 'go'].includes(a.from as string)), JSON.stringify(doc.arrows))
+    })
+    await idle()
+    await page.waitForSelector('[data-id="screen"]')
+    await pick('screen', 'say')
+    await page.locator('.ui.bar button ::-p-text(Make it real)').click()
+    await says(reply, 'Made it from 1 picture.')
+    await soon(() => assert.match(fs.readFileSync(path.join(dir, 'web/sketch/screen.html'), 'utf8'), /Made again/))
+    assert.equal(sketch().items.filter((i) => i.type === 'html').length, 1)
+    assert.equal(sketch().arrows.length, 1)
+    await idle()
   })
 })
