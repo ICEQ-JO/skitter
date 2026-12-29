@@ -33,6 +33,14 @@ Paste a picture into the chat box, drop it there, or press the picture button. T
 
 A picture that is on the canvas already works too: select it and ask. Pictures you send are kept in the project's `assets` folder, and go to the agent you use.
 
+### Seeing agents at work
+
+An agent that works on the canvas has a cursor with its name: the one in the chat, each of the **3 ways**, and agents connected through MCP. It goes to what the agent reads, writes and changes, and a thin outline marks what just changed. While it thinks, it rests.
+
+Press its name to follow it: the view moves along until you press `Esc` or move the canvas yourself. When it is out of sight, a small tag at the edge points to it. Press that to go there.
+
+An agent from outside cannot say that it is done, so its cursor fades a little after its last request. To hide all cursors, open the canvas menu, **Settings**, **Hide agent cursors**. They are never in pictures, talks or sent files.
+
 ### Any agent through MCP
 
 The easy way is to let the agent do it. Paste this into any agent that can run commands:
@@ -56,13 +64,17 @@ Other agents need the same command, `node /path/to/skitter/src/mcp.ts`. **Connec
 
 | Tool | Does |
 |---|---|
-| `list` | Projects and canvases |
+| `list` | All canvases, or the places on any of them where some words are written |
 | `read` | A short map of the canvas, or the full content of chosen sections and items, including text inside PDFs and Word files |
 | `write` | Adds frames, links, files and notes |
 | `diagram` | Draws a whole diagram of native, editable shapes from a few lines of text |
 | `edit` | Small find and replace edits, arrows, layout, and the project's look |
 | `see` | A screenshot, so the agent can check its work |
 | `changes` | What you changed since it last looked. Can wait for you |
+
+An agent can name a canvas without its project, such as `servers`, when only one canvas is called that.
+
+Agents like Claude Code also show ready-made asks as slash commands: `explain` a topic, `plan` a goal, `review` a canvas and pin questions on it, and organise `notes`. In Claude Code they are `/mcp__skitter__explain` and so on. The chat in Skitter does not have them.
 
 If you edit something the agent has not seen yet, its edit is refused and it is told what you changed.
 
@@ -110,6 +122,19 @@ Write a date as `due: 2027-01-31`. The card shows it short, like 31 Jan. When th
 
 One undo takes back a whole regroup. The sections the cards came from go when nothing is left in them, and each card keeps the name of its old one as a fact, so you can group by `section` to go back.
 
+## Tables
+
+Press **Add**, then **Table**. Or copy cells in Excel, Google Sheets or a web page and paste them on the canvas. A small `.csv` file that you drop becomes a table too. A big one, over 500 rows or 60 KB, stays a file.
+
+- Click a cell and type. `Tab` goes on, `Enter` goes down and adds a row at the end, arrow keys move around, `Shift` + `Enter` starts a new line in the cell, `Esc` stops. Undo works for each edit.
+- Paste several cells into a cell and they fill the table from there.
+- While you are in a table, the arrow at the top of a column changes it: its kind, sorting, moving, adding, deleting, and a sum or count at the bottom. The dots beside a row do the same for rows.
+- A column is text, number, checkbox, date or choice. Skitter guesses from what is in it, and you can change it.
+- **Copy as** in the menu copies the table as table text, to paste in a spreadsheet, or as Markdown.
+- Agents read and write a table as CSV.
+
+**Chart** above a table makes a chart beside it, with an arrow between. It redraws while you type.
+
 ## A canvas that runs
 
 Arrows between frames carry values. Ask for something you can try, such as "teach me photosynthesis", and the agent draws controls, a model and readouts, joined by arrows. Move a slider and everything after it follows.
@@ -118,7 +143,40 @@ Arrows between frames carry values. Ask for something you can try, such as "teac
 - The value is written on the arrow, or how many values when there are several. Delete the arrow and the frame goes back to its own starting value. Draw it from somewhere else and it takes that value.
 - An arrow from a single control can be labelled with another name. A CO₂ slider with an arrow labelled `light` drives `light`.
 - `{rate}` in a note or shape shows the value called `rate`, if an arrow brings it.
+- A table sends what is in it: `rows`, and each column as a list under its name. An empty `<sk-chart>` draws it by itself. A very big table sends the first rows that fit, and says so under itself.
 - What you set or answer is saved, and agents can read it.
+
+## Workers
+
+A worker is a box with a job in plain words. Press **W**, or pick **Worker** under Add.
+
+1. Write what it should do: "Pull out the 5 key ideas", "Turn this into a slide", "Find what is missing".
+2. Point arrows at it, from notes, PDFs, pictures, sections, frames or other workers. With things selected, **W** draws the arrows for you. A worker knows only what its arrows bring, so you can see on the canvas what it works from. A word on an arrow says what that thing is for.
+3. Press **Run**. What it makes appears beside it.
+
+- Point one worker at another to make a chain. Run the last one, and the ones before it that are not up to date go first. The button says how many that are. "Run it and what comes after" is in its menu.
+- When something it worked from changes, it says **Something changed since**. Nothing runs by itself, because each run uses your tokens. Run again brings what it made up to date, and keeps what you changed in it.
+- **Run it 3 ways** puts three answers side by side, to keep one.
+- Click the line beside Run to see how it went and go on talking about it. "Take back its last run" undoes only that.
+- It can add things and change what it made itself. The rest of your canvas is safe from it.
+- Agents can draw workers for you. Only you can start them.
+- It uses the agent and model that are picked in the chat.
+
+## Notes
+
+A note is plain Markdown: `#` headings, `**bold**`, `*italic*`, `==highlight==`, `~~struck~~`, lists, `- [ ]` boxes, quotes, code, tables, `[[links]]` and `#tags`. What you type is what is saved. One line break is one line break. While typing, Enter goes on with a list or box, Tab and Shift+Tab move lines in and out, and Ctrl+B and Ctrl+I make words bold or italic. Click a box to check it.
+
+Notes made before this stay plain words, so they look as they did. One becomes Markdown when you add to it, if nothing already in it would change.
+
+**As a page.** Press **Open** above a note, the small arrows in its corner, or Shift+Enter. It saves as you write. What someone else writes in the same note meanwhile is put together with yours, and where you both changed the same words, both stay. **Ctrl+E** switches between reading and writing, Esc goes back to the canvas where you were. Under the note is what links to it. A link to something that is not there yet offers to make it.
+
+**Today's note.** Press **J**, or **Today's note** under **Add** or on the home page. It lives on the canvas `daily-notes` of the project, a column for each weekday and a row for each week. `[[2026-12-29]]` links to a day.
+
+**Tags.** Click a `#tag` to list everything that has it, on every canvas. `#work` also finds `#work/meetings`. Colors such as `#fff` are not tags.
+
+**Outlines.** Meeting, Daily, Idea and Reading under **Add**, or on the page of an empty note.
+
+**In and out.** **Copy as Markdown** is on the page and under **Copy as**. Paste Markdown onto the canvas and it arrives as a note. Notes that agents write are Markdown too.
 
 ## Linking
 
@@ -141,6 +199,22 @@ Select an item to see dotted lines to what it is linked with on this canvas.
 The number on the toolbar shows everything tied to the selected item: arrows, its links and what links back to it. Click it or press `B` for the Links panel: each link with the sentence it is in, and places that mention the name without linking it. **Link** turns a mention into a link. With nothing selected, the panel is about the whole canvas, with a list of what is not made yet. `Shift` + `B` opens the link map: this canvas and what it touches, this project, or everything.
 
 Press `F` to follow a link. `#project/canvas/item` in the address bar leads straight to one item. Agents read and write the same links.
+
+## Make it real
+
+Draw a screen roughly: boxes, pen strokes, notes or a picture. Select it and press **Make it real**. It shows for pen strokes, or two or more shapes.
+
+A picture of the sketch and a short message go to the chat, where you can go on talking. The agent makes a working screen beside the sketch, with an arrow to it. Notes and marks next to the sketch are read as instructions. To change that screen, select it with your new notes or strokes and press **Make it real** again. It needs Claude Code, Codex or OpenCode on this computer.
+
+## A canvas inside a box
+
+Right-click a box, note or section and choose **Open inside**. That makes a new canvas for it, named after it, in the same project. The box shows a small picture of what is there.
+
+- Zoom in on the box until it nearly fills the window, and you are inside. Zoom out until what is there is small, and you are back at the box. The small sign in its corner goes in too.
+- The path at the top, such as **Shop > Payments**, shows the way you came. Back and Forward work with it.
+- It is an ordinary canvas. Agents, search, versions and files work on it as on any other.
+- Deleting the box keeps the canvas. Deleting the canvas leaves a plain box. A copy of the box leads to the same canvas.
+- A sent file of one canvas does not take the canvases inside along.
 
 ## What can go on a canvas
 
@@ -178,6 +252,7 @@ Press `?` in the app for all of them. The ones worth learning first:
 - `R` box, `D` decision, `A` arrow, `P` pen, `T` text, `S` section.
 - `Ctrl` + arrow key adds the next box, already linked. `Tab` does it while you type.
 - Drag a dot on any side to connect. Drop it on empty space to make a new box there.
+- `N` note, `J` today's note, `Shift+Enter` opens a note as a page.
 - `0` shows everything, `Shift+P` presents (see [Presenting](#presenting)), `/` goes to the chat, `C` marks something for the agent.
 
 ### Presenting
@@ -201,7 +276,7 @@ Open a project from the first page to see its canvases as chapters. Drag them in
 
 ### Sending a canvas
 
-Press Send on a canvas, or on a project for all of its chapters. You get one HTML file to mail, message or put on any website. It opens in a browser without Skitter: look around, use the frames, present. Nothing in it can be changed.
+Press Share on a canvas, or on a project for all of its chapters. You get one HTML file to mail, message or put on any website. It opens in a browser without Skitter: look around, use the frames, present. Nothing in it can be changed.
 
 - Your chats, your notes for agents and your marks are not in it. Everything else on the canvas is, so look at it before you send it.
 - YouTube plays on its own page, a Word file is a download, and websites and posts need the internet.

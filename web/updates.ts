@@ -4,6 +4,7 @@ import type { Lives } from '../src/live.ts'
 import type { Draft, Item, Push, State } from '../src/types.ts'
 import type { Where } from './api.ts'
 import { bounds, type Camera } from './camera.ts'
+import { forget, hear as hearCursor } from './cursors.tsx'
 import { listen } from './tabs.ts'
 
 type Board = {
@@ -35,6 +36,7 @@ export function useUpdates(where: Where, cam: Camera, on: Board) {
     const hear = (m: MessageEvent) => {
       const p: Push = JSON.parse(m.data)
       if ('lives' in p) return board.current.lives(p.lives, p.from)
+      if ('cursor' in p) return hearCursor(p.cursor)
       if ('draft' in p) {
         const { chat, items } = p.draft
         const old = drafted.current[chat]
@@ -93,7 +95,7 @@ export function useUpdates(where: Where, cam: Camera, on: Board) {
     }
     const stop = listen(`/api/events?${new URLSearchParams(where)}`, (es) => {
       es.onmessage = hear
-      es.onopen = calm
+      es.onopen = () => (calm(), forget())
       // Closed means Skitter answered that there is no such canvas. Otherwise nobody answered, and the browser keeps trying.
       es.onerror = () => {
         setGone(es.readyState === EventSource.CLOSED)
@@ -101,7 +103,7 @@ export function useUpdates(where: Where, cam: Camera, on: Board) {
         else quiet ??= setTimeout(() => setSilent(true), 4000)
       }
     }, () => (calm(), setDrafts((drafted.current = {})))) // what was being drawn is old news by the time we are back
-    return () => (calm(), stop())
+    return () => (calm(), forget(), stop())
   }, [where, cam])
 
   useEffect(() => {

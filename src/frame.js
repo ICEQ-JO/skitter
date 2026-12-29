@@ -132,14 +132,25 @@
   }
 
   // ---------- <sk-chart> ----------
-  // type="bar | line | area | donut". Data: Label: 12, Other: 30*
-  function chart(text, type) {
-    const data = text.split(/[\n,]/).filter((s) => s.trim()).map((s) => {
-      const m = s.match(/^(?:\s*(.*?):)?\s*(-?[\d.]+)\s*(\*)?\s*$/)
-      return m ? { label: m[1] ?? '', value: +m[2], hot: !!m[3] } : { label: s.trim(), value: 0 }
-    })
+  // type="bar | line | area | donut". Data: Label: 12, Other: 30*. Left empty, it draws the table an arrow brings:
+  // the columns named in label="…" and value="…", or else the first of words and the first of numbers.
+  let rows = window.skBegan?.got?.rows
+  const written = (text) => text.split(/[\n,]/).filter((s) => s.trim()).map((s) => {
+    const m = s.match(/^(?:\s*(.*?):)?\s*(-?[\d.]+)\s*(\*)?\s*$/)
+    return m ? { label: m[1] ?? '', value: +m[2], hot: !!m[3] } : { label: s.trim(), value: 0 }
+  })
+  function fromRows(el) {
+    if (!Array.isArray(rows) || !rows.length) return []
+    const keys = Object.keys(rows[0] ?? {})
+    const has = (k, type) => rows.some((r) => typeof r[k] === type && r[k] !== '')
+    const pick = (name, not, type) => (keys.includes(el.getAttribute(name)) ? el.getAttribute(name) : keys.find((k) => k !== not && has(k, type)))
+    const value = pick('value', null, 'number')
+    const label = pick('label', value, 'string')
+    return value === undefined ? [] : rows.map((r) => ({ label: String(r[label] ?? ''), value: typeof r[value] === 'number' ? r[value] : 0 })).filter((d) => d.label || d.value)
+  }
+  function chart(data, type, said) {
     if (!data.length) return ''
-    const label = `role="img" aria-label="${esc(text.trim())}"`
+    const label = `role="img" aria-label="${esc(said)}"`
     if (type === 'donut') {
       const sum = data.reduce((a, d) => a + Math.max(0, d.value), 0) || 1
       // Strong and weak take turns, so neighbours differ in black and white too, and even the weakest stands out from the background.
@@ -194,7 +205,9 @@
     draw(t) {
       const type = this.getAttribute('type') ?? 'bar'
       this.classList.toggle('donut-chart', type === 'donut')
-      return chart(t, type)
+      if (t.trim()) return chart(written(t), type, t.trim())
+      const data = fromRows(this)
+      return chart(data, type, data.map((d) => `${d.label}: ${d.value}`).join(', '))
     }
   })
 
@@ -302,6 +315,10 @@
   addEventListener('message', (e) => {
     if (e.source !== parent || e.data?.sk !== 'live') return
     got = e.data.got
+    if (got.rows !== rows) {
+      rows = got.rows
+      for (const c of document.querySelectorAll('sk-chart')) if (c.source !== undefined && !c.source.trim()) c.innerHTML = c.draw(c.source)
+    }
     if (e.data.mine) (set = e.data.mine.set), (kept = e.data.mine.kept), restore(true)
     run(e.data.hop + 1, e.data.quiet)
   })

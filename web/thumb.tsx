@@ -69,7 +69,7 @@ export function Thumb({ c, box: part, spot, few = 4 }: { c: Small; box?: Rect; s
     const room = (next - m.x) * k - 6
     return room > 60 ? [{ m, room }] : []
   })
-  const named = inView.filter((m) => (m.t === 'shape' || m.t === 'note') && m.s && m.w * k > 58 && m.h * k > 17)
+  const named = inView.filter((m) => (m.t === 'shape' || m.t === 'note' || m.t === 'table') && m.s && m.w * k > 58 && m.h * k > 17)
   const drawn = new Set<Mini>([...live, ...signs, ...heads.map((x) => x.m)])
   return (
     <span className="thumb" ref={el} style={{ aspectRatio: `${w} / ${h}` }} aria-hidden>

@@ -1,8 +1,9 @@
 import type { Lives } from './live.ts'
+import type { Cols } from './table.ts'
 
 export type By = 'user' | 'agent'
 
-export const TYPES = ['shape', 'ink', 'section', 'html', 'note', 'text', 'image', 'video', 'audio', 'pdf', 'docx', 'file', 'youtube', 'x', 'linkedin', 'embed', 'web', 'mark'] as const
+export const TYPES = ['shape', 'ink', 'section', 'html', 'note', 'text', 'image', 'video', 'audio', 'pdf', 'docx', 'file', 'youtube', 'x', 'linkedin', 'embed', 'web', 'mark', 'table'] as const
 export type ItemType = (typeof TYPES)[number]
 /** Drawn over other things, so they never take up space of their own. */
 export const loose = (i: { type: ItemType }) => i.type === 'ink' || i.type === 'mark'
@@ -19,7 +20,9 @@ export type Item = {
   h: number
   auto?: boolean // height follows the content
   src?: string // web address, or a file in the project's assets folder
-  text?: string // notes and text
+  text?: string // notes and text. A table: its cells as CSV
+  cols?: Cols // tables: a chosen kind or last line of a column, by its name
+  md?: boolean // a note written in Markdown. Notes from before are plain words
   meta?: Meta
   // Drawing. Colors are names, so they adapt to light and dark.
   shape?: ShapeKind
@@ -34,11 +37,14 @@ export type Item = {
   group?: string
   card?: boolean // a shape: the first line of text is a name, the rest explains it. Text or a note that is one link: a picture of what it leads to
   view?: boolean // with card, and a link to a section of this project: shows the section itself, live
+  inner?: string // a canvas of this project that is inside: zoom into a box, note or section to be in it
   // Facts, such as status: todo. paint: the fact its color follows. column: a section that stands for one value of a fact.
   facts?: Record<string, string>
   paint?: string
   column?: { board: string; by: string; is: string }
   plan?: string // stands for a part that is not made yet: the message whose plan it belongs to
+  // A card with a job, which an agent does when a person presses Run. made: what came out of it. fed: stands for what it worked from.
+  job?: { made?: string[]; fed?: string }
   // Presenting. Only on what names a stop.
   turn?: number // its place, when people changed the order
   skip?: boolean // left out of the talk, or put in when false
@@ -73,8 +79,8 @@ export type Entry = { rev: number; by: By; who?: string; id: string; text: strin
 export type Tokens = { fresh: number; cached: number; out: number }
 /** ids: what it was about on the canvas, so people can go there. */
 export type Step = { name: string; detail: string; ids?: string[] }
-/** What a person sends. pics are files in the canvas's .chat folder. plan: show a plan first. go: make the plan of that message. re: the question of the agent that this answers. careful: changes to existing things wait for a yes. */
-export type Said = { text: string; about?: string[]; marks?: { id: string; text: string; on?: string }[]; pics?: string[]; pick?: string; plan?: boolean; go?: string; re?: string; careful?: boolean }
+/** What a person sends. pics are files in the canvas's .chat folder. plan: show a plan first. go: make the plan of that message. re: the question of the agent that this answers. real: make a sketch into a screen, with an arrow to it. careful: changes to existing things wait for a yes. */
+export type Said = { text: string; about?: string[]; marks?: { id: string; text: string; on?: string }[]; pics?: string[]; pick?: string; plan?: boolean; go?: string; re?: string; careful?: boolean; real?: boolean }
 /** One of several agents that each drew their own answer. ids: what it drew, name: how it differs, in its own words. */
 export type Way = { chat: string; name?: string; busy?: boolean; status?: string; error?: string; ids: string[] }
 export type Msg = Said & {
@@ -106,6 +112,8 @@ export type Chat = {
   from?: { chat: string; msg: string } // copied from that thread: the last message they share
   unnamed?: boolean // takes its name from the next thing that is said
   fork?: { session: string; after?: string; before?: string } // the agent has not made its own copy yet
+  job?: string // the thread of a worker, by its id. Not in the list of threads
+  waits?: boolean // a worker whose turn comes after others
   way?: { in: string; n: number; of: number } // works for one message in that thread, and is never shown as a thread
 }
 
@@ -116,7 +124,9 @@ export type State = { project: string; canvas: string; rev: number; doc: Doc; v:
 /** What an agent is writing, before it is finished. html has only what can be shown already, code names the frames whose script is being written. */
 export type Draft = { chat: string; items: Item[]; arrows: Arrow[]; html: Record<string, string>; code?: string[] }
 /** from: the page that sent the values, so it does not hear itself. */
-export type Push = { state: State; by: By; touched: string[] } | { chat: Chat } | { lives: Lives; from: string } | { draft: Draft }
+/** Where an agent works. to: places to go over, in order. mark: outline them, they were changed. */
+export type Cursor = { id: string; name: string; color: string; does?: string; to?: { x: number; y: number; w: number; h: number }[]; mark?: boolean; gone?: boolean }
+export type Push = { state: State; by: By; touched: string[] } | { chat: Chat } | { lives: Lives; from: string } | { draft: Draft } | { cursor: Cursor }
 
 export type Op =
   | { op: 'add'; item: Partial<Item> & { type: ItemType }; html?: string; near?: string; free?: boolean }

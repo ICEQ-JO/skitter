@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, ChevronDown, FileUp, MapPin, MousePointerClick, Presentation, Route, Workflow, MoreHorizontal, Moon, Plug, Plus, Search, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, FileUp, MapPin, MousePointerClick, Presentation, Route, Workflow, MoreHorizontal, Moon, NotebookPen, Plug, Plus, Search, X } from 'lucide-react'
 import type { Sketch, Tree } from '../src/types.ts'
 import type { Info } from './App.tsx'
 import { BrainPicker, brainNow } from './brain.tsx'
 import { slug } from '../src/names.ts'
+import { goToday } from './today.ts'
 import { AddPicture, Pics, usePictures } from './pictures.tsx'
 import { Crew, goToMate } from './crew.tsx'
 import { openSent, post, upload, type Where } from './api.ts'
@@ -16,7 +17,7 @@ import { Tile } from './dither.tsx'
 import { Thumb } from './thumb.tsx'
 import { Examples, Scene } from './scene.tsx'
 import { Menu, type Action } from './panels.tsx'
-import { ago, flipTheme, keys, pretty, type Say } from './util.ts'
+import { ago, called, flipTheme, keys, pretty, type Say } from './util.ts'
 
 export function NewName({ label, value, button = 'Create', onName, onCancel }: { label: string; value?: string; button?: string; onName: (n: string) => void; onCancel?: () => void }) {
   return (
@@ -145,16 +146,17 @@ export function Home({ info, refresh, open, say }: { info: Info; refresh: () => 
   }
   const goto = (id: string) => () => sessionStorage.setItem('skitter-goto', id)
   const facts = (c: Card) => <>{!shown && <><Tile name={c.project} />{pretty(c.project)}, </>}{c.broken ? <em title={c.broken}>needs repair</em> : !c.count ? (shown ? 'Empty' : 'empty') : shown ? ago(c.at).replace(/^./, (x) => x.toUpperCase()) : ago(c.at).toLowerCase()}{!!c.marks && <em title="Marks waiting for the agent"><MapPin />{c.marks}</em>}</>
-  const renaming = (c: Card) => <NewName label="Canvas name" value={pretty(c.name)} button="Rename" onCancel={() => setNaming(null)} onName={(n) => rename(c.project, c.name, n)} />
+  const named = (c: Card) => called(c.name, c.parts[0]?.name)
+  const renaming = (c: Card) => <NewName label="Canvas name" value={named(c).slice(0, 40)} button="Rename" onCancel={() => setNaming(null)} onName={(n) => rename(c.project, c.name, n)} />
   const card = (c: Card) => {
     const id = `${c.project}/${c.name}`
     return (
       <li key={id}>
-        <a href={`#${id}`} aria-label={`Open ${pretty(c.name)}`}><Thumb c={c} />{c.busy && <span className="working">Agent at work</span>}</a>
+        <a href={`#${id}`} aria-label={`Open ${named(c)}`}><Thumb c={c} />{c.busy && <span className="working">Agent at work</span>}</a>
         {naming === id ? renaming(c) : (
           <div>
-            <p><b>{pretty(c.name)}</b><span>{facts(c)}</span></p>
-            <button className="icon" aria-label={`More for ${pretty(c.name)}`} onClick={(e) => more(e, c.project, c.name)}><MoreHorizontal /></button>
+            <p><b>{named(c)}</b><span>{facts(c)}</span></p>
+            <button className="icon" aria-label={`More for ${named(c)}`} onClick={(e) => more(e, c.project, c.name)}><MoreHorizontal /></button>
           </div>
         )}
       </li>
@@ -215,6 +217,7 @@ export function Home({ info, refresh, open, say }: { info: Info; refresh: () => 
             <div className="make" role="group" aria-label="Ways to start">
               {info.chat && MAKE.map(([n, , , Icon], k) => <button type="button" key={n} aria-pressed={make === k} onClick={() => (setMake(make === k ? null : k), say2.current?.focus())}><Icon />{n}</button>)}
               <button type="button" onClick={() => blank(into)}><Plus />Blank canvas</button>
+              <button type="button" onClick={() => void goToday(into)}><NotebookPen />Today's note</button>
               <button type="button" onClick={() => fileIn.current!.click()}><FileUp />Open a file</button>
             </div>
           </section>

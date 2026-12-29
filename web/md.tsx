@@ -19,7 +19,7 @@ function line(s: string, go?: Go): ReactNode[] {
     return <a key={i} href={m?.[2] ?? p} target="_blank" rel="noreferrer">{m?.[1] ?? p.replace(/^https?:\/\/(www\.)?/, '')}</a>
   })
 }
-const cells = (r: string) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim())
+export const cells = (r: string) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim())
 
 export async function copyText(text: string) {
   try {
@@ -30,7 +30,7 @@ export async function copyText(text: string) {
   }
 }
 
-function Code({ text }: { text: string }) {
+export function Code({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <div className="code">
@@ -38,6 +38,11 @@ function Code({ text }: { text: string }) {
       <button type="button" className="icon" title="Copy code" aria-label="Copy code" onClick={async () => (await copyText(text)) && (setCopied(true), setTimeout(() => setCopied(false), 1200))}>{copied ? <Check /> : <Copy />}</button>
     </div>
   )
+}
+
+export function tableOf(rows: string[], key: number, inline: (s: string) => ReactNode) {
+  const table = rows.filter((s) => !/^[\s|:-]+$/.test(s)).map(cells)
+  return table.length ? <div key={key} className="table"><table><thead><tr>{table[0].map((c, k) => <th key={k} dir="auto">{inline(c)}</th>)}</tr></thead><tbody>{table.slice(1).map((t, k) => <tr key={k}>{table[0].map((_, n) => <td key={n} dir="auto">{inline(t[n] ?? '')}</td>)}</tr>)}</tbody></table></div> : null
 }
 
 /** A reply that is still being written ends in half of something. Close it, so it does not jump when the rest arrives. */
@@ -70,8 +75,8 @@ export const Markdown = memo(function Markdown({ children, go, live }: { childre
       i++
       out.push(<Code key={key} text={code.join('\n')} />)
     } else if (/^\s*\|/.test(r)) {
-      const table = take((s) => /^\s*\|/.test(s)).filter((s) => !/^[\s|:-]+$/.test(s)).map(cells)
-      if (table.length) out.push(<div key={key} className="table"><table><thead><tr>{table[0].map((c, k) => <th key={k} dir="auto">{line(c, go)}</th>)}</tr></thead><tbody>{table.slice(1).map((t, k) => <tr key={k}>{table[0].map((_, n) => <td key={n} dir="auto">{line(t[n] ?? '', go)}</td>)}</tr>)}</tbody></table></div>)
+      const t = tableOf(take((s) => /^\s*\|/.test(s)), key, (c) => line(c, go))
+      if (t) out.push(t)
     } else if (/^#{1,6}\s/.test(r)) out.push(<h3 key={i++} dir="auto">{line(r.replace(/^#+\s*/, ''), go)}</h3>)
     else if (/^\s*[-*]\s/.test(r)) out.push(<ul key={key}>{list(/^\s*[-*]\s+/)}</ul>)
     else if (/^\s*\d+[.)]\s/.test(r)) out.push(<ol key={key} start={parseInt(r)}>{list(/^\s*\d+[.)]\s+/)}</ol>)

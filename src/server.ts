@@ -6,16 +6,22 @@ import os from 'node:os'
 import path from 'node:path'
 import * as agent from './agent.ts'
 import * as chat from './chat.ts'
+import * as cursors from './cursors.ts'
+import { makeReal } from './make.ts'
 import * as versions from './versions.ts'
+import * as work from './work.ts'
 import { active, LINK } from './desktop.ts'
 import { PRESETS } from './design.ts'
 import { keep, MIME, pictureType } from './files.ts'
+import { find, list, locate } from './find.ts'
 import { arriving } from './live.ts'
 import { baseOf } from './names.ts'
 import { FRAME_CSP, page } from './page.ts'
-import { view } from './window.ts'
+import { view, whole } from './window.ts'
+import { openInside } from './inside.ts'
 import * as crew from './crew.ts'
 import { openObsidian } from './obsidian.ts'
+import { saveText, tagged, today } from './notes-store.ts'
 import { facts, pack, unpack, wrap } from './send.ts'
 import { takePicture } from './picture.ts'
 import { closeBrowser } from './shot.ts'
@@ -119,12 +125,17 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
         const is = view(store, from, q.get('to') ?? '')
         return json(is && is.tag === q.get('tag') ? { view: null, same: true } : { view: is })
       }
+      if (a === 'inner') {
+        const is = whole(store, from.project, from.canvas)
+        return json(is && is.tag === q.get('tag') ? { view: null, same: true } : { view: is })
+      }
       if (a === 'peek') {
         const is = peek(store.resolve(q.get('project')!, q.get('canvas')!, q.get('to') ?? ''), store.all(from), store.links(from))
         // Words say what a note is. Anything else is easier to recognise as a picture.
         return json({ peek: is && !/^(note|text|file|docx|audio|x|linkedin)$/.test(is.type ?? '') && !SHAPES.includes(is.type as never) ? { ...is, sketch: store.sketch(is.project, is.canvas) } : is })
       }
       if (a === 'linked') return json(linked(store.get(q.get('project')!, q.get('canvas')!), q.get('id') || undefined, store.all(from), store.links(from)))
+      if (a === 'tagged') return json({ found: tagged(store.all(from), q.get('tag') ?? '', from.project) })
       if (a === 'linkmap') return json(linkMap(store.all(), store.links()))
       if (a === 'resolve') return json({ to: store.resolve(q.get('project')!, q.get('canvas')!, q.get('to') ?? '') })
       if (a === 'send') {
@@ -148,6 +159,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
         const push = (p: unknown) => void res.write(`data: ${JSON.stringify(p)}\n\n`)
         push({ lives: board.lives, from: '' })
         push({ state: board.state(), by: 'user', touched: [] })
+        for (const cursor of cursors.present(board)) push({ cursor })
         board.listeners.add(push)
         const end = () => void res.end()
         board.ends.add(end)
@@ -184,17 +196,25 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
     }
 
     if (a === 'agent') return await agentOf.run(String(req.headers['x-agent'] ?? 'someone').slice(0, 60), async () => {
-      if (b === 'list') return json({ text: store.names().map((t) => `${t.project}/\n${t.canvases.map((x) => `  ${x}`).join('\n')}`).join('\n') || 'No projects yet. write to "project/canvas" to create one.' })
-      const [p, name, extra] = String(d.canvas ?? '').split('/')
-      if (!name || extra) throw new Oops('canvas must be "project/canvas"')
-      const board = chat.homeOf(String(req.headers['x-agent'] ?? ''), p, name) ?? store.get(p, name, b === 'write' || b === 'edit' || b === 'diagram')
+      if (b === 'list') {
+        if (!String(d.find ?? '').trim()) return json({ text: list(store) })
+        await store.index()
+        return json({ text: find(store, String(d.find), chat.boardOf(String(req.headers['x-agent'] ?? ''))) })
+      }
+      const writes = b === 'write' || b === 'edit' || b === 'diagram'
+      const { project: p, name, short } = locate(store, d.canvas, writes)
+      const board = chat.homeOf(String(req.headers['x-agent'] ?? ''), p, name) ?? store.get(p, name, writes)
       const [me, rev] = [String(req.headers['x-agent'] ?? 'someone').slice(0, 60), board.side.rev]
       const done = crew.met(me, crew.nameOf(req.headers['x-agent-name']), board.project, board.canvas, String(b))
+      const answered = cursors.asked(board, me, req.headers['x-agent-name'], String(b), d)
+      res.on('close', answered)
       res.on('close', () => done([...new Set(board.side.log.filter((e) => e.who === me && e.rev > rev).map((e) => e.id))]))
       if (b === 'read') return json({ text: await agent.read(board, d.ids) })
-      if (b === 'write') return json({ text: await agent.write(board, d.items ?? [], d.arrows, d.localFiles === true) })
-      if (b === 'diagram') return json({ text: await agent.diagram(board, String(d.text ?? ''), d) })
-      if (b === 'edit') return json({ text: await agent.edit(board, d.changes, d.arrows, d.arrange, d.design, { remember: d.remember, forget: d.forget, talk: d.talk, steps: d.steps, cards: d.cards, ask: d.ask }) })
+      // Written to under a short name: say where it went.
+      const did = (text: string) => json({ text: short ? `On ${p}/${name}.\n${text}` : text })
+      if (b === 'write') return did(await agent.write(board, d.items ?? [], d.arrows, d.localFiles === true))
+      if (b === 'diagram') return did(await agent.diagram(board, String(d.text ?? ''), d))
+      if (b === 'edit') return did(await agent.edit(board, d.changes, d.arrows, d.arrange, d.design, { remember: d.remember, forget: d.forget, talk: d.talk, steps: d.steps, cards: d.cards, ask: d.ask }))
       if (b === 'see') return json(await agent.see(board, d.ids, BASE))
       if (b === 'changes') {
         const gone = new AbortController()
@@ -209,6 +229,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       await join(d.brain, MINE).catch((e) => { throw new Oops(`Could not connect it: ${e.message}`) })
       return json({ joined: joined(MINE) })
     }
+    if (a === 'today') return json(today(store, String(d.project), String(d.day)))
     if (a === 'rename') return store.rename(d.project, d.canvas, d.to), json({ ok: true })
     if (a === 'order') return store.setOrder(String(d.project), d.order), json({ ok: true })
     if (a === 'restore') return store.restore(String(d.token), d.project, d.canvas), json({ ok: true })
@@ -216,7 +237,9 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
     const board = store.get(d.project, d.canvas, a === 'create')
     switch (a) {
       case 'create': return json({ ok: true })
+      case 'inside': return json({ canvas: openInside(store, board, String(d.id)) })
       case 'ops': return json({ ids: board.apply(d.ops as Op[], 'user'), links: board.followed, rev: board.side.rev })
+      case 'note-save': return json(saveText(board, String(d.id), d.text, d.was))
       case 'decide': board.decide(!!d.keep, Array.isArray(d.ids) ? d.ids.map(String) : undefined); return json({ ok: true })
       case 'answer': return json(chat.answer(board, d, PORT))
       case 'mermaid': return json(agent.paste(board, String(d.text ?? ''), { x: Number(d.at?.x) || 0, y: Number(d.at?.y) || 0 }))
@@ -239,6 +262,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
         return json({ ok: true })
       case 'notes': store.setNotes(d.project, String(d.text ?? '')); return json({ ok: true })
       case 'chat': return json(chat.ask(board, d, PORT))
+      case 'real': return json(await makeReal(board, d, PORT, BASE))
       case 'chat-fork': return json(chat.fork(board, d, PORT))
       case 'chat-queue': chat.waiting(board, d, PORT); return json({ ok: true })
       case 'chat-go': chat.goOn(board, d.chat, PORT); return json({ ok: true })
@@ -251,6 +275,8 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       case 'version-bring': versions.bring(board, String(d.token), String(d.version)); return json({ ok: true })
       case 'version-rename': versions.rename(board, d.name); return json({ ok: true })
       case 'chat-rename': chat.rename(board, d.chat, d.title); return json({ ok: true })
+      case 'work': return json(work.work(board, d, PORT))
+      case 'work-stop': work.halt(board, d.id, PORT); return json({ ok: true })
       case 'chat-delete': chat.remove(board, d.chat, PORT); return json({ ok: true })
     }
     json({ error: 'not found' }, 404)
