@@ -250,7 +250,7 @@ describe('canvases inside boxes', { concurrency: 3 }, () => {
     await page.keyboard.down('Control')
     await page.keyboard.press('a')
     await page.keyboard.up('Control')
-    await (await page.waitForSelector('.ui.bar button ::-p-text(Make it real)'))!.click()
+    await page.locator('.ui.bar button ::-p-text(Make it real)').click()
     await soon(async () => assert.match(await page.$eval('.toast', (e) => e.textContent!), /No agent on this computer can make it/))
     assert.equal(saved('none', 'shop').items.length, 2)
   })
