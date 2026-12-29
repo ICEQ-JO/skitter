@@ -94,8 +94,9 @@ export function ChatPanel(p: Props) {
   const show = () => {
     if (!chat && chats.length) setOpen(chats[0].id)
     setDocked(!docked)
-    requestAnimationFrame(() => document.getElementById('ask')?.focus())
+    requestAnimationFrame(() => document.getElementById('ask')?.focus({ preventScroll: true }))
   }
+  const closeDock = () => (setDocked(false), document.querySelector<HTMLElement>('.stage')?.focus({ preventScroll: true }))
   const toAsk = () => requestAnimationFrame(() => document.getElementById('ask')?.focus())
   const fresh = () => (setOpen(null), setListing(false), toAsk())
   const use = (say: string) => (setDraft(draftKey(where, chat?.id), { text: say }), toAsk())
@@ -178,14 +179,20 @@ export function ChatPanel(p: Props) {
     </div>
   )
   return (
-    <aside className={`ui chat dock ${over ? 'dropping' : ''}`} aria-label="Agent chat" style={{ width: p.width }} {...drops}>
+    <aside className={`ui chat dock ${over ? 'dropping' : ''}`} aria-label="Agent chat" style={{ width: p.width }} {...drops}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return
+        e.preventDefault()
+        e.stopPropagation()
+        closeDock()
+      }}>
       <i className="grip" onPointerDown={drag} onDoubleClick={() => p.setWidth(400)} title="Drag to resize" />
       <header>
         <button type="button" ref={title} className="title" aria-expanded={listing} disabled={!chats.length} onClick={() => setListing(!listing)} title="All threads">
           <History /><span dir="auto">{listing ? 'Threads' : chat?.title ?? 'New thread'}</span>{!!others.length && !listing && <i className="live" />}
         </button>
         <button type="button" className="icon" title="New thread" aria-label="New thread" onClick={fresh}><Plus /></button>
-        <button type="button" className="icon" title="Close" aria-label="Close chat" onClick={() => (setDocked(false), toAsk())}><X /></button>
+        <button type="button" className="icon" title="Close (Esc)" aria-label="Close chat" onClick={closeDock}><X /></button>
       </header>
       {listing ? (
         <Threads chats={chats} where={where} open={open} removed={(id) => id === open && ((closed.current = id), setOpen(null))} close={() => (setListing(false), title.current?.focus())}

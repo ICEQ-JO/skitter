@@ -51,7 +51,7 @@ import { Minimap } from './minimap.tsx'
 import { DRAWN, ItemView, plays, Sketch, sleeps, APP, isPage, opens, webview } from './items.tsx'
 import { Update } from './update.tsx'
 import { useUpdates } from './updates.ts'
-import { CodePanel, NotesPanel, Help, flat, InsertMenu, lookOf, LookPanel, Menu, nest, Palette, SHAPE_ICONS, StyleBar, type Action, type Look } from './panels.tsx'
+import { CodePanel, NotesPanel, Help, flat, InsertMenu, linger, lookOf, LookPanel, Menu, nest, Palette, SHAPE_ICONS, StyleBar, type Action, type Look } from './panels.tsx'
 import { drags, hit, RATIO, usePointer, type Drag, type Tool } from './pointer.ts'
 import { addPicture } from './chat/pics.ts'
 import { draftKey } from './chat/store.ts'
@@ -83,6 +83,8 @@ const USABLE = 200
 /** The smallest zoom at which the words on a card can still be read. */
 const READABLE = 0.6
 const HINTED = new Set(['youtube', 'embed', 'x', 'linkedin', 'pdf', 'docx'])
+/** The chat's saved width, kept inside what a window can actually give it. */
+const dockWidth = (n: number) => Math.round(Math.max(320, Math.min(innerWidth * 0.6, Number.isFinite(n) && n > 0 ? n : 400)))
 
 export function Board({ where, info, open, refresh, say }: { where: Where; info: Info; open: (w: Where) => void; refresh: () => void; say: Say }) {
   const cam = useMemo(() => new Camera(), [])
@@ -105,7 +107,21 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const [part, setPart] = useState<string | null>(null) // which style popover is open
   const [dialog, setDialog] = useState<'help' | 'commands' | 'connect' | 'linkmap' | 'send' | null>(null)
   const [chatOn, setChatOn] = useState(() => innerWidth > 900 && localStorage.getItem('skitter-dock') === '1') // the chat sits beside the canvas
-  const [dockW, setDockW] = useState(() => +(localStorage.getItem('skitter-dock-w') ?? 400))
+  const [dockW, setDockW] = useState(() => dockWidth(+(localStorage.getItem('skitter-dock-w') ?? 400)))
+  const setDock = (on: boolean) => (setChatOn(on), localStorage.setItem('skitter-dock', on ? '1' : '0'))
+  const openChat = () => (setDock(true), void setTimeout(() => document.getElementById('ask')?.focus({ preventScroll: true }), 30))
+  const closeChat = () => (setDock(false), stage.current?.focus({ preventScroll: true }))
+  const shutPop = () => linger(document.querySelector<HTMLElement>('.side-panel, .popover.insert, .name-pop'), () => setPop(null))
+  useEffect(() => {
+    const fit = () => setDockW((w) => {
+      const n = dockWidth(w)
+      if (n === w) return w
+      localStorage.setItem('skitter-dock-w', String(n))
+      return n
+    })
+    addEventListener('resize', fit)
+    return () => removeEventListener('resize', fit)
+  }, [])
   const [mapOn, setMapOn] = useState(false)
   const [linksOn, setLinksOn] = useState(false) // the panel that says what links here
   const [seeking, setSeeking] = useState(false) // the address bar is open
@@ -169,6 +185,19 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const small = room <= 760
   const glow = hunt?.ids ?? []
   cam.inset = step !== null || SHOT ? { l: 0, t: 0, r: 0, b: 0 } : planning ? { l: 0, t: 136, r: 0, b: small ? 268 : 232 } : { l: small ? 0 : (mapOn ? 290 : 0) + 72, t: (small ? 116 : 68) + ((latest.current?.versions.length ?? 0) > 1 ? 46 : 0), r: linksOn && !small ? 330 : 0, b: small ? 124 : chatOn ? 60 : 84 }
+  // The chat takes width from the right. Shift the view with it, so nothing on screen jumps.
+  const dockInset = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const el = stage.current
+    if (!el || PICTURE) return
+    const inset = chatOn && step === null && !planning && made === null && !SHOT && innerWidth > 760 ? dockW : 0
+    const prev = dockInset.current
+    dockInset.current = inset
+    if (prev === null || !cam.k || Math.abs(inset - prev) < 0.5) return
+    cam.x -= (inset - prev) / (2 * cam.k)
+    cam.measure()
+    cam.apply()
+  }, [chatOn, dockW, step, planning, made, cam, !!state])
 
   useEffect(() => {
     const leave = () => settled.current()
@@ -805,7 +834,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     if (item.x < v.x || item.y < v.y || item.x + size.w > v.x + v.w || item.y + size.h > v.y + v.h) cam.fly(both, 120, cam.k)
     return add(item, ...from.slice(0, 12).map((i): Op => ({ op: 'arrow', arrow: { from: i.id, to: id } })))
   }
-  const seeThread = (id: string) => (setChat(id), setChatOn(true))
+  const seeThread = (id: string) => (setChat(id), setDock(true))
   const middle = (size = { w: 600, h: 400 }) => {
     const v = cam.view()
     return { x: Math.round(v.x + v.w / 2 - size.w / 2), y: Math.round(v.y + v.h / 2 - size.h / 2) }
@@ -1381,7 +1410,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   // ---------- every action, for keys, menus and search ----------
 
   const one = sel.length === 1 ? find(sel[0]) : undefined
-  const ask = () => void setTimeout(() => document.getElementById('ask')?.focus(), 30)
+  const ask = openChat
   // A picture picked in the Look panel goes on in the chat.
   const fromPicture = (files: File[]) => (setPop(null), files.forEach((f) => void addPicture(where, draftKey(where, chat), f)), ask())
   const choose = (t: Tool, k?: ShapeKind) => {
@@ -1396,7 +1425,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   }
   /** Have the agent rebuild one big frame as separate pieces. */
   const split = async (i: Item) => {
-    setChatOn(true)
+    setDock(true)
     const r = await post<{ chat: string }>('chat', { ...where, text: 'Split this into separate pieces I can move and connect: cards in groups, one idea each. Keep all of the content. Put them beside the original and leave the original in place.', about: [i.id], ...brainNow() })
     if (r) setChat(r.chat)
   }
@@ -1405,7 +1434,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const makeReal = async () => {
     if (!info.chat) return say('No agent on this computer can make it. Install Claude Code, Codex or OpenCode and sign in.', { name: 'Connect', run: () => setDialog('connect') })
     const now = state?.chats.find((c) => c.id === chat)
-    if (innerWidth > 900) setChatOn(true)
+    if (innerWidth > 900) setDock(true)
     setBusy('Taking a picture of your sketch…')
     const r = await post<{ chat: string }>('real', { ...where, ids: sel, chat: now?.busy ? undefined : (chat ?? undefined), ...brainNow(now?.busy ? undefined : now) })
     setBusy('')
@@ -1554,12 +1583,13 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       else if (planning) building ? closeSteps() : cancel()
       else if (inside) leave()
       else if (draft) setDraft(null)
-      else if (part) setPart(null)
-      else if (pop) setPop(null)
+      else if (part) linger(document.querySelector<HTMLElement>('.part-pop'), () => setPart(null))
+      else if (pop) shutPop()
       else if (tool !== 'select') setTool('select'), setAim(null)
       else if (tag) setTag(null)
       else if (hunt) setHunt(null)
       else if (sel.length) setSel([])
+      else if (chatOn && step === null && !planning && made === null && !SHOT) closeChat()
       else setMapOn(false)
       return
     }
@@ -1621,7 +1651,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const t = tools.find((x) => x[2].toLowerCase() === k)
     if (t) return stop(), choose(t[0], t[4])
     if (/^[1-9]$/.test(k) && parts[+k - 1]?.name) return stop(), visit(spotOf(parts[+k - 1]))
-    const map: Record<string, () => void> = { 0: () => fit(), m: () => setMapOn(!mapOn), '/': ask, '?': () => setDialog('help'), '+': () => cam.zoom(1.25), '=': () => cam.zoom(1.25), '-': () => cam.zoom(0.8), ']': () => sel.length && run({ op: 'order', ids: sel, to: 'front' }), '[': () => sel.length && run({ op: 'order', ids: sel, to: 'back' }), i: () => setPop('insert') }
+    const map: Record<string, () => void> = { 0: () => fit(), m: () => setMapOn(!mapOn), '/': () => (chatOn && step === null && !planning && made === null && !SHOT ? closeChat() : openChat()), '?': () => setDialog('help'), '+': () => cam.zoom(1.25), '=': () => cam.zoom(1.25), '-': () => cam.zoom(0.8), ']': () => sel.length && run({ op: 'order', ids: sel, to: 'front' }), '[': () => sel.length && run({ op: 'order', ids: sel, to: 'back' }), i: () => setPop('insert') }
     if (map[k]) stop(), map[k]()
   }
   useEffect(() => {
@@ -1911,8 +1941,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
             {mapOn && <MapPanel list={parts} items={all} saved={saved} at={{ area: here.area ?? undefined, section: here.section }} onGo={visit} onView={(v) => cam.to(v)} onSave={saveView} onForget={(n) => keep(saved.filter((_, i) => i !== n))} onClose={() => setMapOn(false)} />}
             {(pop === 'rename' || pop === 'canvas') && (
               <div className="ui popover name-pop">
-                {pop === 'canvas' ? <NewName label="Canvas name" onCancel={() => setPop(null)} onName={(n) => open({ project: where.project, canvas: n })} />
-                  : <NewName label="Canvas name" value={shownName.slice(0, 40)} button="Rename" onCancel={() => setPop(null)} onName={async (n) => {
+                {pop === 'canvas' ? <NewName label="Canvas name" onCancel={shutPop} onName={(n) => open({ project: where.project, canvas: n })} />
+                  : <NewName label="Canvas name" value={shownName.slice(0, 40)} button="Rename" onCancel={shutPop} onName={async (n) => {
                     if (n === home) return setPop(null)
                     if (await post('rename', { project: where.project, canvas: home, to: n })) {
                       const way = history.state // the way in stays
@@ -1924,7 +1954,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
             <div className="ui top right">
               <Update short />
               <Crew onGo={(m) => { const ids = (m.asks ? [find(m.asks)?.on ?? ''] : m.ids).filter((id) => find(id)); if (m.project === where.project && m.canvas === where.canvas) return ids.length ? (setSel(ids), fit(ids)) : fit(); goToMate(m) }} />
-              <button aria-pressed={pop === 'look'} onClick={() => setPop(pop === 'look' ? null : 'look')}><PaletteIcon /><span>Look</span></button>
+              <button aria-pressed={pop === 'look'} onClick={() => (pop === 'look' ? shutPop() : setPop('look'))}><PaletteIcon /><span>Look</span></button>
               <button onClick={present} disabled={!whole.length}><Play /><span>Present</span></button>
               <button onClick={() => setDialog('send')} disabled={!all.length}><Send /><span>Share</span></button>
             </div>
@@ -1936,7 +1966,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                 return <button key={t} className="tool" data-tip={is?.[1] ?? label} data-key={is && kind !== 'round' ? '' : key} aria-label={label} aria-pressed={tool === t} onClick={() => choose(t, is?.[0])}>{is?.[2] ?? icon}<small>{word}</small></button>
               })}
               {inUse && <button className="tool" aria-label={inUse[1]} aria-pressed onClick={() => choose('select')}>{inUse[3]}<small>{inUse[1].split(' ')[0]}</small></button>}
-              <button className="tool add" data-tip="More to add" data-key="I" aria-label="Add" aria-expanded={pop === 'insert'} onClick={() => setPop(pop === 'insert' ? null : 'insert')}><Plus /><small>Add</small></button>
+              <button className="tool add" data-tip="More to add" data-key="I" aria-label="Add" aria-expanded={pop === 'insert'} onClick={() => (pop === 'insert' ? shutPop() : setPop('insert'))}><Plus /><small>Add</small></button>
               {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onToday={() => (setPop(null), void openToday())} onTemplate={(t) => void addTemplate(t)} onShape={(k) => choose('shape', k)} onWorker={() => void addWorker(sel.length ? picked() : [])} onTable={newTable} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
             </div>
 
@@ -1953,9 +1983,9 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
 
             {tag && !linksOn && !(pop === 'notes' || pop === 'look' || (pop && typeof pop === 'object')) && <TagPanel where={where} tag={tag} rev={state.rev} onGo={openRef} onClose={() => setTag(null)} />}
             {linksOn && !(pop === 'notes' || pop === 'look' || (pop && typeof pop === 'object')) && <LinksPanel where={where} id={one?.id} rev={state.rev} arrows={one ? tiesOf(one.id, true) : []} onGo={openRef} onFollow={(t, from) => void follow_(t, from ?? one?.id)} onAll={() => setSel([])} onMap={() => setDialog('linkmap')} onClose={() => setLinksOn(false)} />}
-            {pop === 'notes' && <NotesPanel project={where.project} notes={state.notes} onSave={async (text) => !!(await post('notes', { ...where, text }))} onClose={() => setPop(null)} />}
-            {pop === 'look' && <LookPanel key={state.design} css={state.design} presets={info.presets} onPictures={info.chat ? fromPicture : undefined} onSave={(css) => run({ op: 'design', css })} onClose={() => setPop(null)} />}
-            {pop && typeof pop === 'object' && <CodePanel key={pop.code} id={pop.code} where={where} onSave={(html) => run({ op: 'html', id: pop.code, html })} onClose={() => setPop(null)} />}
+            {pop === 'notes' && <NotesPanel project={where.project} notes={state.notes} onSave={async (text) => !!(await post('notes', { ...where, text }))} onClose={shutPop} />}
+            {pop === 'look' && <LookPanel key={state.design} css={state.design} presets={info.presets} onPictures={info.chat ? fromPicture : undefined} onSave={(css) => run({ op: 'design', css })} onClose={shutPop} />}
+            {pop && typeof pop === 'object' && <CodePanel key={pop.code} id={pop.code} where={where} onSave={(html) => run({ op: 'html', id: pop.code, html })} onClose={shutPop} />}
           </>
         )}
         {building && (
@@ -1971,7 +2001,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       </div>
       <input ref={fileInput} type="file" multiple hidden onChange={(e) => (addFiles([...e.target.files!]), (e.target.value = ''))} />
       {!bare && (
-        <ChatPanel where={where} state={state} say={say} onVersion={(canvas, id) => goVersion(where, canvas, cam, id)} onSee={(ids) => fit(ids)} chats={state.chats} ready={info.chat} docked={chatOn} setDocked={(v) => (setChatOn(v), localStorage.setItem('skitter-dock', v ? '1' : '0'))} width={dockW} setWidth={(w) => (setDockW(Math.round(w)), localStorage.setItem('skitter-dock-w', String(Math.round(w))))} goName={goName} onConnect={() => setDialog('connect')} marks={marks.map((m) => m.id)} blank={!all.length && !sketches.some((d) => d.items.length)} about={chosen.map((i) => ({ id: i.id, title: linkName(i) === i.id ? kindOf(i.type) : linkName(i).slice(0, 40), image: i.type === 'image' }))} pick={pick} open={chat} setOpen={setChat} onFiles={(files) => addFiles(files)}
+        <ChatPanel where={where} state={state} say={say} onVersion={(canvas, id) => goVersion(where, canvas, cam, id)} onSee={(ids) => fit(ids)} chats={state.chats} ready={info.chat} docked={chatOn} setDocked={setDock} width={dockW} setWidth={(w) => { const n = dockWidth(w); setDockW(n); localStorage.setItem('skitter-dock-w', String(n)) }} goName={goName} onConnect={() => setDialog('connect')} marks={marks.map((m) => m.id)} blank={!all.length && !sketches.some((d) => d.items.length)} about={chosen.map((i) => ({ id: i.id, title: linkName(i) === i.id ? kindOf(i.type) : linkName(i).slice(0, 40), image: i.type === 'image' }))} pick={pick} open={chat} setOpen={setChat} onFiles={(files) => addFiles(files)}
           onDrop={(id) => (leave(), setSel(id ? sel.filter((s) => s !== id) : []))} onClearPick={() => setPick(null)} onGo={(id) => { const a = parts.find((x) => x.id === id) ?? find(id); if (a) visit(a) }} />
       )}
       {!SHOT && <PeekCard where={where} off={!!inside || moving || step !== null} />}

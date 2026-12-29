@@ -5,6 +5,7 @@ What people will notice in each version. The newest is first.
 ## Next
 
 - Moving and zooming a full canvas is smoother, and there is less of a hitch when a zoom ends. Far out, the fine lines of hatched shapes show as a tint.
+- The chat opens and closes without the canvas jumping. Press / to open it and Esc to close it. You can scroll up while a reply is still coming. Menus and dialogs close the same way they open.
 
 ## 0.10.1, 29 December 2026
 

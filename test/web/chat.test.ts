@@ -111,6 +111,23 @@ describe('the chat', () => {
 
   step('sends, and shows HTML in a reply as words', async () => {
     page = await visit()
+    const place = () => page.evaluate(() => {
+      const pan = document.querySelector('.pan') as HTMLElement
+      const x = Number(/translate\(([-\d.]+)px/.exec(pan.style.transform)?.[1] ?? NaN)
+      return { x, w: document.querySelector('.stage')!.getBoundingClientRect().width, dock: !!document.querySelector('.dock') }
+    })
+    const before = await place()
+    await page.keyboard.press('Slash')
+    await page.waitForSelector('.dock')
+    await soon(async () => assert.equal(await page.evaluate(() => document.activeElement?.id), 'ask'))
+    const open = await place()
+    assert.ok(Math.abs(open.x - before.x) < 1.5, `the canvas moved from ${before.x} to ${open.x}`)
+    assert.ok(before.w - open.w > 100, `the stage did not make room: ${before.w} to ${open.w}`)
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('.dock', { hidden: true })
+    const shut = await place()
+    assert.ok(Math.abs(shut.x - before.x) < 1.5, `the canvas did not come back: ${before.x} to ${shut.x}`)
+    assert.ok(await page.evaluate(() => document.activeElement?.classList.contains('stage')))
     await click('[aria-label="Open chat"]')
     await write('hello')
     await says(reply, 'ok: hello')
@@ -120,6 +137,22 @@ describe('the chat', () => {
     await write('<img src=x onerror="window.ran=1">')
     await says(reply, /^ok: <img/)
     assert.equal(await page.evaluate(() => (window as { ran?: number }).ran), undefined)
+    await idle()
+  })
+
+  step('stays where you scrolled while a reply is still coming', async () => {
+    await click('[aria-label="New thread"]')
+    await write('slow')
+    await page.waitForSelector('.compose .stop')
+    await page.$eval('.msgs .inner', (e) => ((e as HTMLElement).style.minHeight = '4000px'))
+    const box = await page.$eval('.msgs', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + 30, y: r.y + 40 } })
+    await page.mouse.move(box.x, box.y)
+    await page.mouse.wheel({ deltaY: -240 })
+    await page.$eval('.msgs', (e) => ((e as HTMLElement).scrollTop = 0))
+    await new Promise((r) => setTimeout(r, 350))
+    const gap = await page.$eval('.msgs', (e) => e.scrollHeight - e.scrollTop - e.clientHeight)
+    assert.ok(gap > 40, `the reply pulled the list back to the end (${gap})`)
+    await click('.compose .stop')
     await idle()
   })
 
@@ -368,6 +401,12 @@ describe('the chat', () => {
   step('works on a phone', async () => {
     await page.browserContext().close()
     page = await visit(390, 780, true)
+    await page.keyboard.press('Slash')
+    await page.waitForSelector('.dock')
+    const sheet = await page.$eval('.dock', (e) => { const r = e.getBoundingClientRect(); return { width: r.width, height: r.height } })
+    assert.ok(sheet.width >= 380 && sheet.height >= 700, `the chat is not a full sheet: ${sheet.width}×${sheet.height}`)
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('.dock', { hidden: true })
     await write('from a phone', 'Enter')
     await says('.answer p', 'ok: from a phone')
     const sizes = await page.$$eval('.bar-chat button', (els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.width, r.height]))

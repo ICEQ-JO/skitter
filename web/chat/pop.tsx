@@ -1,11 +1,12 @@
 // A button with a small panel above everything, which gives the focus back when it closes.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { linger } from '../panels.tsx'
 
 export function Pop({ button, label, title, className = '', role = 'menu', children }: { button: ReactNode; label: string; title?: string; className?: string; role?: 'menu' | 'dialog'; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const at = useRef<HTMLButtonElement>(null)
   const pop = useRef<HTMLDivElement>(null)
-  const close = (back = true) => (setOpen(false), back && at.current?.focus())
+  const close = (back = true) => linger(pop.current, () => (setOpen(false), back && at.current?.focus()))
   useLayoutEffect(() => {
     if (!open) return
     const el = pop.current!
@@ -19,7 +20,7 @@ export function Pop({ button, label, title, className = '', role = 'menu', child
   }, [open])
   useEffect(() => {
     if (!open) return
-    const out = (e: Event) => pop.current?.contains(e.target as Node) || at.current?.contains(e.target as Node) || setOpen(false)
+    const out = (e: Event) => pop.current?.contains(e.target as Node) || at.current?.contains(e.target as Node) || close(false)
     addEventListener('pointerdown', out, true)
     addEventListener('wheel', out, true)
     return () => (removeEventListener('pointerdown', out, true), removeEventListener('wheel', out, true))
@@ -37,7 +38,7 @@ export function Pop({ button, label, title, className = '', role = 'menu', child
   }
   return (
     <span className="pop" onKeyDown={keys}>
-      <button type="button" ref={at} className={className} aria-haspopup={role} aria-expanded={open} aria-label={label} title={title ?? label} onClick={() => setOpen(!open)}>{button}</button>
+      <button type="button" ref={at} className={className} aria-haspopup={role} aria-expanded={open} aria-label={label} title={title ?? label} onClick={() => (open ? close(false) : setOpen(true))}>{button}</button>
       {open && <div className="popover chat-pop" popover="manual" ref={pop} role={role} aria-label={label}>{children(() => close())}</div>}
     </span>
   )

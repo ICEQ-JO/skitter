@@ -79,8 +79,11 @@ export function Composer(p: Props) {
   const keys = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key === 'Enter' && !e.shiftKey) e.preventDefault(), send(undefined, e.ctrlKey || e.metaKey)
-    // Esc only leaves the box. Stopping the agent takes the button.
-    if (e.key === 'Escape') e.stopPropagation(), e.currentTarget.blur()
+    // In the dock, Esc closes the chat. In the bar, it only leaves the box. Stopping the agent takes the button.
+    if (e.key === 'Escape') {
+      if (!p.docked) e.stopPropagation(), e.currentTarget.blur()
+      return
+    }
     if (e.key === 'ArrowUp' && !text && !pics.length) e.preventDefault(), p.editLast()
   }
   const paste = (e: React.ClipboardEvent) => {
@@ -145,7 +148,7 @@ export function Composer(p: Props) {
             </>}
           </Pop>
         )}
-        {!docked && <button type="button" className="icon" title="Open the chat beside the canvas" aria-label="Open chat" onClick={p.openPanel}><PanelRight />{p.others && <i className="live" />}</button>}
+        {!docked && <button type="button" className="icon" title="Open the chat (/)" aria-label="Open chat" onClick={p.openPanel}><PanelRight />{p.others && <i className="live" />}</button>}
         {busy && <button type="button" className="stop" aria-label="Stop" title="Stop" onClick={() => (post('chat-stop', { ...where, chat: chat!.id }), input.current?.focus())}><Square fill="currentColor" /></button>}
         {!busy && <button className={`send ${sending.length ? 'word' : ''}`} aria-label={sending.length ? `Send ${plural(sending.length, 'mark')}` : 'Send'} disabled={!something || waiting}>{!!sending.length && `Send ${sending.length}`}<ArrowUp /></button>}
       </div>
