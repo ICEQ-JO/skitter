@@ -133,11 +133,12 @@ async function visit(canvas: string, { width = 1280, height = 800, motion = fals
     return f
   })
   /** The middle of the view on the canvas, and how close it is. */
-  const view = () => page.evaluate(() => {
-    const [stage, world] = [document.querySelector('.stage')!.getBoundingClientRect(), document.querySelector('.world')!]
+  const view = () => soon(() => page.evaluate(() => {
+    const [stage, world] = [document.querySelector('.stage')!.getBoundingClientRect(), document.querySelector<HTMLElement>('.world')!]
+    if (!world.style.transform) throw new Error('The canvas has no place yet')
     const m = new DOMMatrix(getComputedStyle(world).transform)
     return { x: Math.round((stage.width / 2 - m.e) / m.a), y: Math.round((stage.height / 2 - m.f) / m.a), k: +m.a.toFixed(3) }
-  })
+  }))
   return { page, context, errors, see, gone, count, says, at, drag, click, press, pick, inside, view }
 }
 
