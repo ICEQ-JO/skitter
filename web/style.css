@@ -258,7 +258,7 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .tbl tbody tr:last-child td { border-bottom: 0; }
 .tbl tfoot td.k-number { text-align: right; }
 .tbl .name { position: absolute; left: 0; right: 0; bottom: 100%; padding-bottom: 6px; }
-.tbl .name b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 620; letter-spacing: -0.01em; font-size: 16px; }
+.tbl .name span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 620; letter-spacing: -0.01em; font-size: 16px; }
 .tbl .name input { width: 100%; padding: 0; border: 0; background: none; font-size: 16px; font-weight: 620; letter-spacing: -0.01em; outline: none; }
 .tbl .name input::placeholder { font-weight: 500; opacity: 0.55; }
 .tbl .part-sent { position: absolute; top: calc(100% + 40px); left: 0; font-size: 12.5px; color: var(--soft); }

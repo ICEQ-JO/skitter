@@ -185,7 +185,7 @@ export const NEW = [['Name', 'Amount', 'Notes'], ...Array.from({ length: 3 }, ()
 export const sizeOf = (t: Table) => ({ w: Math.min(1200, Math.max(360, t.head.length * 160)), h: 37 * (t.rows.length + 1) + 2 })
 /** Column widths, as parts of the whole: long words get more room, up to a point. */
 export function widths(t: Table) {
-  const long = t.head.map((h, c) => Math.min(32, Math.max(8, h.length + 2, ...t.rows.map((r) => r[c].length))))
+  const long = t.head.map((h, c) => Math.min(32, Math.max(8, h.length + 2, foot(t, c).length + 1, ...t.rows.map((r) => r[c].length))))
   const all = long.reduce((a, b) => a + b, 0)
   return long.map((n) => (n / all) * 100)
 }

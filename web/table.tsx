@@ -8,6 +8,7 @@ import { measure, ops, post, type Where } from './api.ts'
 import { hasLinks, rich } from './docs.tsx'
 import { nest, type Action } from './panels.tsx'
 import { keepWords } from './unsaved.tsx'
+import { useShown } from './window.tsx'
 
 type Spot = { r: number; c: number } // r: -1 is the names of the columns
 type Edit = Spot & { draft: string; was: string; n: number }
@@ -143,7 +144,9 @@ export function TableView({ item, where, editing, wired }: { item: Item; where: 
   }, [wired, edit?.draft, edit?.was, local, item])
   useEffect(() => () => void dispatchEvent(new CustomEvent('skitter:preview', { detail: { id: item.id, item: null } })), [])
 
+  const inWindow = useShown()
   useEffect(() => {
+    if (inWindow) return // it is measured on its own canvas
     const el = box.current!
     const ro = new ResizeObserver(() => {
       const h = el.offsetHeight
@@ -151,7 +154,7 @@ export function TableView({ item, where, editing, wired }: { item: Item; where: 
     })
     ro.observe(el)
     return () => ro.disconnect()
-  }, [item.auto, item.h, item.id, where])
+  }, [item.auto, item.h, item.id, where, inWindow])
 
   const kinds = table.head.map((_, c) => T.kindOf(table, c))
   const feet = table.head.map((_, c) => T.foot(table, c))
@@ -277,7 +280,7 @@ export function TableView({ item, where, editing, wired }: { item: Item; where: 
     <div className={`tbl ${editing ? 'editing' : ''}`} ref={box}>
       {(editing || item.title) && (
         <div className="name">
-          {editing ? <input key={item.title} defaultValue={item.title} aria-label="Name of the table" placeholder="Add a title" dir="auto" onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())} onBlur={(e) => e.target.value.trim() !== item.title && ops(where, [{ op: 'set', id: item.id, props: { title: e.target.value.trim() } }])} /> : <b dir="auto">{item.title}</b>}
+          {editing ? <input key={item.title} defaultValue={item.title} aria-label="Name of the table" placeholder="Add a title" dir="auto" onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())} onBlur={(e) => e.target.value.trim() !== item.title && ops(where, [{ op: 'set', id: item.id, props: { title: e.target.value.trim() } }])} /> : <span dir="auto">{item.title}</span>}
         </div>
       )}
       <table>
