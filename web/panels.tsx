@@ -78,15 +78,13 @@ export function InsertMenu({ onLink, onFiles, onFrame, onShape, onWorker, onTabl
     <div className="ui popover insert" role="dialog" aria-label="Add">
       <h3>Shapes</h3>
       <div className="add-shapes">{SHAPE_ICONS.map(([k, label, icon]) => <button key={k} onClick={() => onShape(k)}>{icon}{label}</button>)}</div>
-      <h3>Tables</h3>
-      <button onClick={onTable}><Table2 />Table<span>Or paste from a spreadsheet</span></button>
       <h3>Tools</h3>
       <div className="add-tools">{tools.map((t) => <button key={t.name} aria-pressed={t.on} onClick={t.run}>{t.icon}{t.name}<kbd>{t.keys}</kbd></button>)}</div>
-      <h3>Notes</h3>
+      <h3>Notes, tables and workers</h3>
       <button onClick={onToday}><NotebookPen />Today's note<kbd>J</kbd></button>
       <div className="add-notes">{(Object.keys(TEMPLATES) as Template[]).map((t) => <button key={t} title={`A new note with the outline of ${TEMPLATES[t].about}`} onClick={() => onTemplate(t)}>{TEMPLATES[t].name}</button>)}</div>
-      <h3>Work</h3>
-      <button onClick={onWorker}><Cog />Worker<span>A box with a job. Point arrows at it and press Run</span><kbd>W</kbd></button>
+      <button onClick={onTable}><Table2 />Table<span>Or paste from a spreadsheet</span></button>
+      <button onClick={onWorker}><Cog />Worker<span>A box with a job</span><kbd>W</kbd></button>
       <h3>From somewhere else</h3>
       <form onSubmit={(e) => {
         e.preventDefault()

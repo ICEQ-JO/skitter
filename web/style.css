@@ -547,6 +547,7 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .insert p.bad { color: var(--c-red); }
 .insert > button { justify-content: flex-start; min-height: 38px; }
 .insert > button span { margin-left: auto; color: var(--soft); font-size: 13px; }
+.insert > button span + kbd { margin-left: 10px; }
 .side-panel { top: 68px; right: 12px; width: min(320px, calc(100% - 24px)); max-height: calc(100% - 140px); overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 .side-panel.wide { width: min(560px, calc(100% - 24px)); height: calc(100% - 140px); }
 .side-panel header, .help header { display: flex; justify-content: space-between; align-items: center; }
