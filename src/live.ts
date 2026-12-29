@@ -1,4 +1,5 @@
 // Arrows carry values. A frame saves what the person set in it and sends values out; arrows bring them to other frames, and to {name} in notes.
+import { sends } from './table.ts'
 import type { Arrow, Doc } from './types.ts'
 
 export type Vals = Record<string, unknown>
@@ -6,8 +7,8 @@ export type Vals = Record<string, unknown>
 export type Live = { set: Vals; kept: Vals; out: Vals }
 export type Lives = Record<string, Live>
 
-const NAME = /^\p{L}[\p{L}\p{M}\p{N}_-]{0,39}$/u
-const MOST = 20_000 // characters, for one frame
+export const NAME = /^\p{L}[\p{L}\p{M}\p{N}_-]{0,39}$/u
+export const MOST = 20_000 // characters, for one frame
 
 /** Frames run code nobody checked, so only plain, small values with plain names get out. */
 export function clean(raw: unknown): Live | null {
@@ -31,7 +32,9 @@ export function arriving(doc: Doc, lives: Lives, id: string): Vals {
   const got: Vals = {}
   for (const a of doc.arrows)
     for (const [from, to] of pairs(a)) {
-      const out = to === id && Object.hasOwn(lives, from) ? lives[from].out : {}
+      // A table sends what is in it. It is not saved beside the canvas, so it is worked out here.
+      const table = to === id ? doc.items.find((i) => i.id === from && i.type === 'table') : undefined
+      const out = table ? sends(table, MOST, NAME).got : to === id && Object.hasOwn(lives, from) ? lives[from].out : {}
       const names = Object.keys(out)
       Object.assign(got, out)
       if (names.length === 1 && a.label && NAME.test(a.label)) got[a.label] = out[names[0]]

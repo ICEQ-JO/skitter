@@ -194,7 +194,7 @@ button.update { background: var(--hot); color: #200803; font-weight: 600; } butt
 
 .item { position: absolute; }
 .body { position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden; background: var(--panel); }
-:is(.is-shape, .is-ink, .is-section, .is-text, .is-note) .body { background: none; overflow: visible; }
+:is(.is-shape, .is-ink, .is-section, .is-text, .is-note, .is-table) .body { background: none; overflow: visible; }
 .body iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: transparent; }
 /* Posts are light pages. Told so, the browser leaves their corners clear instead of white. */
 .body iframe[src*='platform.twitter.com'] { color-scheme: light; }
@@ -226,6 +226,61 @@ button.update { background: var(--hot); color: #200803; font-weight: 600; } butt
 g.born { animation-name: born-line; animation-timing-function: ease-out; }
 @keyframes born-line { from { opacity: 0; } }
 .rubbed { opacity: 0.25; }
+
+/* ---------- tables ---------- */
+/* As tall as its rows. The controls that only show while it is in use stand outside, so nothing moves when it opens. */
+.tbl { position: relative; width: 100%; font-size: 14px; line-height: 1.4; }
+.tbl table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.tbl :is(th, td) { position: relative; height: 37px; padding: 0; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); }
+.tbl :is(th, td) + :is(th, td) { border-left: 1px solid var(--line); }
+.tbl tr > :first-child { border-left: 0; }
+.tbl tbody:last-child tr:last-child td, .tbl tfoot td { border-bottom: 0; }
+.tbl thead th { font-weight: 600; color: var(--soft); background: color-mix(in oklab, var(--raise) 55%, var(--panel)); }
+.tbl thead th:first-child { border-top-left-radius: calc(var(--r) - 1px); }
+.tbl thead th:last-child { border-top-right-radius: calc(var(--r) - 1px); }
+.tbl :is(.value, .typing) { min-height: 36px; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tbl .k-number :is(.value, textarea, .typing) { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl .k-check .value, .tbl td.k-check > .tick { display: flex; justify-content: center; }
+.tbl em { font-style: normal; font-weight: 500; opacity: 0.55; }
+.tbl.editing :is(th, td) { cursor: text; }
+.tbl .at { z-index: 3; box-shadow: inset 0 0 0 2px var(--hot); }
+/* The hidden copy of the words gives the cell its height, and the field lies over it. */
+.tbl .typing { position: relative; }
+.tbl .typing > span { display: block; visibility: hidden; }
+.tbl .typing textarea { position: absolute; inset: 0; width: 100%; height: 100%; padding: 8px 10px; border: 0; border-radius: 0; background: none; resize: none; overflow: hidden; outline: none; font: inherit; font-weight: inherit; color: var(--ink); line-height: inherit; }
+.tbl .chip { display: inline-block; max-width: 100%; margin: -1px 0; padding: 1px 9px; border-radius: 99px; background: color-mix(in oklab, var(--c) 18%, transparent); color: color-mix(in oklab, var(--c) 45%, var(--ink)); }
+.tbl .tick { display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; min-height: 0; margin-top: 1px; padding: 0; border: 1.5px solid var(--soft); border-radius: 4px; background: none; cursor: pointer; }
+.tbl td > button.tick { display: flex; margin: 10px auto 0; }
+.tbl .tick[aria-checked='true'] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.tbl button.tick:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--hot-tint); }
+.tbl .tick svg { width: 13px; height: 13px; stroke-width: 3; }
+.tbl tfoot td { height: 30px; padding: 5px 10px; font-size: 12.5px; color: var(--soft); border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.tbl tbody tr:last-child td { border-bottom: 0; }
+.tbl tfoot td.k-number { text-align: right; }
+.tbl .name { position: absolute; left: 0; right: 0; bottom: 100%; padding-bottom: 6px; }
+.tbl .name b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 620; letter-spacing: -0.01em; font-size: 16px; }
+.tbl .name input { width: 100%; padding: 0; border: 0; background: none; font-size: 16px; font-weight: 620; letter-spacing: -0.01em; outline: none; }
+.tbl .name input::placeholder { font-weight: 500; opacity: 0.55; }
+.tbl .part-sent { position: absolute; top: calc(100% + 40px); left: 0; font-size: 12.5px; color: var(--soft); }
+.tbl:not(.editing) .part-sent { top: calc(100% + 6px); }
+/* Only while it is in use. */
+.tbl button:is(.col-menu, .row-menu, .add-col, .add-row) { min-height: 0; color: var(--soft); }
+.tbl .col-menu { position: absolute; top: 7px; right: 4px; width: 22px; height: 22px; padding: 0; justify-content: center; background: color-mix(in oklab, var(--raise) 55%, var(--panel)); }
+.tbl .col-menu:hover { background: var(--line); color: var(--ink); }
+.tbl thead .typing { padding-right: 30px; }
+.tbl thead .typing textarea { padding-right: 30px; }
+.tbl .row-menu { position: absolute; top: 7px; right: 100%; margin-right: 5px; width: 20px; height: 24px; padding: 0; justify-content: center; opacity: 0; }
+.tbl tr:hover .row-menu, .tbl td.at .row-menu, .tbl tr:has(.at) .row-menu, .tbl .row-menu:focus-visible { opacity: 1; }
+.tbl :is(.row-menu, .col-menu) svg { width: 15px; height: 15px; }
+.tbl .add-col { position: absolute; top: 7px; left: calc(100% + 6px); width: 24px; height: 24px; padding: 0; justify-content: center; }
+.tbl .add-row { position: absolute; top: calc(100% + 5px); left: 0; height: 28px; padding: 0 10px 0 7px; gap: 4px; font-size: 13px; }
+.tbl :is(.add-col, .add-row) svg { width: 15px; height: 15px; }
+.tbl .choices { position: absolute; z-index: 4; top: calc(100% + 3px); left: 0; display: flex; flex-direction: column; align-items: flex-start; min-width: 100%; max-height: 210px; overflow: auto; padding: 4px; background: var(--panel); border-radius: var(--r); box-shadow: var(--float); font-weight: 400; }
+.tbl .choices button { min-height: 28px; width: 100%; padding: 0 6px; justify-content: flex-start; }
+.tbl .pick-date { position: absolute; top: 7px; right: 4px; display: flex; align-items: center; justify-content: center; width: 24px; height: 23px; color: var(--soft); background: var(--panel); cursor: pointer; }
+.tbl .pick-date svg { width: 15px; height: 15px; }
+.tbl .pick-date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; cursor: pointer; }
+.window .tbl { pointer-events: none; }
 
 .shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .shape path { fill: none; stroke: none; }

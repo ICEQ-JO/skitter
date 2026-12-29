@@ -58,7 +58,7 @@ server.registerTool('read', { description: 'Without ids: a short outline, or a m
 server.registerTool(
   'write',
   {
-    description: 'Add items, or replace a frame by reusing its id. Each item has one of: html, url, file, text.',
+    description: 'Add items, or replace a frame by reusing its id. Each item has one of: html, url, file, text, table.',
     inputSchema: {
       canvas,
       items: z.array(
@@ -72,6 +72,7 @@ server.registerTool(
           html: z.string().optional().describe('body content only: <style>, markup, <script>'),
           big: z.boolean().optional().describe('text as a canvas heading, not a note'),
           text: z.string().optional().describe('sticky note'),
+          table: z.string().optional().describe('CSV, first line names columns. An arrow from it gives a frame rows and each column'),
           x: z.number().optional(),
           y: z.number().optional(),
         }),
@@ -101,7 +102,7 @@ server.registerTool(
 server.registerTool(
   'edit',
   {
-    description: 'Change things in place. find must match the frame source exactly once. An arrow is addressed as "a > b".',
+    description: 'Change things in place. find must match the frame source or table CSV exactly once. An arrow is addressed as "a > b".',
     inputSchema: {
       canvas,
       changes: z

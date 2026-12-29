@@ -8,7 +8,7 @@ export const WIKI = /\[\[([^[\]\n|]+)(?:\|([^[\]\n]+))?\]\]/g
 export const bare = (s: string) => s.replace(/\.\w{1,5}$/, '')
 
 /** What an item is called: its title, else the first line written in it. */
-export const linkName = (i: Item) => (i.title || i.text?.split('\n').find((l) => l.trim())?.replace(WIKI, (_, t, l) => l ?? t).slice(0, 300).replace(/^#+\s*/, '').replace(/(\*\*|__|\*|`)(\S|\S.*?\S)\1/g, '$2') || i.id).trim().slice(0, 80).trim()
+export const linkName = (i: Item) => (i.title || (i.type === 'table' ? undefined : i.text)?.split('\n').find((l) => l.trim())?.replace(WIKI, (_, t, l) => l ?? t).slice(0, 300).replace(/^#+\s*/, '').replace(/(\*\*|__|\*|`)(\S|\S.*?\S)\1/g, '$2') || i.id).trim().slice(0, 80).trim()
 
 /** The target when a text is one link and nothing else. */
 export const lone = (text?: string) => text?.trim().match(/^\[\[([^[\]\n|]+)(?:\|[^[\]\n]+)?\]\]$/)?.[1].trim()

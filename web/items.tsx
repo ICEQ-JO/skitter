@@ -11,6 +11,7 @@ import { fileUrl, SHOT } from './util.ts'
 import { lone, seconds } from '../src/wiki.ts'
 import { hasLinks, Pdf, rich, TextFile, useSpot, Video } from './docs.tsx'
 import { Suggest } from './suggest.tsx'
+import { TableView } from './table.tsx'
 import { useTyping } from './typing.ts'
 import { LinkCard } from './wl.tsx'
 import { useShown, Window } from './window.tsx'
@@ -223,7 +224,7 @@ function YouTube({ item, live, woken }: { item: Item; live: boolean; woken: bool
   return <iframe key={at?.n} src={src} title={item.title} allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" />
 }
 
-function Body({ item, where, v, held, away, got, editing, awake, onDone }: { item: Item; where: Where; v: string; held: boolean; away?: string; got?: string; editing: boolean; awake: Awake; onDone: Typed }) {
+function Body({ item, where, v, held, away, got, wired, editing, awake, onDone }: { wired: boolean; item: Item; where: Where; v: string; held: boolean; away?: string; got?: string; editing: boolean; awake: Awake; onDone: Typed }) {
   const shown = useShown()
   const live = awake > 0
   const src = item.src ?? ''
@@ -231,6 +232,7 @@ function Body({ item, where, v, held, away, got, editing, awake, onDone }: { ite
     // Without a name, so the canvas around it does not take it for one of its own.
     case 'html': return shown ? <iframe key={v} {...(PACK ? { srcDoc: framePage(where.canvas, item.id) } : { src: `/frame/${where.project}/${where.canvas}/${item.id}?v=${v}` })} title={item.title || item.id} sandbox="allow-scripts" tabIndex={-1} /> : <Frame item={item} where={where} v={v} held={held} away={away} />
     case 'ink': return <Ink i={item} />
+    case 'table': return <TableView item={item} where={where} editing={editing} wired={wired} />
     case 'section': return null
     case 'shape':
     case 'note':
@@ -271,7 +273,7 @@ export type Awake = 0 | 1 | 2
 /** away: a picture of a frame that left memory. held: someone is typing in this frame, so it does not load again yet. got: the values its arrows bring, for {names} in its text. wired: part of a chain, so it runs even out of sight. holes: its controls, which work without opening it first. */
 type Props = { item: Item; where: Where; v: string; held?: boolean; got?: string; wired?: boolean; holes?: string; cls: string; awake: Awake; away?: string; n?: number; inside: boolean; editing: boolean; onDone: (id: string, field: 'text' | 'title', typed: string | null, was: string) => void }
 
-export const DRAWN = new Set(['shape', 'ink', 'note', 'text', 'section'])
+export const DRAWN = new Set(['shape', 'ink', 'note', 'text', 'section', 'table'])
 
 export const ItemView = memo(function ItemView({ item, where, v, held = false, got, wired, holes, cls, awake, away, n = 0, inside, editing, onDone }: Props) {
   const shown = useShown()
@@ -290,7 +292,7 @@ export const ItemView = memo(function ItemView({ item, where, v, held = false, g
     <div ref={ref} className={`item is-${item.type} ${cls} ${inside ? 'inside' : ''}`} data-id={shown ? undefined : item.id} style={{ left: item.x, top: item.y, width: item.w, height: item.h, '--c': `var(--c-${color})`, '--n': n } as React.CSSProperties}>
       {(!light || item.type === 'section') && <Tag item={item} editing={editing && item.type === 'section'} onDone={(t, was) => onDone(item.id, 'title', t, was)} />}
       {item.type === 'section' && ['t', 'r', 'b', 'l'].map((s) => <i key={s} className={`edge ${s}`} />)}
-      <div className="body">{(near || light || wired) && <Body item={item} where={where} v={v} held={held} away={away} got={got} editing={editing} awake={awake} onDone={(t, was) => onDone(item.id, 'text', t, was)} />}</div>
+      <div className="body">{(near || light || wired) && <Body item={item} where={where} v={v} held={held} away={away} got={got} wired={!!wired} editing={editing} awake={awake} onDone={(t, was) => onDone(item.id, 'text', t, was)} />}</div>
       {!inside && !editing && item.type !== 'section' && <div className="shield" style={holes ? { clipPath: `path(evenodd, "M-9 -9H${item.w + 9}V${item.h + 9}H-9Z${holes}")` } : undefined} />}
     </div>
   )
