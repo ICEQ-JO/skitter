@@ -1329,6 +1329,7 @@ ol.sent i { color: var(--soft); font-style: normal; }
   .where kbd { display: none; }
   .bar.for-tool { top: 118px; }
   .bar { max-width: calc(100cqw - 16px); }
+  .bar:has(> .media-tool) { flex-wrap: wrap; justify-content: center; }
   .toast { bottom: calc(var(--ask, 48px) + 80px); }
   .versions { top: 116px; max-width: calc(100cqw - 24px); }
   .versions button { min-height: 44px; }

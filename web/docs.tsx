@@ -120,6 +120,7 @@ export function Pdf({ id, url, width }: { id: string; url: string; width: number
       if (gone || !box.current) return close()
       box.current.replaceChildren()
       const show = (n: number) => box.current?.children[n - 1]?.scrollIntoView({ block: 'nearest' })
+      const near = new Set<HTMLElement>()
       // Pixels for the size it is on the screen, so zooming in stays readable.
       const paint = async (holder: HTMLElement) => {
         const page = await pdf.getPage(+holder.dataset.page!)
@@ -140,6 +141,7 @@ export function Pdf({ id, url, width }: { id: string; url: string; width: number
         } finally {
           delete holder.dataset.busy
         }
+        if (!near.has(holder)) return
         // The old one stays until the new one is done, so nothing flashes.
         const old = holder.querySelector('canvas')
         old ? old.replaceWith(canvas) : holder.prepend(canvas)
@@ -174,7 +176,6 @@ export function Pdf({ id, url, width }: { id: string; url: string; width: number
           holder.append(link)
         }
       }
-      const near = new Set<HTMLElement>()
       const seen = new IntersectionObserver((es) => {
         for (const e of es) {
           const holder = e.target as HTMLElement

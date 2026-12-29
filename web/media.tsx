@@ -108,12 +108,12 @@ function One({ item, all, where, say, run, note, taken }: Omit<Props, 'chosen'> 
   const hold = (e: React.PointerEvent) => e.preventDefault()
   return (
     <>
-      {media && <button onClick={() => note(`${link(now)}\n\n`, item.id)} title="A note that leads back to this moment"><MessageSquarePlus />Note at {now}</button>}
-      {pdf && <button onClick={() => note(`${link(`p${leaf}`)}\n\n`, item.id)} title="A note that leads back to this page"><MessageSquarePlus />Note on page {leaf}</button>}
-      {words && <button title="A note with these words" onPointerDown={hold} onClick={() => (getSelection()?.removeAllRanges(), void note(`> ${words.text}\n\n${link(`p${words.page ?? leaf}`)}\n`, item.id))}><Quote />Quote</button>}
-      {item.type === 'video' && <button onClick={frame} title="Save the picture you see as its own thing"><Camera />Save frame</button>}
-      {item.type === 'image' && <button onClick={() => setCropping(true)} title="Save a part as its own picture"><Crop />Cut out</button>}
-      {pins.slice(0, 6).map((at) => <button key={at} className="pin-at" aria-label={`Go to ${at[0] === 'p' ? `page ${at.slice(1)}` : at}`} title="A note points here" onClick={() => goSpot(item.id, at)}>{at}</button>)}
+      {media && <button className="media-tool" onClick={() => note(`${link(now)}\n\n`, item.id)} title="A note that leads back to this moment"><MessageSquarePlus />Note at {now}</button>}
+      {pdf && <button className="media-tool" onClick={() => note(`${link(`p${leaf}`)}\n\n`, item.id)} title="A note that leads back to this page"><MessageSquarePlus />Note on page {leaf}</button>}
+      {words && <button className="media-tool" title="A note with these words" onPointerDown={hold} onClick={() => (getSelection()?.removeAllRanges(), void note(`> ${words.text}\n\n${link(`p${words.page ?? leaf}`)}\n`, item.id))}><Quote />Quote</button>}
+      {item.type === 'video' && <button className="media-tool" onClick={frame} title="Save the picture you see as its own thing"><Camera />Save frame</button>}
+      {item.type === 'image' && <button className="media-tool" onClick={() => setCropping(true)} title="Save a part as its own picture"><Crop />Cut out</button>}
+      {pins.slice(0, 6).map((at) => <button key={at} className="media-tool pin-at" aria-label={`Go to ${at[0] === 'p' ? `page ${at.slice(1)}` : at}`} title="A note points here" onClick={() => goSpot(item.id, at)}>{at}</button>)}
       {cropping && <Cutter src={fileUrl(where, item.src!)} title={item.title} onClose={() => setCropping(false)} onCut={(png) => (setCropping(false), void keep(png, 'part'))} />}
     </>
   )
@@ -172,7 +172,7 @@ function Compare({ a, b, where }: { a: Item; b: Item; where: Where }) {
   const [left, right] = a.x < b.x || (a.x === b.x && a.y <= b.y) ? [a, b] : [b, a]
   return (
     <>
-      <button onClick={() => setOpen(true)} title="Side by side, moving together"><Columns2 />Compare</button>
+      <button className="media-tool" onClick={() => setOpen(true)} title="Side by side, moving together"><Columns2 />Compare</button>
       {open && (
         <Sheet label="Side by side" className="compare" onClose={() => setOpen(false)}>
           {a.type === 'image' ? <Pictures items={[left, right]} where={where} /> : <Videos items={[left, right]} where={where} />}
