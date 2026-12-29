@@ -9,6 +9,7 @@ What people will notice in each version. The newest is first.
 - Pin a note to a moment of a video or sound, or to a page of a PDF. Select it and press **Note at 0:42** or **Note on page 3**. The note's link takes you back there, and the moments with notes show as small buttons.
 - Take a piece out: **Save frame** from a video, **Cut out** a part of a picture, or mark words in a PDF and press **Quote**. Each piece links back to where it came from.
 - Select two videos or two pictures and press **Compare** to see them side by side, playing or zooming together.
+- Arrow keys coast across a canvas, and Space plus an arrow moves you while something stays selected. The bar names the place you are in. Find lists other canvases and the way home. The map and the first-page search take the arrow keys.
 
 ## 0.10.1, 29 December 2026
 

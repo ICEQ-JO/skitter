@@ -402,6 +402,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   useEffect(() => (SHOT ? undefined : pace.start()), [pace])
   const resting = useRef(0)
   const settled = useRef(() => {})
+  const placeNow = useRef(() => {})
+  const placeTick = useRef(0)
   const barAt = useRef<Rect | null>(null)
   const barSize = useRef<number[] | null>(null)
   const placeBar = useCallback((measure = true) => {
@@ -442,6 +444,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       map.current()
       signs.current()
       edges.current()
+      const t = performance.now()
+      if (t - placeTick.current > 160) placeTick.current = t, placeNow.current()
       placeCursors()
       cull.check()
       dive.changed()
@@ -546,6 +550,12 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     cam.to(t.list[t.at])
     redraw((x) => x + 1)
   }
+  placeNow.current = () => {
+    if (planning || step !== null) return
+    const p = placeAt(parts, cam.view())
+    const now = { area: p.area?.id ?? undefined, section: p.section?.id, name: p.section?.title || p.area?.name }
+    setHere((h) => (h.area === now.area && h.section === now.section && h.name === now.name ? h : now))
+  }
   settled.current = () => {
     dispatchEvent(new Event(RESTED))
     if (planning) return redraw((x) => x + 1)
@@ -572,10 +582,10 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   }
   /** The next or last part of the canvas, in reading order. */
   const turn = (d: number) => {
-    const list = parts.filter((a) => a.name)
+    const list = parts.flatMap((a) => [...(a.name ? [{ id: a.id, r: spotOf(a) }] : []), ...a.sections.map((s) => ({ id: s.id, r: s }))])
     if (!list.length) return
-    const n = list.findIndex((a) => a.id === here.area)
-    visit(spotOf(list[n < 0 ? (d > 0 ? 0 : list.length - 1) : (n + d + list.length) % list.length]))
+    const n = list.findIndex((a) => a.id === (here.section || here.area))
+    visit(list[n < 0 ? (d > 0 ? 0 : list.length - 1) : (n + d + list.length) % list.length].r)
   }
   /** Everything tied to this: arrows, [[links]] it makes and [[links]] made to it. */
   const tiesOf = (id: string, arrows = false) => {
@@ -1573,6 +1583,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       else if (pop) setPop(null)
       else if (tool !== 'select') setTool('select'), setAim(null)
       else if (tag) setTag(null)
+      else if (linksOn) setLinksOn(false)
+      else if (seeking) setSeeking(false)
       else if (hunt) setHunt(null)
       else if (sel.length) setSel([])
       else setMapOn(false)
@@ -1597,6 +1609,9 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       if (go[k] && !mod) stop(), go[k]()
       return
     }
+    if (e.altKey && !mod && k === 'h') return stop(), void (location.hash = '')
+    // A panel that has the keyboard keeps it. Arrows there must not slide the canvas.
+    if ((e.target as Element).closest?.('.map, .side-panel, .menu, .places, dialog')) return
     // Buttons keep their own keys.
     if ((e.target as Element).closest?.('button') && (e.key === ' ' || e.key === 'Enter' || e.key === 'Tab')) return
     if (e.key === ' ') return stop(), (space.current = true), void stage.current?.classList.add('panning')
@@ -1612,11 +1627,12 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     if ((k === 'delete' || k === 'backspace') && sel.length) return stop(), void remove()
     if (k.startsWith('arrow')) {
       stop()
-      const d = e.shiftKey ? 50 : 10
-      const [dx, dy] = [k === 'arrowleft' ? -d : k === 'arrowright' ? d : 0, k === 'arrowup' ? -d : k === 'arrowdown' ? d : 0]
-      if (!sel.length) return cam.pan(-dx * 8, -dy * 8)
+      const big = e.shiftKey
+      const [dx, dy] = [k === 'arrowleft' ? -1 : k === 'arrowright' ? 1 : 0, k === 'arrowup' ? -1 : k === 'arrowdown' ? 1 : 0]
+      if (!sel.length || space.current) return cam.shove(-dx * (big ? 360 : 80), -dy * (big ? 360 : 80))
+      const d = big ? 50 : 10
       const list = all.filter((i) => sel.includes(i.id))
-      return void (list.length && run(...list.map((i): Op => ({ op: 'set', id: i.id, props: { x: i.x + dx, y: i.y + dy } }))))
+      return void (list.length && run(...list.map((i): Op => ({ op: 'set', id: i.id, props: { x: i.x + dx * d, y: i.y + dy * d } }))))
     }
     if (k === 'enter' && e.shiftKey && one?.type === 'note') return stop(), openNote(one.id)
     if (k === 'enter' && sel.length === 1) return stop(), one ? openItem(one) : setInside({ id: sel[0], mode: 'edit' })
@@ -1921,7 +1937,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               <button onClick={boardMenu} aria-haspopup="menu"><span>{pretty(where.project)}</span><b>{shownName}</b><ChevronDown /></button>
             </div>
             <Navigator parts={parts} items={all} here={here} trail={trail.current.list} at={trail.current.at} canBack={trail.current.at > 0 || cameFrom()} canForward={trail.current.at < trail.current.list.length - 1} onBack={() => jump(-1)} onForward={() => jump(1)} onStop={(n) => jump(n - trail.current.at)}
-              saved={saved} onView={(v) => cam.to(v)} onSave={saveView} open={seeking} setOpen={setSeeking} hunt={hunt} setHunt={setHunt} onGo={visit} onAll={() => fit()} mapOn={mapOn} setMap={setMapOn} elsewhere={elsewhere} inside={within} cam={cam} keyName={keys} />
+              saved={saved} onView={(v) => cam.to(v)} onSave={saveView} open={seeking} setOpen={setSeeking} hunt={hunt} setHunt={setHunt} onGo={visit} onAll={() => fit()} mapOn={mapOn} setMap={setMapOn} elsewhere={elsewhere} inside={within} cam={cam} keyName={keys}
+              canvases={(info.tree.find((t) => t.project === where.project)?.canvases ?? []).filter((c) => c.name !== home).slice(0, 8).map((c) => ({ name: c.name, title: called(c.name, c.parts[0]?.name) }))} onCanvas={(name) => (location.hash = `${where.project}/${name}`)} onHome={() => (location.hash = '')} />
             {state.versions.length > 1 && !toolKind && <Versions where={where} state={state} cam={cam} say={say} />}
             {lost && !sketches.length && <button className="ui lost" onClick={() => (setLost(false), trail.current.at > 0 ? jump(-1) : fit())}><ArrowLeft />Nothing here. Back to your work</button>}
             {mapOn && <MapPanel list={parts} items={all} saved={saved} at={{ area: here.area ?? undefined, section: here.section }} onGo={visit} onView={(v) => cam.to(v)} onSave={saveView} onForget={(n) => keep(saved.filter((_, i) => i !== n))} onClose={() => setMapOn(false)} />}
