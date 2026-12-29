@@ -842,10 +842,10 @@ p.trail, .trail summary { display: flex; align-items: center; gap: 7px; min-heig
 .table :is(th, td) { padding: 8px 14px 8px 0; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: break-word; }
 .table th { color: var(--soft); font-weight: 500; }
 .table td:first-child { min-width: 96px; }
-.sent { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.sent li { display: flex; gap: 8px; }
-.sent b { display: grid; place-items: center; flex: none; width: 20px; height: 20px; font: 400 17px/1 var(--pixel); background: var(--hot); color: var(--on-hot); }
-.sent i { color: var(--soft); font-style: normal; }
+ol.sent { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+ol.sent li { display: flex; gap: 8px; }
+ol.sent b { display: grid; place-items: center; flex: none; width: 20px; height: 20px; font: 400 17px/1 var(--pixel); background: var(--hot); color: var(--on-hot); }
+ol.sent i { color: var(--soft); font-style: normal; }
 .made { display: flex; flex-wrap: wrap; gap: 5px; }
 .made button { display: block; min-height: 30px; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; font-size: 13px; background: var(--hot-tint); }
 .made button:hover:not(:disabled) { background: color-mix(in oklab, var(--hot) 20%, var(--hot-tint)); }
