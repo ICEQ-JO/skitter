@@ -239,7 +239,7 @@ export function drawing(b: Board, text: string | Parsed, o: Drawing = {}, join =
   if (planning) for (const n of fresh) if (n.style.card) n.style.dash ??= 'dashed'
   const ops: Op[] = []
   for (const n of d.nodes) if (have.has(n.id) && n.explicit) ops.push({ op: 'set', id: n.id, props: { ...(['shape', 'text', 'note'].includes(have.get(n.id)!.type) ? { text: n.text } : { title: n.text }), ...n.style } })
-  const boxes = fresh.map((n) => ({ ...n, ...(n.style.job ? workerSize(n.text) : n.style.card ? cardSize(shown(n.text), n.style.facts) : sizeFor(shown(n.text), n.style.size, n.style.shape, n.style.facts)) }))
+  const boxes = fresh.map((n) => ({ ...n, ...(n.w && n.h ? { w: n.w, h: n.h } : n.style.job ? workerSize(n.text) : n.style.card ? cardSize(shown(n.text), n.style.facts) : sizeFor(shown(n.text), n.style.size, n.style.shape, n.style.facts)) }))
   let groups = d.groups.map((g) => ({ ...g, ids: g.ids.filter((id) => boxes.some((x) => x.id === id)) }))
   // A group that is on the canvas already takes its new cards in. Pasted and planned things are drawn as they come.
   const placed: Op[] = []
@@ -259,21 +259,27 @@ export function drawing(b: Board, text: string | Parsed, o: Drawing = {}, join =
   ops.push(...placed)
   // Things without arrows are a collection, not a flow. They go on a board below any flow.
   // An arrow to a whole group pulls on its first box, for the layout.
-  const first = (id: string) => d.groups.find((g) => g.id === id)?.ids[0] ?? id
-  const wires = d.links.map((l) => ({ ...l, from: first(l.from), to: first(l.to) })).filter((l) => ![l.from, l.to].some((id) => placed.some((p) => p.op === 'add' && p.item.id === id)))
-  const linked = new Set(wires.flatMap((l) => [l.from, l.to]))
-  const flowing = new Set(groups.filter((g) => g.ids.some((id) => linked.has(id))).flatMap((g) => g.ids))
-  const loose = boxes.filter((x) => !linked.has(x.id) && !flowing.has(x.id))
-  const inGroup = new Set(groups.flatMap((g) => g.ids))
-  const sets = groups.map((g) => loose.filter((x) => g.ids.includes(x.id))).filter((s) => s.length)
-  const rest = loose.filter((x) => !inGroup.has(x.id))
-  for (let i = 0, per = Math.max(1, Math.ceil(Math.sqrt(rest.length / 1.6))); i < rest.length; i += per) sets.push(rest.slice(i, i + per))
-  const flow = boxes.filter((x) => !loose.includes(x))
-  const pos = flow.length ? layoutFlow(flow, wires, d.down, groups.map((g) => g.ids)) : new Map<string, { x: number; y: number }>()
-  if (planning && sets.length && !flow.length) for (const [id, p] of layoutPlan(loose)) pos.set(id, p)
-  else if (sets.length) {
-    const under = flow.length ? Math.max(...flow.map((x) => pos.get(x.id)!.y + x.h)) + 160 : 0
-    for (const [id, p] of layoutBoard(sets)) pos.set(id, { x: p.x, y: p.y + under })
+  // A kind such as sequence or funnel already chose a place for each shape.
+  const fixed = boxes.length > 0 && boxes.every((n) => typeof n.x === 'number' && typeof n.y === 'number')
+  const pos = new Map<string, { x: number; y: number }>()
+  if (fixed) for (const n of boxes) pos.set(n.id, { x: n.x!, y: n.y! })
+  else {
+    const first = (id: string) => d.groups.find((g) => g.id === id)?.ids[0] ?? id
+    const wires = d.links.map((l) => ({ ...l, from: first(l.from), to: first(l.to) })).filter((l) => ![l.from, l.to].some((id) => placed.some((p) => p.op === 'add' && p.item.id === id)))
+    const linked = new Set(wires.flatMap((l) => [l.from, l.to]))
+    const flowing = new Set(groups.filter((g) => g.ids.some((id) => linked.has(id))).flatMap((g) => g.ids))
+    const loose = boxes.filter((x) => !linked.has(x.id) && !flowing.has(x.id))
+    const inGroup = new Set(groups.flatMap((g) => g.ids))
+    const sets = groups.map((g) => loose.filter((x) => g.ids.includes(x.id))).filter((s) => s.length)
+    const rest = loose.filter((x) => !inGroup.has(x.id))
+    for (let i = 0, per = Math.max(1, Math.ceil(Math.sqrt(rest.length / 1.6))); i < rest.length; i += per) sets.push(rest.slice(i, i + per))
+    const flow = boxes.filter((x) => !loose.includes(x))
+    if (flow.length) for (const [id, p] of layoutFlow(flow, wires, d.down, groups.map((g) => g.ids))) pos.set(id, p)
+    if (planning && sets.length && !flow.length) for (const [id, p] of layoutPlan(loose)) pos.set(id, p)
+    else if (sets.length) {
+      const under = flow.length ? Math.max(...flow.map((x) => pos.get(x.id)!.y + x.h)) + 160 : 0
+      for (const [id, p] of layoutBoard(sets)) pos.set(id, { x: p.x, y: p.y + under })
+    }
   }
   // Grow out of what it connects to, or take open space.
   const kin = o.near ?? d.links.map((l) => (have.has(l.from) && !have.has(l.to) ? l.from : have.has(l.to) && !have.has(l.from) ? l.to : '')).find(Boolean)

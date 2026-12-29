@@ -103,8 +103,8 @@ export function safe(i: Item, files: Map<string, string>): Item | null {
   return { ...rest, ...more, src } as Item
 }
 
-/** Opens a sent file as a project of its own. Nothing that is here is touched. */
-export function unpack(store: Store, text: string): { project: string; canvas: string } {
+/** The canvas inside a sent file, before it is opened. */
+export function readPack(text: string): Pack {
   const at = text.indexOf(OPEN)
   let p: Pack
   try {
@@ -113,7 +113,12 @@ export function unpack(store: Store, text: string): { project: string; canvas: s
     throw new Oops('That is not a canvas sent from Skitter.')
   }
   if (at < 0 || p?.skitter !== 1 || !Array.isArray(p.sheets) || !p.sheets.length) throw new Oops('That is not a canvas sent from Skitter.')
-  return settle(store, p)
+  return p
+}
+
+/** Opens a sent file as a project of its own. Nothing that is here is touched. */
+export function unpack(store: Store, text: string): { project: string; canvas: string } {
+  return settle(store, readPack(text))
 }
 
 /** What came in a file, as a new project. All of it is checked on the way. */

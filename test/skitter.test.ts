@@ -8,7 +8,8 @@ import { outside } from '../web/cull.ts'
 import { parseHash } from '../web/hash.ts'
 import { diagram, edit, paste, pictureOf, read, see, write, linkOp } from '../src/agent.ts'
 import { areas, heading, reading } from '../src/areas.ts'
-import { pack, safe, unpack, wrap } from '../src/send.ts'
+import { entries, stamp } from '../src/gallery.ts'
+import { pack, readPack, safe, unpack, wrap } from '../src/send.ts'
 import { paces } from '../web/pace.ts'
 import { cast, choices, deck, walk, type Stop } from '../src/deck.ts'
 import { takeFacts } from '../src/facts.ts'
@@ -172,6 +173,79 @@ test('collections become cards in sections, not one block', async () => {
   const pos = layoutBoard([boxes.slice(0, 2), boxes.slice(2)])
   const r = boxes.map((b) => ({ ...b, ...pos.get(b.id)! }))
   for (const a of r) for (const b of r) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y)
+})
+
+test('named diagrams are shapes with their own layout', async () => {
+  const apart = (nodes: { x?: number; y?: number; w?: number; h?: number }[]) => {
+    for (const a of nodes) for (const b of nodes) if (a !== b) assert.ok(a.x! + a.w! <= b.x! || b.x! + b.w! <= a.x! || a.y! + a.h! <= b.y! || b.y! + b.h! <= a.y!)
+  }
+  const seq = parseDiagram('sequence\nYou (person) > App: asks\nApp > You: shows')
+  const you = seq.nodes.filter((n) => n.text === 'You')
+  assert.equal(you.length, 2)
+  assert.equal(you[0].x, you[1].x)
+  assert.ok(you[1].y! > you[0].y!)
+  const app = seq.nodes.filter((n) => n.text === 'App')
+  assert.ok(app[0].x! > you[0].x!)
+  assert.equal(seq.links[0].label, 'asks')
+  assert.equal(seq.links[0].line, 'straight')
+  assert.equal(you[0].style.shape, 'person')
+  const self = parseDiagram('sequence\nYou > You: thinks')
+  assert.equal(self.nodes.length, 1)
+  assert.equal(self.links.length, 0)
+  assert.match(self.nodes[0].text, /thinks/)
+  const time = parseDiagram('timeline\nIdea | Write it down\nShare | Send one file')
+  assert.ok(time.nodes[1].x! > time.nodes[0].x!)
+  assert.equal(time.nodes[0].y, time.nodes[1].y)
+  assert.equal(time.links.length, 1)
+  assert.equal(time.nodes[0].style.card, true)
+  const down = parseDiagram('timeline down\nIdea\nShare')
+  assert.ok(down.nodes[1].y! > down.nodes[0].y!)
+  assert.equal(down.nodes[0].x, down.nodes[1].x)
+  const mind = parseDiagram('mind\nCanvas\n  Shapes\n  Frames\n    Slides')
+  const center = mind.nodes.find((n) => n.text === 'Canvas')!
+  const shapes = mind.nodes.find((n) => n.text === 'Shapes')!
+  const slides = mind.nodes.find((n) => n.text === 'Slides')!
+  assert.ok(shapes.x! > center.x!)
+  assert.ok(slides.x! > shapes.x!)
+  assert.equal(mind.links.length, 3)
+  assert.equal(center.style.shape, 'ellipse')
+  const er = parseDiagram('er\nNote | title, words\nTag | name\nNote > Tag: has')
+  assert.equal(er.nodes[0].text, 'Note\ntitle\nwords')
+  assert.equal(er.nodes[0].style.card, true)
+  assert.equal(er.nodes[0].style.font, 'mono')
+  assert.equal(er.links[0].label, 'has')
+  const gantt = parseDiagram('gantt\nWrite\nReview after Write\nShare after Review')
+  const write = gantt.nodes.find((n) => n.text === 'Write')!
+  const review = gantt.nodes.find((n) => n.text === 'Review')!
+  const share = gantt.nodes.find((n) => n.text === 'Share')!
+  assert.equal(write.x, 0)
+  assert.ok(review.x! > write.x!)
+  assert.ok(share.x! > review.x!)
+  assert.ok(review.y! > write.y!)
+  const funnel = parseDiagram('funnel\nSee it\nTry it\nKeep it')
+  assert.ok(funnel.nodes[0].w! > funnel.nodes[1].w! && funnel.nodes[1].w! > funnel.nodes[2].w!)
+  const mid = (n: { x?: number; w?: number }) => n.x! + n.w! / 2
+  assert.ok(Math.abs(mid(funnel.nodes[0]) - mid(funnel.nodes[1])) < 1)
+  assert.ok(funnel.nodes[2].y! > funnel.nodes[0].y!)
+  const grid = parseDiagram('2x2\nValue | Effort\nDo now | Plan it\nLet it go | Think again')
+  const cells = grid.nodes.filter((n) => ['Do now', 'Plan it', 'Let it go', 'Think again'].includes(n.text))
+  assert.equal(cells.length, 4)
+  assert.equal(cells[0].y, cells[1].y)
+  assert.equal(cells[0].x, cells[2].x)
+  assert.ok(cells[1].x! > cells[0].x!)
+  assert.ok(cells[2].y! > cells[0].y!)
+  for (const nodes of [seq.nodes, time.nodes, down.nodes, mind.nodes, gantt.nodes, funnel.nodes, grid.nodes]) apart(nodes)
+  assert.equal(parseDiagram('sequence of steps: Start').nodes[0].text, 'Start')
+  assert.throws(() => parseDiagram('gantt\nWrite after Review\nReview after Write'), /wait for each other/)
+  assert.throws(() => parseDiagram('gantt\nWrite after Missing'), /No task called Missing/)
+  assert.throws(() => parseDiagram('mind\nCanvas\n    Too deep'), /indented too far/)
+  assert.throws(() => parseDiagram('mind'), /needs a center/)
+  const b = board()
+  await diagram(b, 'funnel\nSee it\nTry it\nKeep it', { title: 'Funnel' })
+  const items = b.snap.doc.items.filter((i) => i.type === 'shape')
+  assert.equal(items.length, 3)
+  for (const a of items) for (const c of items) if (a !== c) assert.ok(a.x + a.w <= c.x || c.x + c.w <= a.x || a.y + a.h <= c.y || c.y + c.h <= a.y)
+  assert.ok(b.snap.doc.items.some((i) => i.type === 'text'))
 })
 
 test('marks say where they are, follow what they are on, and go when it goes', async () => {
@@ -1543,4 +1617,42 @@ test('a repo map: a card with a link is as small as its words, and holds a canva
   await edit(b, [{ id: 'file=src/store.ts', facts: { change: 'changed' } }])
   const now = b.snap.doc.items.find((i) => i.id === 'store')!
   assert.deepEqual([now.x, now.y, now.text, now.facts], [store.x, store.y, store.text, { file: 'src/store.ts', change: 'changed' }])
+})
+
+test('a gallery drawing lands on this canvas, and one undo takes it away', () => {
+  const list = entries()
+  assert.ok(list.length >= 12, `${list.length} entries`)
+  const root = path.join(import.meta.dirname, '../gallery')
+  for (const e of list) {
+    assert.match(e.id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    assert.ok(e.line.length > 8 && !e.line.includes('\n'))
+    const p = readPack(fs.readFileSync(path.join(root, e.id, 'canvas.html'), 'utf8'))
+    assert.equal(p.sheets.length, 1)
+    assert.ok(p.sheets[0].items.length >= 3)
+    assert.ok(p.sheets[0].items.every((i) => i.type === 'shape' || i.type === 'text' || i.type === 'section'))
+    const here = board()
+    const mine = stamp(here, e.id)
+    assert.ok(mine.length >= 3)
+    const known = new Set(here.snap.doc.items.map((i) => i.id))
+    for (const a of here.snap.doc.arrows) assert.ok(known.has(String(a.from)) && known.has(String(a.to)))
+  }
+  const b = board()
+  const ids = stamp(b, 'see-try-keep')
+  assert.ok(ids.length >= 3)
+  for (const id of ids) assert.ok(b.snap.doc.items.some((i) => i.id === id) || b.snap.doc.arrows.some((a) => a.id === id))
+  const own = b.snap.doc.arrows.filter((a) => ids.includes(a.id))
+  assert.ok(own.length >= 1)
+  for (const a of own) assert.ok(ids.includes(String(a.from)) && ids.includes(String(a.to)))
+  b.undo()
+  assert.equal(b.snap.doc.items.length + b.snap.doc.arrows.length, 0)
+  const first = stamp(b, 'see-try-keep')
+  const second = stamp(b, 'see-try-keep')
+  assert.equal(first.some((id) => second.includes(id)), false)
+  const there = new Set(b.snap.doc.items.filter((i) => first.includes(i.id)).map((i) => i.id))
+  for (const a of b.snap.doc.arrows.filter((a) => second.includes(a.id))) {
+    assert.equal(there.has(String(a.from)), false)
+    assert.equal(there.has(String(a.to)), false)
+  }
+  assert.throws(() => stamp(b, '../see-try-keep'), /not here/)
+  assert.throws(() => stamp(b, 'no-such-drawing'), /not here/)
 })

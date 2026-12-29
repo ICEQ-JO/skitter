@@ -9,18 +9,23 @@ import type { Arrow, Doc, Item } from '../../src/types.ts'
 /** Diagram text to a drawing, the same way the app does it. */
 export function draw(text: string): Doc {
   const d = parseDiagram(text)
-  const boxes = d.nodes.map((n) => ({ ...n, ...(n.style.card ? cardSize(n.text) : sizeFor(n.text, n.style.size, n.style.shape)) }))
-  const linked = new Set(d.links.flatMap((l) => [l.from, l.to]))
-  const flowing = new Set(d.groups.filter((g) => g.ids.some((i) => linked.has(i))).flatMap((g) => g.ids))
-  const loose = boxes.filter((b) => !linked.has(b.id) && !flowing.has(b.id))
-  const flow = boxes.filter((b) => !loose.includes(b))
-  const pos = flow.length ? layoutGraph(flow, d.links, d.down, d.groups.map((g) => g.ids)) : new Map<string, { x: number; y: number }>()
-  const sets = d.groups.map((g) => loose.filter((b) => g.ids.includes(b.id))).filter((s) => s.length)
-  const alone = loose.filter((b) => !d.groups.some((g) => g.ids.includes(b.id)))
-  if (alone.length) sets.push(alone)
-  if (sets.length) {
-    const under = flow.length ? Math.max(...flow.map((b) => pos.get(b.id)!.y + b.h)) + 90 : 0
-    for (const [id, p] of layoutBoard(sets)) pos.set(id, { x: p.x, y: p.y + under })
+  const boxes = d.nodes.map((n) => ({ ...n, ...(n.w && n.h ? { w: n.w, h: n.h } : n.style.card ? cardSize(n.text) : sizeFor(n.text, n.style.size, n.style.shape)) }))
+  const fixed = boxes.every((b) => typeof b.x === 'number' && typeof b.y === 'number')
+  const pos = new Map<string, { x: number; y: number }>()
+  if (fixed) for (const b of boxes) pos.set(b.id, { x: b.x!, y: b.y! })
+  else {
+    const linked = new Set(d.links.flatMap((l) => [l.from, l.to]))
+    const flowing = new Set(d.groups.filter((g) => g.ids.some((i) => linked.has(i))).flatMap((g) => g.ids))
+    const loose = boxes.filter((b) => !linked.has(b.id) && !flowing.has(b.id))
+    const flow = boxes.filter((b) => !loose.includes(b))
+    if (flow.length) for (const [id, p] of layoutGraph(flow, d.links, d.down, d.groups.map((g) => g.ids))) pos.set(id, p)
+    const sets = d.groups.map((g) => loose.filter((b) => g.ids.includes(b.id))).filter((s) => s.length)
+    const alone = loose.filter((b) => !d.groups.some((g) => g.ids.includes(b.id)))
+    if (alone.length) sets.push(alone)
+    if (sets.length) {
+      const under = flow.length ? Math.max(...flow.map((b) => pos.get(b.id)!.y + b.h)) + 90 : 0
+      for (const [id, p] of layoutBoard(sets)) pos.set(id, { x: p.x, y: p.y + under })
+    }
   }
   const items: Item[] = []
   for (const g of d.groups) {

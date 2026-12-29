@@ -11,6 +11,17 @@ A fix or a small improvement can go straight to a pull request. For a new featur
 
 Using an agent is fine. [AGENTS.md](AGENTS.md) is written for it. You are still the author, so try the change yourself and keep the description short.
 
+## Gallery
+
+A gallery entry is one canvas other people can put on theirs.
+
+1. Make the canvas in Skitter. One canvas. Do not invent facts or numbers.
+2. Share it and save the file as `gallery/<name>/canvas.html`. The name is lowercase letters, numbers and dashes.
+3. Add `picture.png`, a picture of that canvas, and `line.txt`, one line about it.
+4. Open a pull request.
+
+Every entry is reviewed. A frame can load a picture from the web, so a frame in an entry has to be looked at before it is merged.
+
 ## How a change reaches people
 
 | Where | What it is |
