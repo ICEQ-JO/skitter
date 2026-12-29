@@ -73,6 +73,128 @@
     if (state || look) addEventListener('load', () => (look && sheets(), has() || tell()))
   }
 
+  // ---------- knobs ----------
+  // A screen tuned by hand, or shown as a sketch or wireframe. Only styles on top, so its own code stays as it is.
+  // Each time: put back what was changed, read how things are, then write. So nothing is ever scaled twice.
+  let tune = window.skTune ?? null
+  delete window.skTune
+  let changed = [], sheet, later = 0, hand = false
+  const INK = '#2b2b2b', PEN = '#8b8b8b'
+  const sketched = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><g fill='none' stroke='${INK}' stroke-width='1.6' stroke-linecap='round'><path d='M3 6C30 2 80 7 116 4M115 2C118 40 113 80 117 117M118 115C80 118 40 112 3 117M5 118C2 80 7 40 4 3'/></g></svg>`)}") 12 / 12px stretch`
+  const cross = `linear-gradient(to top right,transparent calc(50% - 1px),${PEN} 50%,transparent calc(50% + 1px)),linear-gradient(to top left,transparent calc(50% - 1px),${PEN} 50%,transparent calc(50% + 1px))`
+  const rough = () => {
+    const paper = '--bg:#fdfdfd;--surface:#f2f2f2;--fg:#2b2b2b;--muted:#6f6f6f;--line:#8b8b8b;--accent:#5c5c5c;--on-accent:#fff'
+    const font = tune.look === 'sketch' ? "sk-hand,'Shantell Sans','Comic Neue','Comic Sans MS','Segoe Print','Bradley Hand',cursive" : 'system-ui,sans-serif'
+    return `:root{${paper.replace(/;/g, ' !important;')} !important;--display:${font} !important;--body:${font} !important;--mono:${font} !important;color-scheme:light !important;background:var(--bg) !important}
+*,*::before,*::after{color:${INK} !important;font-family:${font} !important;text-shadow:none !important;box-shadow:none !important;background-image:none !important;border-color:${PEN} !important}
+body,body *{background-color:transparent !important}
+body [data-sk-box]{box-shadow:inset 0 0 0 1px ${PEN} !important}
+body [data-sk-fill]{background-color:#d8d8d8 !important}
+${tune.look === 'sketch' ? `body [data-sk-box]{box-shadow:none !important;border-color:transparent !important;border-image:${sketched} !important}` : ''}
+img,video,canvas,[data-sk-pic]{object-position:-9999px 0 !important;background:${cross} !important;background-color:#ececec !important}
+svg{filter:grayscale(1)}`
+  }
+  const force = (el, prop, v) => {
+    const was = el.style.getPropertyValue(prop), rank = el.style.getPropertyPriority(prop)
+    el.style.setProperty(prop, v, 'important')
+    changed.push([el, prop, was, rank, el.style.getPropertyValue(prop)])
+  }
+  const undo = () => {
+    // What the screen's own script has written since is left alone.
+    for (const [el, prop, was, rank, wrote] of changed.reverse()) if (el.style.getPropertyValue(prop) === wrote) el.style.setProperty(prop, was, rank)
+    changed = []
+    sheet?.remove()
+    sheet = undefined
+    for (const el of document.querySelectorAll('[data-sk-box], [data-sk-fill], [data-sk-pic]')) el.removeAttribute('data-sk-box'), el.removeAttribute('data-sk-fill'), el.removeAttribute('data-sk-pic')
+  }
+  const clear = (c) => c === 'transparent' || /(,\s*0|\/\s*0)\)$/.test(c)
+  const colorful = (c) => {
+    const m = c.match(/^rgba?\((\d+), (\d+), (\d+)/)
+    return !m || Math.max(m[1], m[2], m[3]) - Math.min(m[1], m[2], m[3]) > 60 || +m[1] + +m[2] + +m[3] < 240
+  }
+  function retune() {
+    clearTimeout(later)
+    later = 0
+    if (!document.body) return
+    undo()
+    if (!tune) return
+    const { space, type, radius, colors = {}, look } = tune
+    const still = document.head.appendChild(document.createElement('style'))
+    still.textContent = '*{transition:none !important}'
+    const els = [document.body, ...document.body.querySelectorAll('*')].filter((e) => e.style && !e.closest('svg *, script, style, .sk-stress')).slice(0, 3000)
+    const read = els.map((el) => {
+      const s = getComputedStyle(el), r = el.getBoundingClientRect(), map = el.computedStyleMap?.()
+      const sides = ['top', 'right', 'bottom', 'left']
+      const to = []
+      if (space !== undefined) {
+        for (const side of sides) {
+          const pad = parseFloat(s.getPropertyValue(`padding-${side}`))
+          if (pad) to.push([`padding-${side}`, `${pad * space}px`])
+          const out = parseFloat(s.getPropertyValue(`margin-${side}`))
+          // A margin that centers is left to do so.
+          if (out && (map ? String(map.get(`margin-${side}`)) !== 'auto' : side === 'top' || side === 'bottom')) to.push([`margin-${side}`, `${out * space}px`])
+        }
+        for (const gap of ['row-gap', 'column-gap']) if (parseFloat(s.getPropertyValue(gap))) to.push([gap, `${parseFloat(s.getPropertyValue(gap)) * space}${s.getPropertyValue(gap).endsWith('%') ? '%' : 'px'}`])
+      }
+      if (type !== undefined) {
+        to.push(['font-size', `${parseFloat(s.fontSize) * type}px`])
+        if (s.lineHeight !== 'normal') to.push(['line-height', `${parseFloat(s.lineHeight) * type}px`])
+      }
+      const bordered = sides.some((side) => parseFloat(s.getPropertyValue(`border-${side}-width`)) && s.getPropertyValue(`border-${side}-style`) !== 'none')
+      const painted = !clear(s.backgroundColor) || s.backgroundImage !== 'none'
+      const field = /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|range|color)$/.test(el.type)
+      const whole = el === document.body || (r.width >= innerWidth * 0.97 && r.height >= innerHeight * 0.9)
+      const box = !whole && (field || bordered || painted || s.boxShadow !== 'none')
+      const round = s.borderTopLeftRadius
+      // Dots and round pictures stay round.
+      const circle = Math.abs(r.width - r.height) < 2 && (round.endsWith('%') ? parseFloat(round) >= 50 : parseFloat(round) >= r.width / 2 && r.width > 0)
+      if (radius !== undefined && !whole && !circle && (box || parseFloat(round))) to.push(['border-radius', `${radius}px`])
+      return { el, to, box, fill: box && !clear(s.backgroundColor) && (colorful(s.backgroundColor) || /^(BUTTON|A)$/.test(el.tagName)), pic: /url\(/.test(s.backgroundImage), width: sides.map((side) => (s.getPropertyValue(`border-${side}-style`) === 'none' ? '0px' : s.getPropertyValue(`border-${side}-width`))).join(' ') }
+    })
+    still.remove()
+    for (const { el, to, box, fill, pic, width } of read) {
+      for (const [prop, v] of to) force(el, prop, v)
+      if (!look) continue
+      if (pic) el.dataset.skPic = ''
+      else if (box) {
+        el.dataset.skBox = ''
+        if (fill) el.dataset.skFill = ''
+        // A drawn line needs a border to be drawn on. It keeps the width it had, so nothing moves.
+        if (look === 'sketch') force(el, 'border-width', width), force(el, 'border-style', 'solid')
+      }
+    }
+    // A sketch or wireframe has its own greys.
+    if (!look) {
+      for (const [k, v] of Object.entries(colors)) force(root, `--${k}`, v)
+      if (colors.accent) {
+        const [r, g, b] = [1, 3, 5].map((n) => parseInt(colors.accent.slice(n, n + 2), 16))
+        force(root, '--on-accent', r * 0.299 + g * 0.587 + b * 0.114 > 150 ? '#000000' : '#ffffff')
+      }
+      if (colors.bg || colors.fg) {
+        force(root, '--muted', 'color-mix(in oklab, var(--fg) 65%, var(--bg))')
+        force(root, '--line', 'color-mix(in oklab, var(--fg) 18%, var(--bg))')
+      }
+    }
+    if (radius !== undefined) force(root, '--radius', `${radius}px`)
+    if (look) (sheet = document.head.appendChild(document.createElement('style'))).textContent = rough()
+    // What can be pressed may have moved.
+    dispatchEvent(new Event('scroll'))
+  }
+  const soon = () => tune && (later ||= setTimeout(retune, 150))
+  addEventListener('DOMContentLoaded', () => {
+    if (tune) retune()
+    new MutationObserver(soon).observe(document.body, { childList: true, subtree: true, attributeFilter: ['class', 'hidden', 'open'] })
+  })
+  addEventListener('load', () => tune && retune())
+  addEventListener('resize', soon)
+  addEventListener('message', (e) => {
+    if (e.source !== parent || e.data?.sk !== 'tune') return
+    tune = e.data.tune
+    // The hand font comes from the canvas, as a frame may not fetch it.
+    if (e.data.font && !hand) (hand = true), new FontFace('sk-hand', e.data.font).load().then((f) => document.fonts.add(f), () => (hand = false))
+    retune()
+  })
+
   // ---------- pace ----------
   // The canvas says how often this may draw, so a hundred small frames do not each redraw sixty times a second.
   // While it stands still its clock stands still too, and it goes on where it was.

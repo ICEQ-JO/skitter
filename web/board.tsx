@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, ChartColumn, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow, Maximize2, Wand2, LayoutPanelTop, CirclePlay } from 'lucide-react'
+import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, ChartColumn, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow, Maximize2, Wand2, LayoutPanelTop, CirclePlay, SlidersHorizontal } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { areas, nameOf, spotOf } from '../src/areas.ts'
 import { beatsOf, pieces, withInner } from '../src/beats.ts'
@@ -58,6 +58,7 @@ import { drags, hit, RATIO, usePointer, type Drag, type Tool } from './pointer.t
 import { addPicture } from './chat/pics.ts'
 import { draftKey } from './chat/store.ts'
 import { Player } from './play.tsx'
+import { TunePanel, useTune } from './tune.tsx'
 import { playable } from '../src/play.ts'
 import { headed, Pieces, Planner, Presenting, Route, Steps, type Veil } from './present.tsx'
 import { MapPanel, placeAt, Signs, type Saved } from './places.tsx'
@@ -72,7 +73,7 @@ import { wall } from '../src/stress.ts'
 
 type Pick = { id: string; el: string; text: string }
 type Clip = { where: Where; items: Item[]; arrows: Arrow[]; html: Record<string, string>; text: string }
-type Pop = 'insert' | 'notes' | 'look' | 'rename' | 'canvas' | { code: string } | null
+type Pop = 'insert' | 'notes' | 'look' | 'rename' | 'canvas' | 'knobs' | { code: string } | null
 
 const NAMES: Partial<Record<string, string>> = { rect: 'box', round: 'box', diamond: 'decision', cylinder: 'database', ink: 'drawing' }
 const OPPOSITE: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }
@@ -244,6 +245,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     report(id)
   })
   const { lives, holes, moving: flowing } = wires.current
+  useTune(doc)
 
 
   // ---------- messages from frames ----------
@@ -1495,7 +1497,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     ...(one?.type === 'note' && !PACK ? [{ name: 'Open as a page', keys: 'Shift Enter', run: () => openNote(one.id) }] : []),
     ...(sketched ? [{ name: 'Make it real', run: () => void makeReal() }] : []),
     ...(one && canHold(one) && !PACK ? [{ name: 'Open inside', run: () => void dive.open(one) }] : []),
-    ...(one?.type === 'html' && !one.stress?.of && !PACK ? [{ name: 'Stress wall', run: () => void stressWall(one) }] : []),
+    ...(one?.type === 'html' && !one.stress?.of && !PACK ? [{ name: 'Stress wall', run: () => void stressWall(one) }, { name: 'Knobs', run: () => setPop('knobs') }] : []),
     { name: 'Edit text', keys: one?.type === 'html' ? undefined : 'Enter', off: !one || !EDITS.has(one.type) || !!one.stress?.of, run: () => one && enter(one, 'edit') },
     { name: 'Ask the agent about this', keys: '/', run: ask },
     ...(one?.job ? [nest('Worker', workerActions(state!, lives, where, one, seeThread))] : []),
@@ -1958,7 +1960,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                     {one?.type === 'table' && <button title="A chart beside it that follows the table" onClick={() => void makeChart(one)}><ChartColumn />Chart</button>}
                     {one?.type === 'note' && <button onClick={() => openNote(one.id)}><Maximize2 />Open</button>}
                     <MediaTools chosen={chosen} all={all} where={where} say={say} run={run} note={pinNote} taken={(ids, from) => (setSel(ids), showWith(ids, from))} />
-                    {one?.type === 'html' && !one.stress?.of && <>{!PACK && <button title="This screen as a phone, in the dark, empty, right to left and more" onClick={() => void stressWall(one)}><LayoutPanelTop />Stress wall</button>}<button onClick={() => enter(one, 'edit')}><Pencil />Edit text</button><button className="icon" title="Code" aria-label="Code" onClick={() => setPop({ code: one.id })}><Code /></button>{info.chat && <button title="Turn this into separate pieces" onClick={() => split(one)}><Ungroup />Split up</button>}</>}
+                    {one?.type === 'html' && !one.stress?.of && <>{!PACK && <button title="This screen as a phone, in the dark, empty, right to left and more" onClick={() => void stressWall(one)}><LayoutPanelTop />Stress wall</button>}{!PACK && <button aria-pressed={pop === 'knobs'} title="Spacing, corners, colors and text size by hand, or as a sketch" onClick={() => (pop === 'knobs' ? shutPop() : setPop('knobs'))}><SlidersHorizontal />Knobs</button>}<button onClick={() => enter(one, 'edit')}><Pencil />Edit text</button><button className="icon" title="Code" aria-label="Code" onClick={() => setPop({ code: one.id })}><Code /></button>{info.chat && <button title="Turn this into separate pieces" onClick={() => split(one)}><Ungroup />Split up</button>}</>}
                     {one && inside?.mode === 'use' && APP && isPage(one) && <><button className="icon" title="Back" aria-label="Back" onClick={() => webview(one.id)?.goBack()}><ArrowLeft /></button><button className="icon" title="Reload" aria-label="Reload" onClick={() => webview(one.id)?.reload()}><RotateCw /></button></>}
                     {one && isPage(one) && <button className="icon" title="Open in your browser" aria-label="Open in your browser" onClick={() => openWeb(webview(one.id)?.getURL() || one.src!)}><ExternalLink /></button>}
                     {(one?.type === 'text' || one?.type === 'note') && lone(one.text) && <><button onClick={() => void follow_(lone(one.text)!, one.id)}><ArrowRight />Open</button><button onClick={() => run({ op: 'set', id: one.id, props: { card: (one.card ? null : true) as true, view: none } })}><Eye />{one.card ? 'Words' : 'Card'}</button>{looksInto(one) && <button aria-pressed={!!one.view} title="Shows the section itself, and keeps up with it" onClick={() => run({ op: 'set', id: one.id, props: one.view ? { view: none, w: 320 } : { card: true, view: true, w: Math.max(one.w, 800), auto: true } })}><AppWindow />{one.view ? 'Live' : 'Show live'}</button>}</>}
@@ -2033,9 +2035,10 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
 
             {!small && <Minimap items={all} cam={cam} refresh={map} />}
 
-            {tag && !linksOn && !(pop === 'notes' || pop === 'look' || (pop && typeof pop === 'object')) && <TagPanel where={where} tag={tag} rev={state.rev} onGo={openRef} onClose={() => setTag(null)} />}
-            {linksOn && !(pop === 'notes' || pop === 'look' || (pop && typeof pop === 'object')) && <LinksPanel where={where} id={one?.id} rev={state.rev} arrows={one ? tiesOf(one.id, true) : []} onGo={openRef} onFollow={(t, from) => void follow_(t, from ?? one?.id)} onAll={() => setSel([])} onMap={() => setDialog('linkmap')} onClose={() => setLinksOn(false)} />}
+            {tag && !linksOn && !(pop === 'notes' || pop === 'look' || pop === 'knobs' || (pop && typeof pop === 'object')) && <TagPanel where={where} tag={tag} rev={state.rev} onGo={openRef} onClose={() => setTag(null)} />}
+            {linksOn && !(pop === 'notes' || pop === 'look' || pop === 'knobs' || (pop && typeof pop === 'object')) && <LinksPanel where={where} id={one?.id} rev={state.rev} arrows={one ? tiesOf(one.id, true) : []} onGo={openRef} onFollow={(t, from) => void follow_(t, from ?? one?.id)} onAll={() => setSel([])} onMap={() => setDialog('linkmap')} onClose={() => setLinksOn(false)} />}
             {pop === 'notes' && <NotesPanel project={where.project} notes={state.notes} onSave={async (text) => !!(await post('notes', { ...where, text }))} onClose={shutPop} />}
+            {pop === 'knobs' && one?.type === 'html' && !one.stress?.of && <TunePanel key={one.id} item={one} design={state.design} onSave={(tune) => run({ op: 'set', id: one.id, props: { tune: tune ?? (null as never) } })} onUndo={(again) => void (again ? redo() : undo())} onClose={shutPop} />}
             {pop === 'look' && <LookPanel key={state.design} css={state.design} presets={info.presets} onPictures={info.chat ? fromPicture : undefined} onSave={(css) => run({ op: 'design', css })} onClose={shutPop} />}
             {pop && typeof pop === 'object' && <CodePanel key={pop.code} id={pop.code} where={where} onSave={(html) => run({ op: 'html', id: pop.code, html })} onClose={shutPop} />}
           </>

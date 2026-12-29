@@ -583,6 +583,13 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .colors label { display: flex; align-items: center; gap: 8px; min-height: 34px; }
 .colors input { width: 30px; height: 30px; padding: 2px; }
 .link { padding: 0; min-height: 28px; align-self: flex-start; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
+.side-panel.knobs > * { flex: none; }
+.knobs .looks { display: flex; gap: 2px; padding: 2px; background: var(--raise); border-radius: var(--r); }
+.knobs .looks button { flex: 1; justify-content: center; padding: 0 6px; min-height: 32px; }
+.knobs .looks button[aria-pressed='true'] { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.knob span { display: flex; justify-content: space-between; }
+.knob output { color: var(--soft); }
+.knob input { display: block; width: 100%; height: 28px; margin: 0; accent-color: var(--hot); }
 .link:hover:not(:disabled) { background: none; color: var(--ink); }
 
 .menu { position: fixed; z-index: 40; min-width: 216px; max-width: 320px; max-height: calc(100vh - 16px); overflow: auto; padding: 5px; display: flex; flex-direction: column; background: var(--panel); border-radius: var(--r); box-shadow: var(--float); animation: rise 0.14s var(--out); }
@@ -1508,7 +1515,7 @@ webview.site { display: flex; }
 .linkmap line.on { stroke: var(--hot); }
 .linkmap .tie.on { stroke: var(--c); }
 @media (max-width: 760px) {
-  .side-panel.links { top: auto; right: 12px; left: 12px; bottom: 132px; width: auto; max-height: 46%; z-index: 8; }
+  .side-panel.links, .side-panel.knobs { top: auto; right: 12px; left: 12px; bottom: 132px; width: auto; max-height: 46%; z-index: 8; }
   .linkmap { width: 100vw; height: 100dvh; margin: 0; border-radius: 0; }
   .linkmap header { flex-wrap: wrap; gap: 8px; } .linkmap header p { order: 5; flex-basis: 100%; }
   .linkmap header h2 { flex: 1; }

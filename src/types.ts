@@ -1,6 +1,7 @@
 import type { Lives } from './live.ts'
 import type { Stress } from './stress.ts'
 import type { Cols } from './table.ts'
+import type { Tune } from './tune.ts'
 
 export type By = 'user' | 'agent'
 
@@ -52,6 +53,7 @@ export type Item = {
   beats?: string[][] // shown step by step: which ids come together, in order. Empty: the order of the arrows
   // A copy of a frame on a stress wall. of: the frame it follows, '' when that is gone. as: what it is shown like.
   stress?: { of: string; as: Stress }
+  tune?: Tune // a screen tuned by hand with its knobs
   // Marks: a request the user pinned to something. text says what should change.
   on?: string // the item or arrow it is pinned to
   el?: string // an element inside a frame

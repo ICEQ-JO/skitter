@@ -208,6 +208,12 @@ Draw a screen roughly: boxes, pen strokes, notes or a picture. Select it and pre
 
 A picture of the sketch and a short message go to the chat, where you can go on talking. The agent makes a working screen beside the sketch, with an arrow to it. Notes and marks next to the sketch are read as instructions. To change that screen, select it with your new notes or strokes and press **Make it real** again. It needs Claude Code, Codex or OpenCode on this computer.
 
+## Knobs
+
+Select a screen and press **Knobs** to tune it by hand. Sliders change its spacing, corners and text size as you drag, and you can pick its background, surface, text and accent colors. At the top, switch between **Sketch**, **Wireframe** and **Finished**. All of it changes only this screen. Its code and the project look stay as they are, and undo takes each change back.
+
+Sketch and wireframe are drawn over the finished screen: grey boxes, plain or hand-drawn lines and crossed boxes for pictures. They keep the layout. They do not redraw charts or what is painted on a canvas element. Colors reach only what uses the look's colors.
+
 ## Stress wall
 
 Select a screen (a frame) and press **Stress wall**. A section beside it shows the same screen nine ways: phone (390 wide), tablet (820 wide), dark, light, empty, loading, error, very long text, and right to left with made-up Arabic words. Every one is live and shows your changes to the screen. To change something, change the screen itself. One undo removes the wall. Agents can ask for it too, with `edit`.

@@ -252,6 +252,74 @@ describe('a person', { concurrency: 4 }, () => {
     await soon(() => assert.deepEqual(saved('stress').items.map((i) => i.id), ['home']))
   })
 
+  // ---------- knobs ----------
+
+  const tunable = `<style>main{padding:20px;display:grid;gap:16px}.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px}button{background:#1f5eff;color:#fff;justify-self:start}h1{font-size:30px}.pic{height:60px;background:url(data:image/gif;base64,R0lGODlhAQABAIAAAP8AAAAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==)}</style><main><h1>Orders</h1><div class="card"><p>Coffee beans</p><p style="color:var(--accent)">Two bags</p></div><div class="pic"></div><input placeholder="Search"><button>Order again</button></main>`
+
+  use('turns the knobs of a screen with the mouse, goes rough and back, and takes each back', 'knobs', [frame('shop', 0, tunable, [640, 480])], async ({ page, see, gone, at, click, press, inside, drag }) => {
+    await click('.item[data-id="shop"] .tag')
+    await click('button[title^="Spacing, corners"]')
+    await see('.knobs')
+    const css = async (sel: string, prop: string) => (await inside('shop')).evaluate((sel, prop) => getComputedStyle(document.querySelector(sel)!).getPropertyValue(prop), sel, prop)
+    const is = (sel: string, prop: string, want: string | RegExp) => soon(async () => { const got = await css(sel, prop); typeof want === 'string' ? assert.equal(got, want, `${sel} ${prop}`) : assert.match(got, want) })
+    const tune = () => one('knobs', 'shop').tune
+    // Held down, the screen changes already and nothing is saved yet. Letting go saves.
+    const from = await at('input[aria-label="Spacing"]'), to = await at('input[aria-label="Spacing"]', 4000, 4)
+    const end = await page.$eval('input[aria-label="Spacing"]', (e) => e.getBoundingClientRect().right - 2)
+    await drag(from, { x: end, y: from.y }, async () => {
+      await is('main', 'padding-top', '40px')
+      assert.equal(tune(), undefined)
+    })
+    assert.ok(to)
+    await soon(() => assert.deepEqual(tune(), { space: 2 }))
+    await is('.card', 'padding-left', '28px')
+    const round = await page.$eval('input[aria-label="Corners"]', (e) => e.getBoundingClientRect().width - 2)
+    await click('input[aria-label="Corners"]', round)
+    await soon(() => assert.equal(tune()?.radius, 32))
+    await is('.card', 'border-top-left-radius', '32px')
+    const size = await page.$eval('input[aria-label="Text size"]', (e) => e.getBoundingClientRect().width - 2)
+    await click('input[aria-label="Text size"]', size)
+    await soon(() => assert.equal(tune()?.type, 1.6))
+    await is('h1', 'font-size', '48px')
+    await press('Control z')
+    await is('h1', 'font-size', '30px')
+    await is('.card', 'border-top-left-radius', '32px')
+    assert.equal(file('knobs', 'shop.html'), tunable)
+
+    const look = async (name: string) => {
+      const all = await page.$$('.knobs .looks button')
+      for (const b of all) if ((await b.evaluate((e) => e.textContent)) === name) {
+        const r = (await b.boundingBox())!
+        return page.mouse.click(r.x + r.width / 2, r.y + r.height / 2)
+      }
+    }
+    await look('Wireframe')
+    await soon(() => assert.equal(tune()?.look, 'wire'))
+    await is('button', 'background-color', 'rgb(216, 216, 216)')
+    await is('.pic', 'background-image', /linear-gradient/)
+    await look('Sketch')
+    await is('.card', 'border-image-source', /^url\("data:image\/svg/)
+    await is('h1', 'font-family', /^sk-hand/)
+    await soon(async () => assert.ok(await (await inside('shop')).evaluate(() => [...document.fonts].some((f) => f.family === 'sk-hand' && f.status === 'loaded'))))
+    await look('Finished')
+    await is('button', 'background-color', 'rgb(31, 94, 255)')
+    await is('.card', 'border-image-source', 'none')
+    // Loaded again, it opens as it was left.
+    await look('Sketch')
+    await soon(() => assert.equal(tune()?.look, 'sketch'))
+    await page.reload()
+    await is('h1', 'font-family', /^sk-hand/)
+    await is('main', 'padding-top', '40px')
+    await click('.item[data-id="shop"] .tag')
+    await click('button[title^="Spacing, corners"]')
+    await click('.knobs .link')
+    await soon(() => assert.equal(tune(), undefined))
+    await is('main', 'padding-top', '20px')
+    await is('h1', 'font-family', /^(?!sk-hand)/)
+    await press('Escape')
+    await gone('.knobs')
+  })
+
   // ---------- drawing ----------
 
   use('draws a box, types in it, drags it, and takes it back', 'box', [], async ({ page, see, gone, says, at, drag, press, pick, count, click }) => {

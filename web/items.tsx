@@ -240,7 +240,7 @@ function Body({ item, where, v, held, away, got, wired, editing, awake, onDone }
   const src = item.src ?? ''
   switch (item.type) {
     // Without a name, so the canvas around it does not take it for one of its own.
-    case 'html': return shown ? <iframe key={v} {...(PACK ? { srcDoc: framePage(where.canvas, item.id) } : { src: `/frame/${where.project}/${where.canvas}/${item.id}?v=${v}` })} title={item.title || item.id} sandbox="allow-scripts" tabIndex={-1} /> : <Frame item={item} where={where} v={v} held={held} away={away} />
+    case 'html': return shown ? <iframe key={v + JSON.stringify(item.tune ?? '')} {...(PACK ? { srcDoc: framePage(where.canvas, item.id) } : { src: `/frame/${where.project}/${where.canvas}/${item.id}?v=${v}` })} title={item.title || item.id} sandbox="allow-scripts" tabIndex={-1} /> : <Frame item={item} where={where} v={v} held={held} away={away} />
     case 'ink': return <Ink i={item} />
     case 'table': return <TableView item={item} where={where} editing={editing} wired={wired} />
     case 'section': return null
