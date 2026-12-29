@@ -32,10 +32,27 @@ type Props = {
 export function MapPanel({ list, items, saved, at, onGo, onView, onSave, onForget, onClose }: Props) {
   const [shut, setShut] = useState<Record<string, boolean>>({})
   const box = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLElement>(null)
   useEffect(() => void box.current?.querySelector('.now')?.scrollIntoView({ block: 'nearest' }), [at.area, at.section])
+  useEffect(() => {
+    const el = root.current
+    if (!el) return
+    const now = el.querySelector<HTMLElement>('.now')
+    ;(now?.matches('button') ? now : now?.querySelector<HTMLElement>('button:not(.icon)') ?? el.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true })
+  }, [])
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') return e.stopPropagation(), e.preventDefault(), void onClose()
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const buttons = [...root.current!.querySelectorAll<HTMLButtonElement>('button')]
+    if (!buttons.length) return
+    e.preventDefault()
+    e.stopPropagation()
+    const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    buttons[e.key === 'ArrowDown' ? (i + 1) % buttons.length : (i <= 0 ? buttons.length : i) - 1].focus()
+  }
   const loose = (i: Item) => <li key={i.id}><button onClick={() => onGo(i)}><span>{nameOf(i)}</span><small>{KIND[i.type] ?? i.type}</small></button></li>
   return (
-    <aside className="ui map" aria-label="Map of this canvas">
+    <aside className="ui map" aria-label="Map of this canvas" ref={root} onKeyDown={keys}>
       <header><h2>Map</h2><button className="icon" aria-label="Close map" onClick={onClose}><X /></button></header>
       <div ref={box}>
           <>
@@ -76,6 +93,7 @@ export function Signs({ list, cam, refresh, onGo }: { list: Area[]; cam: Camera;
     el.hidden = !far
     ground.current!.hidden = !far || !many
     cam.world?.classList.toggle('far', far)
+    cam.world?.classList.toggle('coarse', cam.k < 0.2)
     cam.world?.classList.toggle('faint', cam.k < 0.11)
     if (!far) return
     const taken: { x: number; y: number; w: number; h: number }[] = []
@@ -109,7 +127,7 @@ export function Signs({ list, cam, refresh, onGo }: { list: Area[]; cam: Camera;
   refresh.current = place
   useLayoutEffect(place)
   // While presenting there are no signs, so the boxes need their words back.
-  useLayoutEffect(() => () => (cam.world?.classList.remove('far', 'faint'), void (refresh.current = () => {})), [cam, refresh])
+  useLayoutEffect(() => () => (cam.world?.classList.remove('far', 'coarse', 'faint'), void (refresh.current = () => {})), [cam, refresh])
   return (
     <>
       <div className="grounds" ref={ground} aria-hidden>{many && signs.filter((s) => s.big).map((s) => <i key={s.id} />)}</div>

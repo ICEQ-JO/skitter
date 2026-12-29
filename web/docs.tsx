@@ -7,10 +7,11 @@ import { wl } from './wl.tsx'
 
 /** Words with their [[links]] and web addresses made followable. */
 export function rich(text: string): ReactNode[] {
-  return text.split(/(\[\[[^[\]\n]+\]\]|https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?])/).map((p, i) => {
+  return text.split(/(\[\[[^[\]\n]+\]\]|\[[^\]\n]+\]\(https?:\/\/[^\s<>"')]+\)|https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?])/).map((p, i) => {
     if (i % 2 === 0) return p
     if (p.startsWith('[[')) return wl(p, i)
-    return <span key={i} className="wl" role="link" data-href={p}>{p.replace(/^https?:\/\/(www\.)?/, '')}</span>
+    const [, label, to] = p.match(/^\[(.+)\]\((.+)\)$/) ?? []
+    return <span key={i} className="wl" role="link" data-href={to ?? p}>{label ?? p.replace(/^https?:\/\/(www\.)?/, '')}</span>
   })
 }
 export const hasLinks = (s: string) => new RegExp(WIKI.source).test(s) || /https?:\/\//.test(s)
@@ -72,15 +73,36 @@ export function useSpot(id: string) {
   return s
 }
 
-export function Video({ id, src, audio }: { id: string; src: string; audio?: boolean }) {
+/** What stands where a picture, video or sound could not be loaded. */
+export const Broken = ({ what, title }: { what: string; title: string }) => <div className="broken" role="img" aria-label={`${title}: this ${what} could not be loaded`}><b dir="auto">{title}</b><span>This {what} could not be loaded.</span></div>
+
+export function Picture({ src, title }: { src: string; title: string }) {
+  const [bad, setBad] = useState('')
+  return bad === src ? <Broken what="picture" title={title} /> : <img className="media" src={src} alt={title} draggable={false} decoding="async" referrerPolicy="no-referrer" onError={() => setBad(src)} />
+}
+
+export function Video({ id, src, title, audio }: { id: string; src: string; title: string; audio?: boolean }) {
   const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null)
+  const [bad, setBad] = useState('')
   const at = useSpot(id)
   useEffect(() => {
     if (at && ref.current) ref.current.currentTime = seconds(at.at)
   }, [at])
+  // A video nobody can see stops working. A sound plays on, which is why you started it.
+  useEffect(() => {
+    const el = ref.current
+    if (audio || !el) return
+    const io = new IntersectionObserver(([e]) => !e.isIntersecting && !document.fullscreenElement && document.pictureInPictureElement !== el && el.pause())
+    io.observe(el)
+    return () => io.disconnect()
+  }, [audio, bad])
   const Tag = audio ? 'audio' : 'video'
-  return <Tag ref={ref} className="media" src={src} controls preload="metadata" />
+  return bad === src ? <Broken what={audio ? 'sound' : 'video'} title={title} /> : <Tag ref={ref} className="media" src={src} aria-label={title} controls playsInline preload="metadata" onError={() => setBad(src)} />
 }
+
+/** Said by the canvas when it stands still again, after moving or zooming. */
+export const RESTED = 'skitter-rested'
+const MOST_PIXELS = 8e6
 
 export function Pdf({ id, url, width }: { id: string; url: string; width: number }) {
   const box = useRef<HTMLDivElement>(null)
@@ -99,21 +121,43 @@ export function Pdf({ id, url, width }: { id: string; url: string; width: number
       if (gone || !box.current) return close()
       box.current.replaceChildren()
       const show = (n: number) => box.current?.children[n - 1]?.scrollIntoView({ block: 'nearest' })
+      const near = new Set<HTMLElement>()
+      // Pixels for the size it is on the screen, so zooming in stays readable.
+      const paint = async (holder: HTMLElement) => {
+        const page = await pdf.getPage(+holder.dataset.page!)
+        const base = page.getViewport({ scale: 1 })
+        const fit = width / base.width
+        const seen = holder.getBoundingClientRect().width / width || 1
+        const scale = fit * Math.min(Math.max(1.5, Math.ceil(seen * devicePixelRatio * 2) / 2), Math.sqrt(MOST_PIXELS / (base.width * base.height)) / fit)
+        const have = holder.querySelector('canvas')
+        if (holder.dataset.busy || (have && +have.dataset.scale! >= scale * 0.99 && +have.dataset.scale! < scale * 2)) return
+        holder.dataset.busy = '1'
+        const canvas = document.createElement('canvas')
+        const sharp = page.getViewport({ scale })
+        canvas.width = sharp.width
+        canvas.height = sharp.height
+        canvas.dataset.scale = String(scale)
+        try {
+          await page.render({ canvas, viewport: sharp }).promise
+        } finally {
+          delete holder.dataset.busy
+        }
+        if (!near.has(holder)) return
+        // The old one stays until the new one is done, so nothing flashes.
+        const old = holder.querySelector('canvas')
+        old ? old.replaceWith(canvas) : holder.prepend(canvas)
+      }
       const draw = async (holder: HTMLElement) => {
         const page = await pdf.getPage(+holder.dataset.page!)
         const fit = width / page.getViewport({ scale: 1 }).width
-        const canvas = document.createElement('canvas')
-        const sharp = page.getViewport({ scale: fit * Math.min(2, devicePixelRatio * 1.5) })
-        canvas.width = sharp.width
-        canvas.height = sharp.height
         const viewport = page.getViewport({ scale: fit })
         holder.style.aspectRatio = `${viewport.width} / ${viewport.height}`
         holder.style.setProperty('--total-scale-factor', String(fit))
         holder.style.setProperty('--scale-factor', String(fit))
         const words = document.createElement('div')
         words.className = 'textLayer'
-        holder.replaceChildren(canvas, words)
-        await page.render({ canvas, viewport: sharp }).promise
+        holder.append(words)
+        await paint(holder)
         await new lib.TextLayer({ textContentSource: page.streamTextContent(), container: words, viewport }).render()
         for (const a of await page.getAnnotations()) {
           if (a.subtype !== 'Link' || !(a.url || a.dest)) continue
@@ -135,11 +179,18 @@ export function Pdf({ id, url, width }: { id: string; url: string; width: number
       }
       const seen = new IntersectionObserver((es) => {
         for (const e of es) {
-          if (!e.isIntersecting) continue
-          seen.unobserve(e.target)
-          draw(e.target as HTMLElement).catch(() => {})
+          const holder = e.target as HTMLElement
+          if (e.isIntersecting) {
+            near.add(holder)
+            if (holder.dataset.drawn) paint(holder).catch(() => {})
+            else (holder.dataset.drawn = '1'), draw(holder).catch(() => {})
+          } else if (near.delete(holder)) holder.querySelector('canvas')?.remove()
         }
       }, { rootMargin: '400px' })
+      const sharpen = () => near.forEach((h) => paint(h).catch(() => {}))
+      addEventListener(RESTED, sharpen)
+      const free = close
+      close = () => (removeEventListener(RESTED, sharpen), seen.disconnect(), free())
       const first = (await pdf.getPage(1)).getViewport({ scale: 1 })
       for (let n = 1; n <= pdf.numPages; n++) {
         const holder = document.createElement('div')

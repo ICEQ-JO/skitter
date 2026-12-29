@@ -117,7 +117,7 @@ export function drags(cam: Camera, { setMove, setMoveArrow, setGuides, setBox, s
         if (!first || !last || last.t - first.t < 8) return
         const [vx, vy] = [(last.x - first.x) / (last.t - first.t), (last.y - first.y) / (last.t - first.t)]
         const slow = Math.min(1, 5 / Math.max(0.01, Math.hypot(vx, vy)))
-        if (Math.hypot(vx, vy) > 0.25) cam.glide({ x: vx * slow * 200, y: vy * slow * 200 }, 200)
+        if (Math.hypot(vx, vy) > 0.25) cam.glide({ x: vx * slow * 280, y: vy * slow * 280 }, 280)
       },
     }
   }

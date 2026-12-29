@@ -24,6 +24,7 @@ type Props = {
   onBack: () => void; onForward: () => void; onStop: (n: number) => void; saved: Saved[]; onView: (v: View) => void; onSave: () => void
   open: boolean; setOpen: (on: boolean) => void; hunt: Hunt | null; setHunt: (h: Hunt | null) => void; onGo: (r: Rect) => void; onAll: () => void
   mapOn: boolean; setMap: (on: boolean) => void; elsewhere: (q: string) => Promise<Action[]>; inside: (q: string) => Promise<string[]>; cam: Camera; keyName: (k: string) => string
+  canvases?: { name: string; title: string }[]; onCanvas?: (name: string) => void; onHome?: () => void
 }
 
 /** Back, forward, where you are, and where you could go. Works like the address bar of a browser. */
@@ -79,6 +80,20 @@ export function Navigator(p: Props) {
   }
   const go = (r: Rect) => (setHunt(null), onGo(r), setOpen(false), input.current?.blur())
   const been = trail.map((s, k) => ({ ...s, k })).filter((s, k, all) => s.name && k !== p.at && all.findLastIndex((x) => x.name === s.name) === k && s.name !== (section?.title ?? area?.name)).slice(-4).reverse()
+  const jumps: { id: string; kbd?: string; look?: Rect; here?: boolean; run: () => void }[] = []
+  p.saved.forEach((s, k) => jumps.push({ id: `s${k}`, run: () => (p.onView(s), setOpen(false)) }))
+  been.forEach((s) => jumps.push({ id: `b${s.k}`, run: () => (p.onStop(s.k), setOpen(false)) }))
+  jumps.push({ id: 'all', kbd: '0', here: !area && !section, run: () => (p.onAll(), setOpen(false)) })
+  parts.forEach((a, k) => {
+    if (a.name) jumps.push({ id: a.id, kbd: k < 9 ? String(k + 1) : undefined, look: spotOf(a), here: here.area === a.id && !section, run: () => go(spotOf(a)) })
+    a.sections.forEach((s) => jumps.push({ id: s.id, look: s, here: here.section === s.id, run: () => go(s) }))
+  })
+  p.canvases?.forEach((c) => jumps.push({ id: `c:${c.name}`, run: () => (p.onCanvas?.(c.name), setOpen(false)) }))
+  if (p.onHome) jumps.push({ id: 'home', kbd: 'Alt H', run: () => (p.onHome!(), setOpen(false)) })
+  const lit = (id: string) => {
+    const k = jumps.findIndex((j) => j.id === id)
+    return k === n || (n < 0 && !!jumps[k]?.here) ? 'now' : ''
+  }
 
   return (
     <div className={`ui navigator ${open ? 'open' : ''}`} role="search" onBlur={(e) => open && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget && setOpen(false)}>
@@ -91,22 +106,34 @@ export function Navigator(p: Props) {
             <input ref={input} autoFocus value={q} placeholder="Find or go to" aria-label="Find or go to" onChange={(e) => (setQ(e.target.value), setN(-1), e.target.value || setHunt(null))}
               onKeyDown={(e) => {
                 e.stopPropagation()
-                if (e.key === 'ArrowDown') e.preventDefault(), peek(n + 1)
-                else if (e.key === 'ArrowUp') e.preventDefault(), peek(n < 0 ? -1 : n - 1)
-                else if (e.key === 'Enter') e.preventDefault(), found.length ? choose(Math.max(0, n)) : more[0]?.run()
-                else if (e.key === 'Escape') cancel()
+                const empty = !q.trim()
+                if (empty && !e.ctrlKey && !e.metaKey && /^[0-9]$/.test(e.key)) return e.preventDefault(), void jumps.find((j) => j.kbd === e.key)?.run()
+                if (empty && e.altKey && e.key.toLowerCase() === 'h') return e.preventDefault(), void jumps.find((j) => j.kbd === 'Alt H')?.run()
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  if (!empty) return peek(e.key === 'ArrowDown' ? n + 1 : n < 0 ? -1 : n - 1)
+                  if (!jumps.length) return
+                  const next = e.key === 'ArrowDown' ? (n + 1) % jumps.length : (n <= 0 ? jumps.length - 1 : n - 1)
+                  setN(next)
+                  const look = jumps[next].look
+                  if (look) onGo(look)
+                  return
+                }
+                if (e.key === 'Enter') return e.preventDefault(), void (empty ? (n < 0 ? (p.onAll(), setOpen(false)) : jumps[n]?.run()) : found.length ? choose(Math.max(0, n)) : more[0]?.run())
+                if (e.key === 'Escape') cancel()
                 else if ((e.ctrlKey || e.metaKey) && /^[fk]$/i.test(e.key)) e.preventDefault(), input.current?.select()
               }} />
           </>
         ) : hunt?.ids.length ? (
           <button className="where" aria-label="Change the search" onClick={() => setOpen(true)}><Search aria-hidden /><b>{hunt.q}</b><small>{hunt.n + 1} of {hunt.ids.length}</small></button>
         ) : (
-          <button className="where" aria-label="Where you are. Find or go to a place" onClick={() => setOpen(true)}>
-            <Search aria-hidden />
-            {area && section ? <><span>{area.name}</span><i>/</i></> : null}
-            <b>{section?.title || area?.name || (items.length ? 'Whole canvas' : 'Empty canvas')}</b>
-            <kbd>{p.keyName('Ctrl F')}</kbd>
-          </button>
+          <div className="where place">
+            <button className="icon" aria-label="Find or go to a place" onClick={() => setOpen(true)}><Search aria-hidden /></button>
+            {area && section && <button className="parent" onClick={() => go(spotOf(area))}><span>{area.name}</span></button>}
+            {area && section && <i>/</i>}
+            <button className="current" onClick={() => (section ? go(section) : area ? go(spotOf(area)) : p.onAll())}><b>{section?.title || area?.name || (items.length ? 'Whole canvas' : 'Empty canvas')}</b></button>
+            <button className="hint" aria-label="Find" onClick={() => setOpen(true)}><kbd>{p.keyName('Ctrl F')}</kbd></button>
+          </div>
         )}
       </div>
       {!open && hunt?.ids.length ? (
@@ -130,18 +157,27 @@ export function Navigator(p: Props) {
               <>
                 {!!(been.length + p.saved.length) && (
                   <div className="been">
-                    {p.saved.map((s, k) => <button key={`s${k}`} onClick={() => (p.onView(s), setOpen(false))}><Bookmark aria-hidden />{s.name}</button>)}
-                    {been.map((s) => <button key={s.k} onClick={() => (p.onStop(s.k), setOpen(false))}><ArrowLeft aria-hidden />{s.name}</button>)}
+                    {p.saved.map((s, k) => <button key={`s${k}`} className={lit(`s${k}`)} onClick={() => (p.onView(s), setOpen(false))}><Bookmark aria-hidden />{s.name}</button>)}
+                    {been.map((s) => <button key={s.k} className={lit(`b${s.k}`)} onClick={() => (p.onStop(s.k), setOpen(false))}><ArrowLeft aria-hidden />{s.name}</button>)}
                   </div>
                 )}
-                <button className="part" onClick={() => (p.onAll(), setOpen(false))}><b>Whole canvas</b><kbd>0</kbd></button>
+                <button className={`part ${lit('all')}`} onClick={() => (p.onAll(), setOpen(false))}><b>Whole canvas</b><kbd>0</kbd></button>
                 {parts.map((a, k) => (
                   <section key={a.id || 'other'}>
-                    {a.name && <button className={`part ${here.area === a.id && !section ? 'now' : ''}`} onClick={() => go(spotOf(a))}><b>{a.name}</b>{k < 9 && <kbd>{k + 1}</kbd>}</button>}
-                    {!!a.sections.length && <div>{a.sections.map((s) => <button key={s.id} className={here.section === s.id ? 'now' : ''} onClick={() => go(s)}>{s.title || 'Section'}</button>)}</div>}
+                    {a.name && <button className={`part ${lit(a.id)}`} onClick={() => go(spotOf(a))}><b>{a.name}</b>{k < 9 && <kbd>{k + 1}</kbd>}</button>}
+                    {!!a.sections.length && <div>{a.sections.map((s) => <button key={s.id} className={lit(s.id)} onClick={() => go(s)}>{s.title || 'Section'}</button>)}</div>}
                   </section>
                 ))}
                 {!parts.some((a) => a.name || a.sections.length) && <p>Big headings and sections show up here as places to go.</p>}
+                {(!!p.canvases?.length || p.onHome) && (
+                  <>
+                    <h3>Other canvases</h3>
+                    <ul>
+                      {p.canvases?.map((c) => <li key={c.name}><button className={lit(`c:${c.name}`)} onClick={() => (p.onCanvas?.(c.name), setOpen(false))}><span>{c.title}</span></button></li>)}
+                      {p.onHome && <li><button className={lit('home')} onClick={() => (p.onHome!(), setOpen(false))}><span>All projects</span><kbd>Alt H</kbd></button></li>}
+                    </ul>
+                  </>
+                )}
               </>
             )}
             <footer>{q.trim() ? <span><kbd>↑ ↓</kbd> look at each <kbd>Enter</kbd> stay <kbd>Esc</kbd> go back</span> : <button onClick={() => (p.onSave(), setOpen(false))}><Bookmark />Save this view</button>}</footer>

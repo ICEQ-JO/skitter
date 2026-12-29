@@ -67,6 +67,26 @@ const box = (id: string, x: number, y: number, more: Partial<Item> = {}): Op => 
 /** It keeps its size. One that fits its content shrinks a moment after it loads, and a click on its middle can miss. */
 const frame = (id: string, x: number, html: string, [w, h] = [1280, 720]): Op => ({ op: 'add', item: { id, type: 'html', title: id, x, y: 0, w, h, auto: false }, html })
 
+const clip = () => fs.readFileSync(path.join(import.meta.dirname, 'files/clip.webm'))
+/** A PDF with one line of words on each page. */
+const pdf = (pages: string[]) => {
+  const objects = ['<</Type/Catalog/Pages 2 0 R>>', `<</Type/Pages/Kids[${pages.map((_, i) => `${4 + i * 2} 0 R`).join(' ')}]/Count ${pages.length}>>`, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']
+  pages.forEach((words, i) => {
+    const draw = `BT /F1 40 Tf 60 700 Td (${words}) Tj ET`
+    objects.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents ${5 + i * 2} 0 R>>`, `<</Length ${draw.length}>>stream\n${draw}\nendstream`)
+  })
+  let out = '%PDF-1.4\n'
+  const at = objects.map((o, i) => { const here = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return here })
+  const table = out.length
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`
+  return Buffer.from(out)
+}
+const put = async (canvas: string, name: string, data: Buffer, x: number, y: number, w: number, h: number) => {
+  const q = new URLSearchParams({ project: 'web', canvas, name, x: String(x), y: String(y), w: String(w), h: String(h) })
+  const r = await fetch(`http://localhost:${main.port}/api/upload?${q}`, { method: 'POST', headers: { 'x-skitter': '1' }, body: new Uint8Array(data) })
+  assert.ok(r.ok, await r.clone().text())
+}
+
 // ---------- a person ----------
 
 type Person = Awaited<ReturnType<typeof visit>>
@@ -134,7 +154,7 @@ async function visit(canvas: string, { width = 1280, height = 800, motion = fals
   })
   /** The middle of the view on the canvas, and how close it is. */
   const view = () => soon(() => page.evaluate(() => {
-    const [stage, world] = [document.querySelector('.stage')!.getBoundingClientRect(), document.querySelector<HTMLElement>('.world')!]
+    const [stage, world] = [document.querySelector('.stage')!.getBoundingClientRect(), document.querySelector<HTMLElement>('.pan')!]
     if (!world.style.transform) throw new Error('The canvas has no place yet')
     // With less motion every change takes 1 ms, and the computed style would still be the old place in that moment.
     const m = new DOMMatrix(world.style.transform)
@@ -182,6 +202,124 @@ after(async () => {
 })
 
 describe('a person', { concurrency: 4 }, () => {
+  use('copies the ask that maps a repo, and opens the code from a card', '', [], async (me, join) => {
+    const press = (p: typeof me, name: string) => p.page.locator(`::-p-aria([name="${name}"][role="button"])`).click()
+    await press(me, 'Map a repo')
+    await me.says('.repomap', /Map the code of this repo/)
+    await me.says('.repomap', /git diff --name-status/)
+    await press(me, 'Connect an agent')
+    await me.see('.connect:not(.repomap)')
+    await me.gone('.repomap')
+
+    await post('create', { project: 'web', canvas: 'repo-map' })
+    await post('ops', { project: 'web', canvas: 'repo-map', ops: [box('store', 0, 0, { card: true, clean: true, w: 270, h: 130, text: 'Store\nKeeps canvases [open code](https://example.com/src/store.ts)' })] })
+    const card = await join('repo-map', { first: () => void (window.open = (url) => ((document.body.dataset.opened = String(url)), null)) })
+    await card.says('[data-id="store"] [data-href]', 'open code')
+    await card.click('[data-id="store"] [data-href]')
+    await soon(async () => assert.equal(await card.page.evaluate(() => document.body.dataset.opened), 'https://example.com/src/store.ts'))
+  })
+  // ---------- stress wall ----------
+
+  const screen = `<style>body{background:#fff;color:#111}@media (prefers-color-scheme: dark){body{background:#000;color:#eee}} #none{display:none} html[data-state=empty] #list{display:none} html[data-state=empty] #none{display:block}</style><main style="padding:24px"><h1>Orders</h1><ul id="list"><li>Coffee beans</li></ul><p id="none">No orders yet</p><input placeholder="Search"></main>`
+
+  use('presses Stress wall, sees the screen in every shape, and takes it back at once', 'stress', [frame('home', 0, screen, [640, 480])], async ({ page, see, count, click, at, press, inside }) => {
+    await click('.item[data-id="home"] .tag')
+    await see('.ui.bar')
+    const b = await at('button[title^="This screen as a phone"]')
+    await page.mouse.click(b.x, b.y)
+    await soon(() => assert.equal(saved('stress').items.filter((i) => i.stress).length, 9))
+    await soon(async () => assert.equal(await count('[data-frame][data-current]'), 10))
+    const ask = async <T>(id: string, js: string) => (await inside(id)).evaluate(js) as Promise<T>
+    const says = (id: string, js: string, want: unknown) => soon(async () => assert.deepEqual(await ask(id, js), want, id))
+    const note = `document.querySelector('.sk-stress')?.textContent ?? ''`
+    await says('home-phone', 'innerWidth', 390)
+    await says('home-dark', 'getComputedStyle(document.body).backgroundColor', 'rgb(0, 0, 0)')
+    await says('home-light', 'getComputedStyle(document.body).backgroundColor', 'rgb(255, 255, 255)')
+    await says('home-dark', note, '')
+    await says('home-empty', `document.getElementById('list').getClientRects().length + ' ' + document.getElementById('none').getClientRects().length`, '0 1')
+    await says('home-empty', note, '')
+    await says('home-loading', note, 'This screen has no loading state yet. Ask an agent to add one.')
+    await says('home-error', note, 'This screen has no error state yet. Ask an agent to add one.')
+    await says('home-long', `document.querySelector('h1').textContent`, 'Orders Orders Orders Orders')
+    await says('home-rtl', `document.documentElement.dir + ' ' + /^[\\u0600-\\u06ff ]+$/.test(document.querySelector('h1').textContent) + ' ' + /[a-z]/i.test(document.body.innerText)`, 'rtl true false')
+    // A change to the screen reaches them all.
+    await post('ops', { project: 'web', canvas: 'stress', ops: [{ op: 'replace', id: 'home', find: 'Orders', replace: 'Sales' }] })
+    await says('home-phone', `document.querySelector('h1').textContent`, 'Sales')
+    await says('home-long', `document.querySelector('h1').textContent`, 'Sales Sales Sales Sales')
+    await press('Control z')
+    await says('home-phone', `document.querySelector('h1').textContent`, 'Orders')
+    await press('Control z')
+    await soon(() => assert.deepEqual(saved('stress').items.map((i) => i.id), ['home']))
+  })
+
+  // ---------- knobs ----------
+
+  const tunable = `<style>main{padding:20px;display:grid;gap:16px}.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px}button{background:#1f5eff;color:#fff;justify-self:start}h1{font-size:30px}.pic{height:60px;background:url(data:image/gif;base64,R0lGODlhAQABAIAAAP8AAAAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==)}</style><main><h1>Orders</h1><div class="card"><p>Coffee beans</p><p style="color:var(--accent)">Two bags</p></div><div class="pic"></div><input placeholder="Search"><button>Order again</button></main>`
+
+  use('turns the knobs of a screen with the mouse, goes rough and back, and takes each back', 'knobs', [frame('shop', 0, tunable, [640, 480])], async ({ page, see, gone, at, click, press, inside, drag }) => {
+    await click('.item[data-id="shop"] .tag')
+    await click('button[title^="Spacing, corners"]')
+    await see('.knobs')
+    const css = async (sel: string, prop: string) => (await inside('shop')).evaluate((sel, prop) => getComputedStyle(document.querySelector(sel)!).getPropertyValue(prop), sel, prop)
+    const is = (sel: string, prop: string, want: string | RegExp) => soon(async () => { const got = await css(sel, prop); typeof want === 'string' ? assert.equal(got, want, `${sel} ${prop}`) : assert.match(got, want) })
+    const tune = () => one('knobs', 'shop').tune
+    // Held down, the screen changes already and nothing is saved yet. Letting go saves.
+    const from = await at('input[aria-label="Spacing"]'), to = await at('input[aria-label="Spacing"]', 4000, 4)
+    const end = await page.$eval('input[aria-label="Spacing"]', (e) => e.getBoundingClientRect().right - 2)
+    await drag(from, { x: end, y: from.y }, async () => {
+      await is('main', 'padding-top', '40px')
+      assert.equal(tune(), undefined)
+    })
+    assert.ok(to)
+    await soon(() => assert.deepEqual(tune(), { space: 2 }))
+    await is('.card', 'padding-left', '28px')
+    const round = await page.$eval('input[aria-label="Corners"]', (e) => e.getBoundingClientRect().width - 2)
+    await click('input[aria-label="Corners"]', round)
+    await soon(() => assert.equal(tune()?.radius, 32))
+    await is('.card', 'border-top-left-radius', '32px')
+    const size = await page.$eval('input[aria-label="Text size"]', (e) => e.getBoundingClientRect().width - 2)
+    await click('input[aria-label="Text size"]', size)
+    await soon(() => assert.equal(tune()?.type, 1.6))
+    await is('h1', 'font-size', '48px')
+    await press('Control z')
+    await is('h1', 'font-size', '30px')
+    await is('.card', 'border-top-left-radius', '32px')
+    assert.equal(file('knobs', 'shop.html'), tunable)
+
+    const look = async (name: string) => {
+      const all = await page.$$('.knobs .looks button')
+      for (const b of all) if ((await b.evaluate((e) => e.textContent)) === name) {
+        const r = (await b.boundingBox())!
+        return page.mouse.click(r.x + r.width / 2, r.y + r.height / 2)
+      }
+    }
+    await look('Wireframe')
+    await soon(() => assert.equal(tune()?.look, 'wire'))
+    await is('button', 'background-color', 'rgb(216, 216, 216)')
+    await is('.pic', 'background-image', /linear-gradient/)
+    await look('Sketch')
+    await is('.card', 'border-image-source', /^url\("data:image\/svg/)
+    await is('h1', 'font-family', /^sk-hand/)
+    await soon(async () => assert.ok(await (await inside('shop')).evaluate(() => [...document.fonts].some((f) => f.family === 'sk-hand' && f.status === 'loaded'))))
+    await look('Finished')
+    await is('button', 'background-color', 'rgb(31, 94, 255)')
+    await is('.card', 'border-image-source', 'none')
+    // Loaded again, it opens as it was left.
+    await look('Sketch')
+    await soon(() => assert.equal(tune()?.look, 'sketch'))
+    await page.reload()
+    await is('h1', 'font-family', /^sk-hand/)
+    await is('main', 'padding-top', '40px')
+    await click('.item[data-id="shop"] .tag')
+    await click('button[title^="Spacing, corners"]')
+    await click('.knobs .link')
+    await soon(() => assert.equal(tune(), undefined))
+    await is('main', 'padding-top', '20px')
+    await is('h1', 'font-family', /^(?!sk-hand)/)
+    await press('Escape')
+    await gone('.knobs')
+  })
+
   // ---------- drawing ----------
 
   use('draws a box, types in it, drags it, and takes it back', 'box', [], async ({ page, see, gone, says, at, drag, press, pick, count, click }) => {
@@ -996,6 +1134,87 @@ describe('a person', { concurrency: 4 }, () => {
     await gone('.board.presenting')
   })
 
+  // ---------- play ----------
+
+  const app = (body: string) => `<style>body{margin:0;padding:32px;font:24px sans-serif;background:var(--surface);color:var(--fg)}input,button{display:block;font:inherit;margin:16px 0;padding:12px 24px}</style>${body}`
+  const tie = (from: string, to: string, label: string): Op => ({ op: 'arrow', arrow: { id: `${from}-${to}`, from, to, label } })
+  /** A real click on something in the screen that is up, wherever the screen was scaled to. */
+  const tapIn = async (page: Page, sel: string) => {
+    const f = await soon(async () => (await page.waitForSelector('.play-screen.on iframe'))!)
+    const spot = await soon(async () => {
+      const inner = await (await f.contentFrame())!.$eval(sel, (el) => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: innerWidth } })
+      const r = await f.evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width } })
+      const k = r.w / inner.w
+      return { x: r.x + inner.x * k, y: r.y + inner.y * k }
+    })
+    // It fades in, and takes no click before its page is there.
+    await new Promise((r) => setTimeout(r, 300))
+    await page.mouse.click(spot.x, spot.y)
+  }
+  const screens: Op[] = [
+    frame('home', 0, app('<h1>Home</h1><input name="who" placeholder="Your name"><button id="in">Log in →</button><button id="buy">Buy</button><p></p><script>document.querySelector("p").textContent = String(Math.random())</script>'), [390, 640]),
+    frame('welcome', 600, app('<h1>Welcome <output name="who"></output></h1><button id="out" data-go="Sign out">Leave</button>'), [390, 640]),
+    tie('home', 'welcome', 'Log in'), tie('welcome', 'home', 'Sign out'),
+  ]
+  const playing = async ({ page, see, gone, says, click, press }: Person, canvas: string) => {
+    await see('.item[data-id="welcome"]')
+    await click('.item[data-id="home"] .tag')
+    await click('.ui.bar button[title^="Click through"]')
+    await see('.play-screen.on iframe')
+    await says('.play header b', 'home')
+    const home = await (await page.$('.play-screen.on iframe'))!.contentFrame()
+    const loadedAs = await soon(async () => (await home!.$eval('p', (p) => p.textContent)) || assert.fail('not loaded'))
+    await tapIn(page, '#buy')
+    await says('.play > p', /Nothing leads anywhere from “Buy”/)
+    await tapIn(page, 'input')
+    await page.keyboard.type('Sam')
+    await tapIn(page, '#in')
+    await says('.play header b', 'welcome')
+    const shown = async () => (await (await page.$('.play-screen.on iframe'))!.contentFrame())!.$eval('output', (o) => o.textContent)
+    await soon(async () => assert.equal(await shown(), 'Sam'))
+    // Typing in a field must not slide the screen under the pointer.
+    assert.deepEqual(await page.$eval('.play-stage', (el) => [el.scrollLeft, el.scrollTop]), [0, 0])
+    await page.screenshot({ path: path.join(pictures, `${canvas}.png`) as `${string}.png` })
+    await click('.play header button:first-child')
+    await says('.play header b', 'home')
+    await tapIn(page, '#in')
+    await says('.play header b', 'welcome')
+    await press('Alt ArrowLeft')
+    await says('.play header b', 'home')
+    // Going back finds the screen as it was, not loaded again.
+    assert.equal(await (await (await page.$('.play-screen.on iframe'))!.contentFrame())!.$eval('p', (p) => p.textContent), loadedAs)
+    await tapIn(page, '#in')
+    await says('.play header b', 'welcome')
+    await tapIn(page, '#out')
+    await says('.play header b', 'home')
+    await tapIn(page, 'h1')
+    await press('Escape')
+    await gone('.play')
+    await soon(() => assert.equal(JSON.parse(file(canvas, 'values.json')).home.set.who, 'Sam'))
+  }
+  fs.mkdirSync(pictures, { recursive: true })
+
+  use('plays screens joined by arrows like an app', 'play', screens, (me) => playing(me, 'play'))
+  use('plays on a phone', 'play-phone', screens, async (me) => playing(me, 'play-phone'), { width: 390, height: 780, touch: true })
+
+  const word = (id: string, x: number, y: number, text: string) => box(id, x, y, { text, w: 200, h: 70 })
+  use('plays boxes drawn in sections, and a click on a box follows its arrow', 'play-boxes', [
+    { op: 'add', item: { id: 'first', type: 'section', title: 'First', x: 0, y: 0, w: 400, h: 600 } }, word('next', 100, 400, 'Next'), word('dead', 100, 200, 'Picture'),
+    { op: 'add', item: { id: 'second', type: 'section', title: 'Second', x: 600, y: 0, w: 400, h: 600 } }, word('done', 700, 400, 'Done'),
+    tie('next', 'second', ''),
+  ], async ({ page, see, gone, says, click }) => {
+    await see('[data-id=done]')
+    await click('.item[data-id="first"] .tag')
+    await click('.ui.bar button[title^="Click through"]')
+    await click('.play-screen.on [data-shape=dead] .item')
+    await says('.play > p', /from “Picture”/)
+    await page.screenshot({ path: path.join(pictures, 'play-boxes.png') as `${string}.png` })
+    await click('.play-screen.on [data-shape=next] .item')
+    await says('.play header b', 'Second')
+    await click('.play [aria-label="Stop playing"]')
+    await gone('.play')
+  })
+
   // ---------- who is here ----------
 
   use('lists the agents that were here, and goes to what one changed', 'crew', [box('a', 0, 0), box('far', 6000, 4000)], async ({ page, see, click, view }) => {
@@ -1062,6 +1281,26 @@ describe('a person', { concurrency: 4 }, () => {
     await says('.window .is-shape .label', 'Changed')
     // It takes the height of what it shows.
     await soon(() => assert.ok(one('window', 'to-two').h > 500, String(one('window', 'to-two').h)))
+  })
+
+  use('keeps small what is inside a picture of another canvas, at any zoom', 'pictures', [link('there', '[[pictures-2#Part]]', 0), box('holder', 400, 0)], async ({ page, see, click, press }) => {
+    await post('create', { project: 'web', canvas: 'pictures-2' })
+    const part = (id: string, x: number, w: number): Op => ({ op: 'add', item: { id, type: 'section', title: id, x, y: x, w, h: w } })
+    await post('ops', { project: 'web', canvas: 'pictures-2', ops: [part('Part', 0, 900), part('Sub', 100, 400)] })
+    const { canvas } = (await post('inside', { project: 'web', canvas: 'pictures', id: 'holder' })) as { canvas: string }
+    await post('ops', { project: 'web', canvas, ops: [box('a', 0, 0), box('b', 400, 0), { op: 'arrow', arrow: { id: 'in', from: 'a', to: 'b' } }] })
+    await post('ops', { project: 'web', canvas: 'pictures', ops: [{ op: 'set', id: 'there', props: { view: true } }] })
+    await page.reload()
+    await see('.window .there .tag')
+    await see('.inner-pic .hit')
+    for (let n = 0; n < 6; n++) await press('-')
+    await soon(async () => {
+      // The names in a window grow with the canvas around it, like all names of sections.
+      const [name, want] = await page.$eval('.window .there .tag', (t) => [new DOMMatrix(getComputedStyle(t).transform).a, Math.min(2.6, 1 / new DOMMatrix(document.querySelector<HTMLElement>('.pan')!.style.transform).a)])
+      assert.ok(want > 1.5 && Math.abs(name - want) < 0.15, `${name} for ${want}`)
+      // A wide line in a box would take clicks from what is around it.
+      assert.equal(await page.$eval('.inner-pic .hit', (p) => getComputedStyle(p).strokeWidth), '16px')
+    })
   })
 
   // ---------- tables ----------
@@ -1276,5 +1515,162 @@ describe('a person', { concurrency: 4 }, () => {
     })
     await soon(() => assert.ok(saved('templates').items.some((i) => i.md && i.text === '## Pasted\n- [ ] yes')))
     await see('.nt h2')
+  })
+
+  // ---------- pictures, video and PDF ----------
+
+  use('pins a note to a moment of a video, and the note leads back', 'pin', [], async ({ page, see, click, press, gone, count }) => {
+    await put('pin', 'clip.webm', clip(), 0, 0, 640, 360)
+    await click('[data-id=clip-webm]', 320, 100)
+    await see('[data-id=clip-webm].inside video')
+    const time = () => page.$eval('video', (v) => v.currentTime)
+    await soon(async () => assert.ok(await page.$eval('video', (v) => v.readyState >= 1)))
+    await page.$eval('video', (v) => (v.currentTime = 5))
+    await click('.ui.bar button[title="A note that leads back to this moment"]')
+    await see('.item.is-note [contenteditable]')
+    await page.keyboard.type('Look here')
+    await press('Escape')
+    await gone('.item.is-note [contenteditable]')
+    await soon(() => assert.match(saved('pin').items.find((i) => i.type === 'note')?.text ?? '', /^\[\[clip\.webm#0:05\]\]\n+Look here/))
+    await press('Escape')
+    await page.$eval('video', (v) => (v.currentTime = 0))
+    await click('.item.is-note [data-wl]')
+    await soon(async () => assert.equal(Math.round(await time()), 5))
+    // Selected, the video shows the moments that have a note.
+    await click('[data-id=clip-webm]', 320, 100)
+    await see('.ui.bar .pin-at')
+    assert.equal(await count('.ui.bar .pin-at'), 1)
+  })
+
+  use('saves a frame of a video and cuts a part out of a picture, each leading back', 'pieces', [], async ({ page, see, click, press, at, drag, gone }) => {
+    await put('pieces', 'clip.webm', clip(), 0, 0, 640, 360)
+    await click('[data-id=clip-webm]', 320, 100)
+    await soon(async () => assert.ok(await page.$eval('video', (v) => v.readyState >= 2)))
+    await page.$eval('video', (v) => (v.currentTime = 3))
+    await click('.ui.bar button[title="Save the picture you see as its own thing"]')
+    const frame = await soon(() => saved('pieces').items.find((i) => i.type === 'image' && i.text === '[[clip.webm#0:03]]') ?? assert.fail('no frame'))
+    assert.deepEqual([frame.w, frame.h], [640, 360])
+    await see(`[data-id="${frame.id}"] .came-from [data-wl]`)
+    await soon(async () => assert.equal(await page.$eval(`[data-id="${frame.id}"] img`, (i) => (i as HTMLImageElement).naturalWidth), 320))
+    await click(`[data-id="${frame.id}"]`)
+    await click('.ui.bar button[title="Save a part as its own picture"]')
+    const a = await at('.cut-area img', 0, 0)
+    const size = await page.$eval('.cut-area img', (i) => [i.clientWidth, i.clientHeight])
+    await drag({ x: a.x + 2, y: a.y + 2 }, { x: a.x + size[0] / 2, y: a.y + size[1] / 2 })
+    // Keys in here must not reach the canvas behind it.
+    await press('Delete')
+    await click('.cutter button.solid')
+    await gone('.cutter')
+    const part = await soon(() => saved('pieces').items.find((i) => i.text === '[[clip 0-03.png]]') ?? assert.fail('no part'))
+    assert.ok(Math.abs(part.w / part.h - 16 / 9) < 0.1, `${part.w}x${part.h}`)
+    assert.equal(saved('pieces').items.length, 3)
+  })
+
+  use('quotes words from a page of a PDF and pins a note to it', 'quote', [box('by', -260, 0)], async ({ page, see, click, press, at, drag, gone, view }) => {
+    await put('quote', 'deck.pdf', pdf(['Costs stayed flat', 'Revenue grew']), 0, 0, 600, 780)
+    await click('[data-id=deck-pdf]', 300, 400)
+    await see('[data-id=deck-pdf].inside .textLayer span')
+    const a = await at('.textLayer span', 0)
+    const wide = await page.$eval('.textLayer span', (e) => e.getBoundingClientRect().width)
+    await drag({ x: a.x + 1, y: a.y }, { x: a.x + wide - 1, y: a.y })
+    await click('.ui.bar button[title="A note with these words"]')
+    await see('.item.is-note [contenteditable]')
+    await press('Escape')
+    await gone('.item.is-note [contenteditable]')
+    await soon(() => assert.match(saved('quote').items.find((i) => i.type === 'note')?.text ?? '', /^> Costs stayed fla[\s\S]*\[\[deck\.pdf#p1\]\]/))
+    await press('Escape')
+    // The view moves so the note is in sight.
+    await soon(async () => assert.ok((await view()).k < 1))
+    await click('[data-id=deck-pdf]', 200, 200)
+    await click('.ui.bar button[title="A note that leads back to this page"]')
+    await soon(() => assert.equal(saved('quote').items.filter((i) => i.type === 'note').length, 2))
+  })
+
+  use('looks at two videos together, and says when a picture cannot be loaded', 'together', [
+    { op: 'add', item: { id: 'gone', type: 'image', title: 'gone.png', src: 'gone.png', x: 0, y: 420, w: 400, h: 260 } },
+  ], async ({ page, see, click, press, says, gone }) => {
+    await says('[data-id=gone] .broken span', 'This picture could not be loaded.')
+    await put('together', 'clip.webm', clip(), 0, 0, 480, 270)
+    await put('together', 'clip.webm', clip(), 560, 0, 480, 270)
+    await click('.stage', 200, 120)
+    await press('Control a')
+    await page.keyboard.down('Shift')
+    await click('[data-id=gone]')
+    await page.keyboard.up('Shift')
+    await click('.ui.bar button[title="Side by side, moving together"]')
+    await click('.compare footer button[aria-label="Play both"]')
+    await soon(async () => {
+      const at = await page.$$eval('.compare video', (all) => all.map((v) => (v as HTMLVideoElement).currentTime))
+      assert.ok(at[0] > 0.5 && Math.abs(at[0] - at[1]) < 0.3, String(at))
+    })
+    await click('.compare footer button[aria-label="Pause both"]')
+    await press('Delete')
+    await click('.compare header button')
+    await gone('.compare')
+    assert.equal(saved('together').items.length, 3)
+  })
+
+  use('coasts with the arrow keys, jumps to a far place, and closes the map from the keyboard', 'getting-around', [
+    { op: 'add', item: { type: 'text', id: 'light', text: 'Light', size: 64, x: 40, y: 40, w: 280, h: 80 } },
+    { op: 'add', item: { type: 'section', id: 'reactions', title: 'reactions', x: 40, y: 140, w: 480, h: 280 } },
+    box('near', 80, 200),
+    { op: 'add', item: { type: 'text', id: 'water', text: 'Water', size: 64, x: 3000, y: 40, w: 320, h: 80 } },
+    { op: 'add', item: { type: 'shape', shape: 'round', id: 'lantern', text: 'Lanternwick', x: 3200, y: 200, w: 180, h: 90 } },
+  ], async ({ page, press, see, gone, click, says, view }) => {
+    const start = await view()
+    await press('ArrowRight')
+    assert.ok((await view()).x > start.x + 40)
+    await press('Control f')
+    await see('.places')
+    assert.match(await page.$eval('.places', (el) => el.textContent ?? ''), /All projects/)
+    await page.keyboard.type('Lanternwick')
+    await press('Enter')
+    await soon(async () => assert.ok((await view()).x > 2000))
+    await press('m')
+    await see('.map')
+    await soon(async () => assert.ok(await page.evaluate(() => !!document.activeElement?.closest('.map'))))
+    await press('Escape')
+    await gone('.map')
+    await press('Escape')
+    await says('.where b', 'Water')
+    const x = one('getting-around', 'lantern').x
+    const at = await view()
+    await click('[data-id="lantern"]')
+    await see('.frame')
+    await page.keyboard.down('Space')
+    await press('ArrowLeft')
+    await page.keyboard.up('Space')
+    assert.equal(one('getting-around', 'lantern').x, x)
+    assert.ok((await view()).x < at.x - 40)
+    await page.evaluate(() => void (location.hash = ''))
+    await see('.home')
+    const find = await page.$eval('.find input', (el) => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })
+    await page.mouse.click(find.x, find.y)
+    await page.keyboard.type('Lanternwick')
+    await see('.results a')
+    await press('ArrowDown')
+    await soon(async () => {
+      const marks = await page.$$eval('.results a', (all) => all.map((a) => a.getAttribute('aria-current')))
+      assert.ok(marks.length >= 2)
+      assert.equal(marks.filter(Boolean).length, 1)
+      assert.equal(marks[1], 'true')
+    })
+  })
+
+  use('puts a gallery drawing on this canvas', 'gallery-shelf', [], async ({ see, gone, click, press }) => {
+    await click('[aria-label="Add"]')
+    await see('.insert')
+    await click('[aria-label="Gallery"]')
+    await gone('.insert')
+    await see('dialog.gallery')
+    await see('dialog.gallery button.use')
+    await click('dialog.gallery button.use')
+    await soon(() => assert.ok(saved('gallery-shelf').items.length >= 3))
+    await gone('dialog.gallery')
+    await click('[aria-label="Add"]')
+    await click('[aria-label="Gallery"]')
+    await see('dialog.gallery')
+    await press('Escape')
+    await gone('dialog.gallery')
   })
 })

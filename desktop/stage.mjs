@@ -13,6 +13,7 @@ fs.rmSync(out, { recursive: true, force: true })
 
 execFileSync(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'build', '--logLevel', 'warn'], { cwd: root, stdio: 'inherit' })
 fs.cpSync(path.join(root, 'dist'), path.join(out, 'dist'), { recursive: true })
+fs.cpSync(path.join(root, 'gallery'), path.join(out, 'gallery'), { recursive: true })
 
 const bundle = async (input, file, external) => {
   const b = await rolldown({ input, external, platform: 'node', cwd: input.startsWith(here) ? here : root })

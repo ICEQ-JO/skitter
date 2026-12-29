@@ -16,6 +16,8 @@ import { cardsIn, factful, goodFacts, group, inColumn, merge, MOST, paint, sayFa
 import { bounds, hits, inside, route, type Rect } from './geometry.ts'
 import { baseOf, idOf, SLUG, versionOf } from './names.ts'
 import { makeRoom } from './plan.ts'
+import { mirror, STRESS } from './stress.ts'
+import { isTune } from './tune.ts'
 import { clean, empty, tellValues, type Lives } from './live.ts'
 import * as tables from './table.ts'
 import { loose } from './types.ts'
@@ -377,6 +379,7 @@ export class Board {
     if (same('canvas.json') && Object.keys(this.snap.html).every((id) => same(`${id}.html`))) return
     const before = this.snap
     const next = this.load()
+    mirror(next.doc, next.html)
     const list = changed(before, next)
     if (!list.length && JSON.stringify(before.doc) === JSON.stringify(next.doc)) return
     this.remember(before)
@@ -535,6 +538,7 @@ export class Board {
     const before = this.snap
     this.remember(before)
     this.waitFor(got.was)
+    mirror(got.snap.doc, got.snap.html)
     this.become(got.snap, 'user', [], false)
     this.commit(before, 'user', got.ids.map((id) => ({ id, text: `~ ${id}: the user rejected your change, it is as it was before`, content: true })))
     this.told()
@@ -605,9 +609,17 @@ export class Board {
     for (const k of ['title', 'text', 'src'] as const) if (p[k] !== undefined && p[k] !== null && typeof p[k] !== 'string') this.fail(`${k} must be text`)
     if (p.job && (typeof p.job !== 'object' || Array.isArray(p.job))) this.fail('job must be {}')
     if (p.picks && !(Array.isArray(p.picks) && p.picks.every((x) => typeof x === 'string'))) this.fail('picks must be words')
+    if (p.stress && !(typeof p.stress.of === 'string' && Object.hasOwn(STRESS, p.stress.as))) this.fail('stress is {of, as}')
+    if (p.tune != null && !isTune(p.tune)) this.fail('tune is {space, type, radius, colors, look}')
     if (p.beats && !isBeats(p.beats)) this.fail('beats must be lists of ids')
     if (p.inner != null && !(typeof p.inner === 'string' && SLUG.test(p.inner))) this.fail('inner is the name of a canvas')
     if (p.facts && (!goodFacts(p.facts) || Object.keys(p.facts).length > MOST)) this.fail(`facts look like {"status": "todo"}: up to ${MOST}, names of letters, values up to 80 characters`)
+  }
+
+  /** A copy on a stress wall is not changed by itself, or the change would be written over. */
+  private own(doc: Doc, id: string) {
+    const of = doc.items.find((i) => i.id === id)?.stress?.of
+    if (of) this.fail(`"${id}" follows "${of}". Change "${of}" instead.`)
   }
 
   /** Apply a list of changes. All or nothing. Returns the ids that were touched. */
@@ -697,6 +709,7 @@ export class Board {
         }
         case 'html':
           if (this.need(doc, o.id).type !== 'html') this.fail(`"${o.id}" is not an html frame`)
+          this.own(doc, o.id)
           if (typeof o.html !== 'string') this.fail('html must be text')
           if (html[o.id] !== o.html) log.push({ id: o.id, text: `~ ${o.id}: rewritten`, content: true })
           html[o.id] = o.html
@@ -704,6 +717,7 @@ export class Board {
         case 'replace': {
           const it = this.need(doc, o.id)
           if (it.type !== 'html' && it.type !== 'table') this.fail(`"${o.id}" is not an html frame`)
+          this.own(doc, o.id)
           const src = it.type === 'table' ? (it.text ?? '') : html[o.id]
           let next: string | null
           if (by === 'user' && it.type === 'html') next = replaceText(src, o.find, o.replace, o.nth) ?? this.fail('That text is made by code in the frame. Ask the agent to change it.')
@@ -799,6 +813,7 @@ export class Board {
           log.push({ id: 'design', text: '~ design changed', content: true })
       }
     }
+    mirror(doc, html)
     for (const i of settle(before.doc, doc, (w) => { const id = fresh(w); used.add(id); return id })) log.push({ id: i.id, text: `~ ${i.id}: facts ${sayFacts(i.facts ?? {})}`, content: true })
     for (const i of doc.items) if (aside.has(i.id)) log.push({ id: i.id, text: `~ ${i.id}: moved to ${i.x},${i.y}` })
     if (by === 'agent') this.guard(log.filter((l) => l.content).map((l) => l.id))
@@ -934,18 +949,27 @@ export class Board {
       // A whole diagram goes beside the section, not into it.
       const n = item.type === 'section' ? (doc.items.filter(holds).sort((a, b) => b.w * b.h - a.w * a.h)[0] ?? it) : it
       // To the right if there is room, or below when right would end up far away.
-      const slide = (down: boolean) => {
+      const slide = (down: boolean, but = (_: Item) => false) => {
         const at = { x: down ? n.x : n.x + n.w + gap, y: down ? n.y + n.h + gap : n.y, w: item.w, h: item.h }
         const from = down ? at.y : at.x
+        let workers = 0
         for (let i = 0; i < 200; i++) {
-          const hit = doc.items.find((o) => o.type !== 'mark' && o !== n && !holds(o) && hits(o, at, 20))
+          const hit = doc.items.find((o) => o.type !== 'mark' && o !== n && !holds(o) && !but(o) && hits(o, at, 20))
           if (!hit) break
+          if (hit.job) workers++
           if (down) at.y = hit.y + hit.h + gap
           else at.x = hit.x + hit.w + gap
         }
-        return { at: { x: at.x, y: at.y }, far: (down ? at.y : at.x) - from }
+        return { at: { x: at.x, y: at.y }, far: (down ? at.y : at.x) - from, workers }
       }
       const [right, below] = [slide(false), slide(true)]
+      if (n.job) {
+        // Its result stays with it: past the next worker it would look like that one's. What this agent made before does not count, so one run keeps to one side.
+        const me = agentOf.getStore()
+        const own = (o: Item) => batch.includes(o) || (!!me && this.shadows.has(`way ${me}`) && !this.fenced(me, o.id))
+        const [a, z] = [slide(false, own), slide(true, own)].map((s) => s.far + s.workers * 900)
+        return z < a ? below.at : right.at
+      }
       // What a heading is about goes under it.
       if (n.type === 'text' && !small && below.far < 900) return below.at
       return right.far > 900 && below.far < right.far ? below.at : right.at
@@ -1108,7 +1132,7 @@ export class Board {
     const items = d.items.filter((i) => i.type !== 'mark')
     if (items.length > 60) return this.overview(items)
     const line = (i: Item) =>
-      `${i.id} ${i.job ? 'worker' : i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.type === 'table' ? ` ${tables.outline(i)}` : i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.facts ? ` ${sayFacts(i.facts)}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}${i.inner ? ` inside: ${this.project}/${i.inner}` : ''}`
+      `${i.id} ${i.job ? 'worker' : i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.type === 'table' ? ` ${tables.outline(i)}` : i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.facts ? ` ${sayFacts(i.facts)}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.stress?.of ? ` follows ${i.stress.of}: ${i.stress.as}` : i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}${i.inner ? ` inside: ${this.project}/${i.inner}` : ''}`
     return [
       `${this.name}: ${items.length} items`,
       ...items.map(line),

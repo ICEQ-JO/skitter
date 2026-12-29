@@ -10,8 +10,9 @@ process.env.SKITTER_CLAUDE = path.join(import.meta.dirname, 'agents/claude.mjs')
 process.env.SKITTER_FAKE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'skitter-fake-'))
 const chat = await import('../src/chat.ts')
 const { gather, halt, work } = await import('../src/work.ts')
-const { brought, line, madeBy, shapeOf } = await import('../src/job.ts')
+const { brought, line, madeBy, mouths, shapeOf } = await import('../src/job.ts')
 const { diagram } = await import('../src/agent.ts')
+const { inside, route } = await import('../src/geometry.ts')
 const { agentOf, Store } = await import('../src/store.ts')
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skitter-work-'))
@@ -153,4 +154,89 @@ test('agents can draw a worker, but only a person can start it', async () => {
   assert.deepEqual(box(b, 'sum').job, {})
   assert.match(b.outline(), /sum worker/)
   assert.equal(b.side.chats.length, 0)
+})
+
+/** A note and three workers in a row, as agents draw them, with an arrow that skips one. */
+const chain = async (b: Board) => {
+  await agentOf.run('x', () => diagram(b, 'idea: A chess cafe\none: Find the problems (worker)\ntwo: Rewrite the idea (worker)\nthree: Write a post (worker)\nidea > one\nidea > two\none > two\ntwo > three'))
+  return (id: string) => box(b, id)
+}
+const middle = (i: { x: number; w: number }) => i.x + i.w / 2
+
+test('what a worker makes stays with it, and not past the workers after it', async () => {
+  const b = canvas()
+  const at = await chain(b)
+  for (const id of ['one', 'two', 'three']) {
+    b.fence('run')
+    agentOf.run('run', () => b.apply([1, 2].map((k) => ({ op: 'add' as const, item: { type: 'note' as const, id: `${id}-${k}`, text: 'Made' }, near: id })), 'agent'))
+    b.unfence('run')
+  }
+  for (const id of ['one', 'two']) for (const k of [1, 2]) {
+    const [w, n] = [at(id), at(`${id}-${k}`)]
+    assert.ok(n.y >= w.y + w.h && n.x === w.x, `${n.id} is not under ${id}`)
+  }
+  assert.ok(at('three-1').x >= at('three').x + at('three').w, 'there was room beside the last one')
+  assert.ok(at('three-2').x > at('three-1').x, 'one run keeps to one side')
+})
+
+test('cards under a worker are one column, so they leave room for the next', async () => {
+  const b = canvas()
+  const at = await chain(b)
+  await agentOf.run('x', () => diagram(b, 'a | First\nb | Second\nc | Third\nd | Fourth\ne | Fifth', { near: 'one', title: 'Five ways this could go wrong' }))
+  const cards = ['a', 'b', 'c', 'd', 'e'].map(at)
+  assert.equal(new Set(cards.map((c) => c.x)).size, 1)
+  const heading = b.snap.doc.items.find((i) => i.type === 'text')!.id
+  assert.deepEqual(mouths(b.snap.doc, [heading, 'a', 'b', 'c', 'd', 'e']), [heading])
+  const title = b.snap.doc.items.find((i) => i.type === 'text')!
+  assert.ok(Math.max(...[...cards, title].map((c) => c.x + c.w)) <= at('two').x)
+})
+
+test('of two workers above each other, neither puts its result under the other', async () => {
+  const b = canvas()
+  await agentOf.run('x', () => diagram(b, 'a: Rewrite (worker)\nup: Write a poster (worker)\nlow: Write a post (worker)\na > up\na > low'))
+  const [up, low] = ['up', 'low'].map((id) => box(b, id)).sort((p, q) => p.y - q.y)
+  for (const w of [low, up]) b.apply([{ op: 'add', item: { type: 'note', id: `${w.id}-made`, text: 'Made' }, near: w.id }], 'agent')
+  for (const w of [low, up]) assert.ok(box(b, `${w.id}-made`).x >= w.x + w.w)
+})
+
+test('a section under a worker stays out of the way of the next one', async () => {
+  const b = canvas()
+  const at = await chain(b)
+  await agentOf.run('x', () => diagram(b, 'group Problems (red): a, b\na | First\nb | Second', { near: 'one' }))
+  await agentOf.run('x', () => diagram(b, 'c | Third', { near: 'two' }))
+  const s = b.snap.doc.items.find((i) => i.type === 'section')!
+  assert.equal(middle(s), middle(at('one')))
+  assert.ok(inside(s, at('a')) && inside(s, at('b')))
+  assert.ok(at('c').y < at('two').y + at('two').h + 120, 'the next result had to go far down')
+})
+
+test('a result goes further down before it goes past other workers', async () => {
+  const b = canvas()
+  const at = await chain(b)
+  b.apply([{ op: 'add', item: { type: 'note', id: 'wide', text: 'In the way', x: at('one').x, y: at('one').y + 200, w: 700, h: 400 } }], 'user')
+  await agentOf.run('x', () => diagram(b, 'a | First', { near: 'two' }))
+  assert.ok(middle(at('a')) < at('two').x + at('two').w && at('a').y >= at('wide').y + 400)
+})
+
+test('an arrow that skips a worker does not run behind it', async () => {
+  const b = canvas()
+  const at = await chain(b)
+  const a = b.snap.doc.arrows.find((a) => a.from === 'idea' && a.to === 'two')!
+  const { pts } = route(a, at)!
+  const one = at('one')
+  assert.ok(!pts.some((p) => p.x > one.x && p.x < one.x + one.w && p.y > one.y && p.y < one.y + one.h))
+  // One with a free way is left as it is.
+  assert.equal(b.snap.doc.arrows.find((a) => a.from === 'one')!.fromSide, undefined)
+})
+
+test('the chat knows how workers run, and only when there are some', async () => {
+  const b = canvas()
+  const told = async () => {
+    const r = chat.ask(b, { text: 'hi' }, port) as { chat: string }
+    await idle(b)
+    return fs.readFileSync(path.join(process.env.SKITTER_FAKE_DIR!, `claude-${b.side.chats.find((c) => c.id === r.chat)!.session}.json`), 'utf8')
+  }
+  assert.doesNotMatch(await told(), /Workers:/)
+  await chain(b)
+  assert.match(await told(), /Workers: one \(made nothing yet\).*Only the user can run one/)
 })

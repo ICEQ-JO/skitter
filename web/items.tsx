@@ -9,7 +9,7 @@ import { Ink, Shape } from './shapes.tsx'
 import { framePage, PACK } from './sent.ts'
 import { fileUrl, SHOT } from './util.ts'
 import { lone, seconds } from '../src/wiki.ts'
-import { hasLinks, Pdf, rich, TextFile, useSpot, Video } from './docs.tsx'
+import { hasLinks, Pdf, Picture, rich, TextFile, useSpot, Video } from './docs.tsx'
 import { Suggest } from './suggest.tsx'
 import { TableView } from './table.tsx'
 import { useTyping } from './typing.ts'
@@ -240,16 +240,17 @@ function Body({ item, where, v, held, away, got, wired, editing, awake, onDone }
   const src = item.src ?? ''
   switch (item.type) {
     // Without a name, so the canvas around it does not take it for one of its own.
-    case 'html': return shown ? <iframe key={v} {...(PACK ? { srcDoc: framePage(where.canvas, item.id) } : { src: `/frame/${where.project}/${where.canvas}/${item.id}?v=${v}` })} title={item.title || item.id} sandbox="allow-scripts" tabIndex={-1} /> : <Frame item={item} where={where} v={v} held={held} away={away} />
+    case 'html': return shown ? <iframe key={v + JSON.stringify(item.tune ?? '')} {...(PACK ? { srcDoc: framePage(where.canvas, item.id) } : { src: `/frame/${where.project}/${where.canvas}/${item.id}?v=${v}` })} title={item.title || item.id} sandbox="allow-scripts" tabIndex={-1} /> : <Frame item={item} where={where} v={v} held={held} away={away} />
     case 'ink': return <Ink i={item} />
     case 'table': return <TableView item={item} where={where} editing={editing} wired={wired} />
     case 'section': return null
     case 'shape':
     case 'note':
     case 'text': return <Words item={item} where={where} got={got} editing={editing} onDone={onDone} />
-    case 'image': return <img className="media" src={fileUrl(where, src)} alt={item.title} draggable={false} referrerPolicy="no-referrer" />
-    case 'video': return <Video id={item.id} src={fileUrl(where, src)} />
-    case 'audio': return <Video id={item.id} src={fileUrl(where, src)} audio />
+    // A piece taken out of something else says where from, and leads back there.
+    case 'image': return <><Picture src={fileUrl(where, src)} title={item.title} />{item.text && <div className="came-from">{rich(item.text)}</div>}</>
+    case 'video': return <Video id={item.id} src={fileUrl(where, src)} title={item.title} />
+    case 'audio': return <Video id={item.id} src={fileUrl(where, src)} title={item.title} audio />
     case 'pdf': return <Pdf id={item.id} url={fileUrl(where, src)} width={item.w} />
     case 'docx': return PACK ? <a className="filecard" href={fileUrl(where, src)} download={item.title}><FileText aria-hidden /> {item.title}</a> : <Docx url={fileUrl(where, src)} title={item.title} />
     case 'web': return <Web item={item} where={where} live={live} />
@@ -301,7 +302,7 @@ export const ItemView = memo(function ItemView({ item, where, v, held = false, g
   const holds = !shown && !PACK && !SHOT && !!item.inner
   const color = item.color || (item.type === 'note' ? 'yellow' : item.type === 'section' ? 'gray' : 'ink')
   return (
-    <div ref={ref} className={`item is-${item.type} ${cls} ${inside ? 'inside' : ''}`} data-id={shown ? undefined : item.id} style={{ left: item.x, top: item.y, width: item.w, height: item.h, '--c': `var(--c-${color})`, '--n': n } as React.CSSProperties}>
+    <div ref={ref} className={`item is-${item.type} ${cls} ${inside ? 'inside' : ''} ${holds || (!shown && item.view) ? 'holds' : ''}`} data-id={shown ? undefined : item.id} style={{ left: item.x, top: item.y, width: item.w, height: item.h, '--c': `var(--c-${color})`, '--n': n } as React.CSSProperties}>
       {(!light || item.type === 'section') && <Tag item={item} editing={editing && item.type === 'section'} onDone={(t, was) => onDone(item.id, 'title', t, was)} />}
       {item.type === 'section' && ['t', 'r', 'b', 'l'].map((s) => <i key={s} className={`edge ${s}`} />)}
       <div className="body">{(near || light || wired) && <Body item={item} where={where} v={v} held={held} away={away} got={got} wired={!!wired} editing={editing} awake={awake} onDone={(t, was) => onDone(item.id, 'text', t, was)} />}{holds && <Inside item={item} where={where} draw={still} />}{shown && item.inner && <Held where={where} canvas={item.inner} />}</div>

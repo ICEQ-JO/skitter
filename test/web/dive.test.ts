@@ -67,7 +67,7 @@ async function visit(hash: string, { width = 1280, height = 800, motion = false 
 }
 const where = (page: Page) => page.evaluate(() => location.hash.slice(1))
 const crumbs = (page: Page) => page.$$eval('.crumbs button', (b) => b.map((x) => x.textContent))
-const zoom = (page: Page) => page.$eval('.world', (w) => new DOMMatrix(getComputedStyle(w).transform).a)
+const zoom = (page: Page) => page.$eval('.pan', (w) => new DOMMatrix(getComputedStyle(w).transform).a)
 const middle = async (page: Page, sel: string) => {
   const b = (await (await page.waitForSelector(sel))!.boundingBox())!
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 }

@@ -107,7 +107,9 @@ test('an agent finds, reads by a short name and gets ready-made asks over MCP', 
   assert.ok((tools.find((x) => x.name === 'write')!.inputSchema as any).properties.items.items.properties.color.enum.includes('green'))
 
   const { prompts } = await client.listPrompts()
-  assert.deepEqual(prompts.map((p) => p.name), ['explain', 'plan', 'review', 'notes'])
+  assert.deepEqual(prompts.map((p) => p.name), ['explain', 'plan', 'review', 'notes', 'map', 'update-map'])
+  const map = (await client.getPrompt({ name: 'map', arguments: {} })).messages[0].content as { text: string }
+  assert.match(map.text, /^Map the code of this repo on a Skitter canvas/)
   const got = await client.getPrompt({ name: 'explain', arguments: { topic: 'how DNS works' } })
   assert.match((got.messages[0].content as { text: string }).text, /^Explain how DNS works on a Skitter canvas/)
 })

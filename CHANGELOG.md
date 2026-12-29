@@ -2,6 +2,26 @@
 
 What people will notice in each version. The newest is first.
 
+## 0.11.0, 30 December 2026
+
+- **What a worker makes stays with it.** It used to land past all the workers after it. Now it goes under its worker when the next one stands beside it.
+- **The button says what it runs.** "Run 3" is now **Run all 3**, or **Run both** for two. One press on the last worker is enough.
+- **Arrows in a new diagram go around the boxes on their way**, not behind them.
+- **The chat knows how workers run**, and how each of yours stands. Ask it why one made nothing.
+- **Knobs** for a screen: slide its spacing, corners and text size, pick its colors, or see it as a sketch or wireframe. No agent needed, the code stays as it is, and undo takes it back.
+- **Map a repo.** The home page has a new button that gives you a message for your own agent. It draws your code as a map you can zoom into, with boxes that open the code. Ask for an update later and it marks what is new, changed or gone, and leaves your own changes alone. Agents that show ready-made asks have `map` and `update-map`.
+- **Play.** Join screens with arrows and press **Play** to click through them like a real app. A button follows the arrow labelled like it. What you type on one screen can show on the next. Boxes and drawings in sections work too: click a shape to follow its arrow.
+- **Gallery.** Open Add, then Gallery, and press Use in Skitter. The drawing lands on the canvas you have open.
+- **More diagrams.** The first line can be sequence, timeline, mind, er, gantt, funnel or 2x2. They are still shapes and arrows you can move.
+- **Stress wall.** Select a screen and press the button to see it beside itself as a phone and a tablet, dark, light, empty, loading, error, with very long text and right to left. They are live, follow your changes, and one undo takes them away. Empty, loading and error need a screen that has those states. A screen without one says so.
+- Moving and zooming a full canvas is smoother, and there is less of a hitch when a zoom ends. Far out, the fine lines of hatched shapes show as a tint.
+- A picture, video or sound that cannot be loaded says so. A dropped video takes its own shape. PDF pages stay sharp when you zoom in. A video you scroll away from pauses.
+- Pin a note to a moment of a video or sound, or to a page of a PDF. Select it and press **Note at 0:42** or **Note on page 3**. The note's link takes you back there, and the moments with notes show as small buttons.
+- Take a piece out: **Save frame** from a video, **Cut out** a part of a picture, or mark words in a PDF and press **Quote**. Each piece links back to where it came from.
+- Select two videos or two pictures and press **Compare** to see them side by side, playing or zooming together.
+- Arrow keys coast across a canvas, and Space plus an arrow moves you while something stays selected. The bar names the place you are in. Find lists other canvases and the way home. The map and the first-page search take the arrow keys.
+- The chat opens and closes without the canvas jumping. Press / to open it and Esc to close it. You can scroll up while a reply is still coming. Menus and dialogs close the same way they open.
+
 ## 0.10.1, 29 December 2026
 
 - **Run** on a worker works with the mouse. In 0.10.0 something invisible lay over it, and pressing it did nothing.

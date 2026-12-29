@@ -74,7 +74,7 @@ Other agents need the same command, `node /path/to/skitter/src/mcp.ts`. **Connec
 
 An agent can name a canvas without its project, such as `servers`, when only one canvas is called that.
 
-Agents like Claude Code also show ready-made asks as slash commands: `explain` a topic, `plan` a goal, `review` a canvas and pin questions on it, and organise `notes`. In Claude Code they are `/mcp__skitter__explain` and so on. The chat in Skitter does not have them.
+Agents like Claude Code also show ready-made asks as slash commands: `explain` a topic, `plan` a goal, `review` a canvas and pin questions on it, organise `notes`, `map` a repo and `update-map` after the code has changed. In Claude Code they are `/mcp__skitter__explain` and so on. The chat in Skitter does not have them.
 
 If you edit something the agent has not seen yet, its edit is refused and it is told what you changed.
 
@@ -104,6 +104,42 @@ db: Postgres (cylinder, blue)
 group Your servers (gray): app, hit, db
 app > hit
 hit > db: no (dashed red)
+```
+
+The first line can name the kind. Each line under it is one step. `timeline down` stacks the moments. `mind Canvas` puts the center on the first line.
+
+```
+sequence
+You (person) > App: asks
+App > You: shows
+
+timeline
+Idea | Write it down
+Share | Send one file
+
+mind
+Canvas
+  Shapes
+  Frames
+
+er
+Note | title, words
+Tag | name
+Note > Tag: has
+
+gantt
+Write
+Review after Write
+
+funnel
+See it
+Try it
+Keep it
+
+2x2
+Value | Effort
+Do now | Plan it
+Let it go | Think again
 ```
 
 Paste a Mermaid flowchart on the canvas and it becomes shapes and arrows too. To take one out, select shapes and choose **Copy as Mermaid** in their menu; colors and places are not kept.
@@ -152,14 +188,14 @@ A worker is a box with a job in plain words. Press **W**, or pick **Worker** und
 
 1. Write what it should do: "Pull out the 5 key ideas", "Turn this into a slide", "Find what is missing".
 2. Point arrows at it, from notes, PDFs, pictures, sections, frames or other workers. With things selected, **W** draws the arrows for you. A worker knows only what its arrows bring, so you can see on the canvas what it works from. A word on an arrow says what that thing is for.
-3. Press **Run**. What it makes appears beside it.
+3. Press **Run**. What it makes appears beside it, or under it when the next worker stands there.
 
-- Point one worker at another to make a chain. Run the last one, and the ones before it that are not up to date go first. The button says how many that are. "Run it and what comes after" is in its menu.
+- Point one worker at another to make a chain. Run the last one, and the ones before it that are not up to date go first. So one press on the last is enough, and its button says how many go: **Run all 3**. "Run it and what comes after" is in its menu.
 - When something it worked from changes, it says **Something changed since**. Nothing runs by itself, because each run uses your tokens. Run again brings what it made up to date, and keeps what you changed in it.
 - **Run it 3 ways** puts three answers side by side, to keep one.
 - Click the line beside Run to see how it went and go on talking about it. "Take back its last run" undoes only that.
 - It can add things and change what it made itself. The rest of your canvas is safe from it.
-- Agents can draw workers for you. Only you can start them.
+- Agents can draw workers for you. Only you can start them. The chat knows how each one stands, so ask it when something is not clear.
 - It uses the agent and model that are picked in the chat.
 
 ## Notes
@@ -181,6 +217,8 @@ Notes made before this stay plain words, so they look as they did. One becomes M
 ## Linking
 
 Type `[[` in a note, box or heading and pick from the list. What is on this canvas comes first and lights up as you move through the list. Under it are your other canvases, each with what is on it. `[[Name]]` links to that item, section or canvas. Add `#p3` for a PDF page or `#1:30` for a moment in a video, or write `[[Name|words to show]]`. It works in Markdown files and frames too, and frames can use `data-link="Name"` on a button.
+
+Select a video, sound or PDF and press **Note at 0:42** or **Note on page 3** to get a note with that link already in it. To take a piece out, press **Save frame** on a video, **Cut out** on a picture, or mark words in a PDF and press **Quote**. Select two videos or two pictures and press **Compare** to see them side by side, moving together.
 
 A heading or note that is only a link becomes a card, with a small picture of what it leads to. Click it to select it, and once more to go there. **Words** above it turns it back into plain words, **Card** does the opposite, and Enter lets you change the text.
 
@@ -205,6 +243,22 @@ Press `F` to follow a link. `#project/canvas/item` in the address bar leads stra
 Draw a screen roughly: boxes, pen strokes, notes or a picture. Select it and press **Make it real**. It shows for pen strokes, or two or more shapes.
 
 A picture of the sketch and a short message go to the chat, where you can go on talking. The agent makes a working screen beside the sketch, with an arrow to it. Notes and marks next to the sketch are read as instructions. To change that screen, select it with your new notes or strokes and press **Make it real** again. It needs Claude Code, Codex or OpenCode on this computer.
+
+## Knobs
+
+Select a screen and press **Knobs** to tune it by hand. Sliders change its spacing, corners and text size as you drag, and you can pick its background, surface, text and accent colors. At the top, switch between **Sketch**, **Wireframe** and **Finished**. All of it changes only this screen. Its code and the project look stay as they are, and undo takes each change back.
+
+Sketch and wireframe are drawn over the finished screen: grey boxes, plain or hand-drawn lines and crossed boxes for pictures. They keep the layout. They do not redraw charts or what is painted on a canvas element. Colors reach only what uses the look's colors.
+
+## Stress wall
+
+Select a screen (a frame) and press **Stress wall**. A section beside it shows the same screen nine ways: phone (390 wide), tablet (820 wide), dark, light, empty, loading, error, very long text, and right to left with made-up Arabic words. Every one is live and shows your changes to the screen. To change something, change the screen itself. One undo removes the wall. Agents can ask for it too, with `edit`.
+
+Dark and light are what the screen's own code does when asked. Empty, loading and error cannot be made up from outside, so a screen has to have them: Skitter sets `data-state="empty"`, `"loading"` or `"error"` on `<html>`, and the screen styles it or reads it. A copy that has nothing to show for it says so.
+
+```css
+html[data-state=empty] .list { display: none }
+```
 
 ## A canvas inside a box
 
@@ -254,6 +308,16 @@ Press `?` in the app for all of them. The ones worth learning first:
 - Drag a dot on any side to connect. Drop it on empty space to make a new box there.
 - `N` note, `J` today's note, `Shift+Enter` opens a note as a page.
 - `0` shows everything, `Shift+P` presents (see [Presenting](#presenting)), `/` goes to the chat, `C` marks something for the agent.
+
+### Play
+
+Join screens with arrows, select the first one and press **Play**. It fills the window, and pressing a button goes where the arrow leads. **Back** (or `Alt` + left arrow) goes back, `Esc` stops.
+
+- A screen is a frame, a picture, or a section you drew boxes in. In a section, click a shape to follow its arrow.
+- A button follows the arrow whose label is the same as its words, such as **Sign in**. Without one, it follows the arrow to the screen with that name.
+- If a screen has just one arrow with no label, any button follows it.
+- In a frame, `data-go="Home"` on anything says where it goes, whatever it says.
+- What you type in a named field shows on the next screen through the arrow, as [values](#a-canvas-that-runs) do.
 
 ### Presenting
 
