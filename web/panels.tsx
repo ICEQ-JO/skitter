@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, Circle, Cloud, CornerDownRight, Cylinder, Diamond, FileUp, Frame, Hexagon, Link, Monitor, Presentation, Slash, Smartphone, Spline, Square, SquareRoundCorner, Triangle, UserRound, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowRight, ChevronLeft, ChevronRight, Circle, Cloud, CornerDownRight, Cylinder, Diamond, FileUp, Hexagon, Link, Monitor, Presentation, Slash, Smartphone, Spline, Square, SquareRoundCorner, Triangle, UserRound, X } from 'lucide-react'
 import { COLORS, FILLS, type Arrow, type ArrowStyle, type Item, type ShapeKind } from '../src/types.ts'
 import { AddPicture } from './pictures.tsx'
 import { post, type Where } from './api.ts'
@@ -70,10 +70,16 @@ export function StyleBar({ kinds, look, set, open, setOpen }: { kinds: Set<strin
   )
 }
 
-export function InsertMenu({ onLink, onFiles, onFrame, onSection }: { onLink: (url: string) => void; onFiles: () => void; onFrame: (w: number, h: number, t: string) => void; onSection: () => void }) {
+/** Everything that can be put on a canvas or done to it with the pointer, by name. The rail only keeps what is used most. */
+export function InsertMenu({ onLink, onFiles, onFrame, onShape, tools }: { onLink: (url: string) => void; onFiles: () => void; onFrame: (w: number, h: number, t: string) => void; onShape: (k: ShapeKind) => void; tools: { name: string; keys: string; icon: ReactNode; on: boolean; run: () => void }[] }) {
   const [bad, setBad] = useState(false)
   return (
-    <div className="ui popover insert">
+    <div className="ui popover insert" role="dialog" aria-label="Add">
+      <h3>Shapes</h3>
+      <div className="add-shapes">{SHAPE_ICONS.map(([k, label, icon]) => <button key={k} onClick={() => onShape(k)}>{icon}{label}</button>)}</div>
+      <h3>Tools</h3>
+      <div className="add-tools">{tools.map((t) => <button key={t.name} aria-pressed={t.on} onClick={t.run}>{t.icon}{t.name}<kbd>{t.keys}</kbd></button>)}</div>
+      <h3>From somewhere else</h3>
       <form onSubmit={(e) => {
         e.preventDefault()
         const v = (new FormData(e.currentTarget).get('url') as string).trim()
@@ -84,25 +90,34 @@ export function InsertMenu({ onLink, onFiles, onFrame, onSection }: { onLink: (u
       </form>
       <p className={bad ? 'bad' : ''}>{bad ? 'That is not a web address. It should look like youtube.com/watch…' : 'YouTube, X, LinkedIn posts, Figma, Spotify, Google Docs, or any page'}</p>
       <button onClick={onFiles}><FileUp />Upload files<span>PDF, Word, slides, images, video</span></button>
-      <hr />
-      <button onClick={onSection}><Frame />Section<span>Groups things and becomes a slide</span></button>
-      <button onClick={() => onFrame(1280, 720, 'New slide')}><Presentation />Slide<span>1280 × 720</span></button>
-      <button onClick={() => onFrame(390, 844, 'New screen')}><Smartphone />Phone screen<span>390 × 844</span></button>
-      <button onClick={() => onFrame(1440, 900, 'New page')}><Monitor />Desktop page<span>1440 × 900</span></button>
+      <h3>Empty frames</h3>
+      <div className="add-shapes">
+        <button title="1280 × 720" onClick={() => onFrame(1280, 720, 'New slide')}><Presentation />Slide</button>
+        <button title="390 × 844" onClick={() => onFrame(390, 844, 'New screen')}><Smartphone />Phone</button>
+        <button title="1440 × 900" onClick={() => onFrame(1440, 900, 'New page')}><Monitor />Desktop</button>
+      </div>
     </div>
   )
 }
 
-export type Action = { name: string; keys?: string; run: () => void; off?: boolean; line?: boolean; group?: string }
+export type Action = { name: string; keys?: string; run: () => void; off?: boolean; line?: boolean; group?: string; more?: Action[] }
+/** Several actions behind one line, so a menu can be read at a glance. */
+export const nest = (name: string, more: Action[], line?: boolean): Action => ({ name, more, line, off: more.every((a) => a.off), run: () => {} })
+/** The same without the lines in between, for a search. */
+export const flat = (list: Action[]): Action[] => list.flatMap((a) => (a.more ? flat(a.more) : [a]))
 
 export function Menu({ at, actions, onClose }: { at: { x: number; y: number }; actions: Action[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
+  const [into, setInto] = useState<Action | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current!
+    const [w, h] = [el.offsetWidth, el.offsetHeight] // its size without the small move it comes in with
+    el.style.left = `${Math.max(8, Math.min(at.x, innerWidth - w - 8))}px`
+    el.style.top = `${Math.max(8, Math.min(at.y, innerHeight - h - 8))}px`
+    el.querySelector<HTMLElement>('button:not(:disabled):not(.back)')?.focus({ preventScroll: true })
+  }, [into])
   useEffect(() => {
     const el = ref.current!
-    const r = el.getBoundingClientRect()
-    el.style.left = `${Math.max(8, Math.min(at.x, innerWidth - r.width - 8))}px`
-    el.style.top = `${Math.max(8, Math.min(at.y, innerHeight - r.height - 8))}px`
-    el.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true })
     const away = (e: Event) => !el.contains(e.target as Node) && onClose()
     addEventListener('pointerdown', away, true)
     addEventListener('wheel', onClose, { once: true })
@@ -115,11 +130,14 @@ export function Menu({ at, actions, onClose }: { at: { x: number; y: number }; a
         const n = all.indexOf(document.activeElement as HTMLButtonElement)
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') all[(n + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
         else if (e.key === 'Escape') onClose()
+        else if (e.key === 'ArrowLeft' && into) setInto(null)
+        else if (e.key === 'ArrowRight' && !into && actions.find((a) => a.name === (document.activeElement as HTMLElement)?.dataset.name)?.more) (document.activeElement as HTMLElement).click()
         else return
         e.preventDefault()
         e.stopPropagation()
       }}>
-      {actions.map((a) => <button key={a.name} role="menuitem" className={a.line ? 'line' : ''} disabled={a.off} onClick={() => (onClose(), a.run())}>{a.name}{a.keys && <kbd>{a.keys}</kbd>}</button>)}
+      {into && <button className="back" role="menuitem" onClick={() => setInto(null)}><ChevronLeft />{into.name}</button>}
+      {(into?.more ?? actions).map((a) => <button key={a.name} data-name={a.name} role="menuitem" aria-haspopup={a.more ? 'menu' : undefined} className={a.line ? 'line' : ''} disabled={a.off} onClick={() => (a.more ? setInto(a) : (onClose(), a.run()))}>{a.name}{a.more ? <ChevronRight /> : a.keys && <kbd>{a.keys}</kbd>}</button>)}
     </div>
   )
 }

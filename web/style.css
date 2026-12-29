@@ -372,13 +372,16 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .top.left button svg { width: 15px; color: var(--soft); }
 .top.right { right: calc(12px + var(--wr)); }
 .tools { top: 64px; bottom: 64px; left: 12px; height: fit-content; margin: auto 0; flex-direction: column; z-index: 6; }
-@media (max-height: 800px) { .tools .icon, .insert-button { min-height: 30px !important; } }
-.tools .icon { min-height: 34px; }
-.tools .gap { margin: 9px 0 0 !important; }
-.tools .gap::before { left: 9px; right: 9px; top: -5px; bottom: auto; width: auto; height: 1px; }
+.tool { flex-direction: column; justify-content: center; gap: 3px; width: 52px; min-height: 48px; padding: 0; color: var(--soft); }
+.tool svg { color: var(--ink); }
+.tool small { font-size: 11px; font-weight: 500; line-height: 1; }
+.tool[aria-pressed='true'], .tool[aria-expanded='true'] { color: var(--hot-text); }
+.tool:is([aria-pressed='true'], [aria-expanded='true']) svg { color: inherit; }
+.tool.add { margin-top: 9px; }
+.tool.add::before { content: ''; position: absolute; left: 9px; right: 9px; top: -5px; height: 1px; background: var(--line); }
+@media (max-height: 620px) { .tool { min-height: 40px; } .tool small { display: none; } }
 .gap { margin-left: 9px !important; position: relative; }
 .gap::before { content: ''; position: absolute; left: -6px; top: 9px; bottom: 9px; width: 1px; background: var(--line); }
-.insert-button { width: 36px; padding: 0 !important; justify-content: center; font-size: 0 !important; gap: 0 !important; margin-top: 5px; background: var(--raise); font-weight: 550; }
 .tools [data-tip]:is(:hover, :focus-visible)::after { bottom: auto; top: 50%; left: calc(100% + 12px); translate: 0 -50%; }
 .zoom { bottom: 12px; left: 12px; }
 .pct { min-width: 50px; justify-content: center; padding: 0; font-variant-numeric: tabular-nums; }
@@ -454,8 +457,14 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .crew li small { color: var(--soft); font-size: 13px; }
 .crew li b.busy::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--hot); }
 .name-pop { left: 12px; top: 64px; width: 300px; }
-.shapes { top: calc(100% + 10px); animation-name: drop; left: 50%; translate: -50% 0; --from: -50%; display: grid; grid-template-columns: repeat(3, auto); gap: 4px; }
 .insert { top: calc(100% + 10px); animation-name: drop; right: 0; width: min(400px, calc(100vw - 24px)); display: flex; flex-direction: column; }
+.insert { max-height: min(640px, calc(100cqh - 24px)); overflow: auto; }
+.insert h3 { padding: 10px 6px 5px; font-size: 13px; font-weight: 550; color: var(--soft); }
+.insert h3:first-child { padding-top: 2px; }
+.add-shapes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.add-tools { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px; }
+.insert :is(.add-shapes, .add-tools) button { justify-content: flex-start; padding: 0 9px; min-width: 0; }
+.insert kbd { margin-left: auto; }
 .insert form { position: relative; display: flex; gap: 6px; }
 .insert form svg { position: absolute; left: 11px; top: 10px; width: 16px; height: 16px; color: var(--soft); }
 .insert input { flex: 1; padding-left: 34px; }
@@ -483,6 +492,8 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .menu { position: fixed; z-index: 40; min-width: 216px; max-width: 320px; max-height: calc(100vh - 16px); overflow: auto; padding: 5px; display: flex; flex-direction: column; background: var(--panel); border-radius: var(--r); box-shadow: var(--float); animation: rise 0.14s var(--out); }
 .menu button { min-height: 32px; justify-content: space-between; gap: 28px; padding: 0 10px; border-radius: 3px; }
 .menu button:focus { outline: none; background: var(--raise); }
+.menu button svg { width: 15px; color: var(--soft); }
+.menu .back { justify-content: flex-start; gap: 6px; color: var(--soft); }
 .menu .line { margin-top: 11px; position: relative; }
 .menu .line::before { content: ''; position: absolute; inset: -6px 5px auto; height: 1px; background: var(--line); }
 .menu .line:first-child { margin-top: 0; } .menu .line:first-child::before { display: none; }
@@ -522,9 +533,10 @@ dialog::backdrop { color: light-dark(#1a202466, #000b); background: var(--half) 
 .draw-hint { position: absolute; display: flex; font: 450 18px/1.2 var(--hand); color: var(--ink); }
 .draw-hint span { align-self: center; padding: 3px 8px; border-radius: 6px; background: var(--canvas); }
 .draw-hint svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.draw-hint { top: calc(50% - 178px); left: 62px; }
+.draw-hint { top: calc(50% - 130px); left: 78px; }
 .draw-hint svg { width: 40px; margin: 0 4px 0 0; rotate: -90deg; }
-.draw-hint span { align-self: flex-end; }
+.draw-hint span { align-self: flex-end; max-width: 7em; }
+@container stage (max-width: 1240px) { .draw-hint { display: none; } }
 
 /* ---------- while an agent draws ---------- */
 .sketches { display: contents; }
@@ -935,16 +947,22 @@ p.trail, .trail summary { display: flex; align-items: center; gap: 7px; min-heig
 .compose .gap { flex: 1; }
 .compose > .icon { position: relative; color: var(--soft); }
 .compose > .icon[aria-pressed='true'] { color: var(--hot-text); }
+.dock .brain-now { min-width: 0; flex-shrink: 1; overflow: hidden; }
+.dock .brain-now span { overflow: hidden; text-overflow: ellipsis; }
+.word-tool { flex: none; min-height: 32px; padding: 0 9px; gap: 6px; font-size: 13px; color: var(--soft); }
+.word-tool svg { width: 16px; }
+/* In the bar they show up by name as soon as you go there to write. */
+.bar-chat .composer:not(:focus-within):has(textarea:placeholder-shown) .word-tool:not([aria-pressed='true']) { display: none; }
 .compose .live { position: absolute; right: 6px; top: 6px; }
 /* In the bar everything is on one line, until there is something to read back. */
 .bar-chat .composer { flex-direction: row; flex-wrap: wrap; align-items: flex-end; }
 .bar-chat .composer > * { flex: 1 0 100%; }
 .bar-chat .composer > textarea { flex: 1 1 0; width: auto; max-height: min(96px, 12vh); margin: 5px 0 5px; padding-left: 14px; white-space: nowrap; overflow: hidden auto; }
-.bar-chat .composer > textarea:not(:placeholder-shown) { flex: 1 0 100%; white-space: pre-wrap; margin-bottom: 0; }
+.bar-chat .composer:focus-within > textarea, .bar-chat .composer > textarea:not(:placeholder-shown) { flex: 1 0 100%; white-space: pre-wrap; margin-bottom: 0; }
 .bar-chat .composer > .compose { flex: none; margin-left: auto; }
-.bar-chat .composer:has(textarea:not(:placeholder-shown)) > .compose { flex: 1 0 100%; }
+.bar-chat .composer:is(:focus-within, :has(textarea:not(:placeholder-shown))) > .compose { flex: 1 0 100%; }
 .bar-chat .compose .gap { flex: 0; }
-.bar-chat .composer:has(textarea:not(:placeholder-shown)) .gap { flex: 1; }
+.bar-chat .composer:is(:focus-within, :has(textarea:not(:placeholder-shown))) .gap { flex: 1; }
 .full svg { fill: none; stroke: var(--line); stroke-width: 3; rotate: -90deg; }
 .full svg circle + circle { stroke: var(--hot); }
 .stop, .send { width: 36px; padding: 0; justify-content: center; flex: none; }
@@ -1094,7 +1112,7 @@ p.trail, .trail summary { display: flex; align-items: center; gap: 7px; min-heig
 .edges button:hover:not(:disabled) { background: var(--panel); color: var(--ink); }
 .edges span { overflow: hidden; text-overflow: ellipsis; }
 .edges i { flex: none; width: 14px; height: 14px; rotate: var(--turn); color: var(--hot); background: var(--half) 0 0 / 4px 4px, linear-gradient(currentColor, currentColor) 100% 50% / 6px 100% no-repeat; clip-path: polygon(0 12%, 100% 50%, 0 88%); }
-.map { position: absolute; left: 68px; top: 68px; bottom: 68px; width: 280px; display: flex; flex-direction: column; background: var(--panel); border-radius: var(--r); box-shadow: var(--float); z-index: 5; animation: fromleft 0.2s var(--out); }
+.map { position: absolute; left: 84px; top: 68px; bottom: 68px; width: 280px; display: flex; flex-direction: column; background: var(--panel); border-radius: var(--r); box-shadow: var(--float); z-index: 5; animation: fromleft 0.2s var(--out); }
 @keyframes fromleft { from { opacity: 0; translate: -12px 0; } }
 .map header { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 2px 14px; }
 .map h2 { font: 400 24px/1 var(--pixel); letter-spacing: 0; }
@@ -1200,23 +1218,19 @@ p.trail, .trail summary { display: flex; align-items: center; gap: 7px; min-heig
 @container stage (max-width: 1160px) { .top.right span { display: none; } }
 @container stage (min-width: 761px) and (max-width: 1160px) { .top.left { max-width: 200px; } }
 @container stage (min-width: 761px) and (max-width: 860px) { .zoom button:nth-child(n+3) { display: none; } }
-@container stage (min-width: 761px) { .shapes, .insert { left: calc(100% + 10px); right: auto; top: 50%; translate: 0 -50%; animation-name: none; } }
+@container stage (min-width: 761px) { .insert { left: calc(100% + 10px); right: auto; top: 50%; translate: 0 -50%; animation-name: none; } }
 @container stage (max-width: 760px) {
   .p-facts { max-height: 34vh; }
   .top.left { max-width: calc(100cqw - 120px); }
   .help-button, .zoom button:nth-child(n+3), .draw-hint, .use-hint { display: none; }
-  .tools { flex-direction: row; margin: 0; top: auto; bottom: calc(var(--ask, 48px) + 20px); left: 12px; right: 12px; translate: 0; overflow-x: auto; scrollbar-width: none; }
+  .tools { flex-direction: row; justify-content: space-between; margin: 0; top: auto; bottom: calc(var(--ask, 48px) + 20px); left: 12px; right: 12px; }
+  .tool { flex: 1; width: auto; min-width: 0; }
+  .tool.add { margin: 0; } .tool.add::before { display: none; }
   .tools::before, .zoom::before { display: none; }
   .tools [data-tip]::after { display: none; }
-  .tools:has(.popover) { overflow: visible; }
-  .shapes, .insert { top: auto; bottom: calc(100% + 10px); left: 0; right: auto; translate: 0; animation-name: rise; }
-  .tools > :nth-child(-n+2) { order: -2; }
-  .tools > [data-key='C'] { order: -1; }
+  .insert { top: auto; bottom: calc(100% + 10px); left: 0; right: auto; translate: 0; animation-name: rise; }
   .zoom { bottom: calc(var(--ask, 48px) + 74px); }
   .where kbd { display: none; }
-  .tools .gap { margin: 0 0 0 9px !important; }
-  .tools .gap::before { left: -6px; right: auto; top: 9px; bottom: 9px; width: 1px; height: auto; }
-  .insert-button { margin-top: 0; }
   .bar.for-tool { top: 118px; }
   .bar { max-width: calc(100cqw - 16px); }
   .toast { bottom: calc(var(--ask, 48px) + 80px); }

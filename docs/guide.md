@@ -201,7 +201,7 @@ Open a project from the first page to see its canvases as chapters. Drag them in
 
 ### Sending a canvas
 
-Press Send on a canvas, or on a project for all of its chapters. You get one HTML file to mail, message or put on any website. It opens in a browser without Skitter: look around, use the frames, present. Nothing in it can be changed.
+Press Share on a canvas, or on a project for all of its chapters. You get one HTML file to mail, message or put on any website. It opens in a browser without Skitter: look around, use the frames, present. Nothing in it can be changed.
 
 - Your chats, your notes for agents and your marks are not in it. Everything else on the canvas is, so look at it before you send it.
 - YouTube plays on its own page, a Word file is a download, and websites and posts need the internet.

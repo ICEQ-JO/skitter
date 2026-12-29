@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Copy, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, Shapes, SquareRoundCorner, StickyNote, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow } from 'lucide-react'
+import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { areas, nameOf, spotOf } from '../src/areas.ts'
 import { beatsOf, pieces, withInner } from '../src/beats.ts'
@@ -42,7 +42,7 @@ import { Minimap } from './minimap.tsx'
 import { DRAWN, ItemView, plays, Sketch, sleeps, APP, isPage, opens, webview } from './items.tsx'
 import { Update } from './update.tsx'
 import { useUpdates } from './updates.ts'
-import { CodePanel, NotesPanel, Help, InsertMenu, lookOf, LookPanel, Menu, Palette, SHAPE_ICONS, StyleBar, type Action, type Look } from './panels.tsx'
+import { CodePanel, NotesPanel, Help, flat, InsertMenu, lookOf, LookPanel, Menu, nest, Palette, SHAPE_ICONS, StyleBar, type Action, type Look } from './panels.tsx'
 import { drags, hit, RATIO, usePointer, type Drag, type Tool } from './pointer.ts'
 import { addPicture } from './chat/pics.ts'
 import { draftKey } from './chat/store.ts'
@@ -51,11 +51,11 @@ import { MapPanel, placeAt, Signs, type Saved } from './places.tsx'
 import { ArrowLabel, ArrowView, inkPath } from './shapes.tsx'
 import { Edges, Navigator, step as stepHunt, type Hunt, type Stop } from './nav.tsx'
 import { setWheelZooms, wheelTo, wheelZooms } from './wheel.ts'
-import { cameFrom, flipTheme, isDark, keys, PICTURE, pretty, SHOT, type Say } from './util.ts'
+import { called, cameFrom, flipTheme, isDark, keys, PICTURE, pretty, SHOT, type Say } from './util.ts'
 
 type Pick = { id: string; el: string; text: string }
 type Clip = { where: Where; items: Item[]; arrows: Arrow[]; html: Record<string, string>; text: string }
-type Pop = 'insert' | 'notes' | 'shapes' | 'look' | 'rename' | 'canvas' | { code: string } | null
+type Pop = 'insert' | 'notes' | 'look' | 'rename' | 'canvas' | { code: string } | null
 
 const NAMES: Partial<Record<string, string>> = { rect: 'box', round: 'box', diamond: 'decision', cylinder: 'database', ink: 'drawing' }
 const OPPOSITE: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }
@@ -68,6 +68,8 @@ let clip: Clip | null = null
 
 /** How wide something must be on screen, in pixels, before a click puts it to use. */
 const USABLE = 200
+/** The smallest zoom at which the words on a card can still be read. */
+const READABLE = 0.6
 const HINTED = new Set(['youtube', 'embed', 'x', 'linkedin', 'pdf', 'docx'])
 
 export function Board({ where, info, open, refresh, say }: { where: Where; info: Info; open: (w: Where) => void; refresh: () => void; say: Say }) {
@@ -153,7 +155,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const room = innerWidth - (chatOn && innerWidth > 760 ? dockW : 0) // the canvas is narrower beside an open chat
   const small = room <= 760
   const glow = hunt?.ids ?? []
-  cam.inset = step !== null || SHOT ? { l: 0, t: 0, r: 0, b: 0 } : planning ? { l: 0, t: 136, r: 0, b: small ? 268 : 232 } : { l: small ? 0 : (mapOn ? 290 : 0) + 58, t: (small ? 116 : 68) + ((latest.current?.versions.length ?? 0) > 1 ? 46 : 0), r: linksOn && !small ? 330 : 0, b: small ? 124 : chatOn ? 60 : 84 }
+  cam.inset = step !== null || SHOT ? { l: 0, t: 0, r: 0, b: 0 } : planning ? { l: 0, t: 136, r: 0, b: small ? 268 : 232 } : { l: small ? 0 : (mapOn ? 290 : 0) + 72, t: (small ? 116 : 68) + ((latest.current?.versions.length ?? 0) > 1 ? 46 : 0), r: linksOn && !small ? 330 : 0, b: small ? 124 : chatOn ? 60 : 84 }
 
   useEffect(() => {
     const leave = () => settled.current()
@@ -195,7 +197,6 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   })
   const { lives, holes, moving: flowing } = wires.current
 
-  useEffect(() => void (document.title = `${pretty(home)} · Skitter`), [where])
 
   // ---------- messages from frames ----------
 
@@ -368,12 +369,20 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const end = cam.toScreen(0, r.y + r.h).y
     const [right, bottom] = [W - cam.inset.r - 8, H - cam.inset.b]
     let y = a.y - h - 32
-    const above = y >= 68
-    if (!above) y = end + 26
+    // Over what else is there it hides words, so it goes to the side where it covers less.
+    const left = Math.max(8, Math.min(a.x - w / 2, right - w))
+    const covers = (top: number) => (latest.current?.doc.items ?? []).reduce((sum, i) => {
+      if (i.type === 'section' || i.type === 'mark' || i.type === 'ink' || (i.x < r.x + r.w && i.x + i.w > r.x && i.y < r.y + r.h && i.y + i.h > r.y)) return sum
+      const p = cam.toScreen(i.x, i.y)
+      return sum + Math.max(0, Math.min(p.x + i.w * cam.k, left + w) - Math.max(p.x, left)) * Math.max(0, Math.min(p.y + i.h * cam.k, top + h) - Math.max(p.y, top))
+    }, 0)
+    const low = end + 26
+    const above = y >= 68 && !(low < bottom - h - 8 && covers(low) < covers(y))
+    if (!above) y = low
     y = Math.max(68, Math.min(y, bottom - h - 8))
     // Open away from the selection, so its new look stays in sight.
     el.dataset.open = above ? (y > 330 ? 'up' : 'down') : bottom - y > 380 ? 'down' : 'up'
-    el.style.transform = `translate(${Math.round(Math.max(8, Math.min(a.x - w / 2, right - w)))}px, ${Math.round(y)}px)`
+    el.style.transform = `translate(${Math.round(left)}px, ${Math.round(y)}px)`
   }, [cam])
   const ready = !!state
   useLayoutEffect(() => {
@@ -408,7 +417,15 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       if (!area) setSel([goal])
     }
     else if (last && r) cam.to(JSON.parse(last), true)
-    else if (r) cam.fly(r, SHOT ? 24 : 56, SHOT ? 2 : 1, true)
+    else if (r) {
+      cam.fly(r, SHOT ? 24 : 56, SHOT ? 2 : 1, true)
+      // All of it on a phone is too small to read. Begin where the canvas begins instead.
+      if (!SHOT && !PACK && small && cam.k < READABLE) {
+        const v = cam.view()
+        const [w, h] = [((v.w * cam.k) - 32) / READABLE, ((v.h * cam.k) - 32) / READABLE]
+        cam.fly({ x: r.x, y: r.y, w: Math.min(r.w, w), h: Math.min(r.h, h) }, 16, 1, true)
+      }
+    }
     else (cam.x = 0), (cam.y = 0), (cam.k = 1), cam.apply()
     const el = stage.current!
     const ro = new ResizeObserver(() => (cam.measure(), PICTURE ? cam.fly(PICTURE.at, 0, 8, true) : cam.apply(), redraw((x) => x + 1)))
@@ -469,6 +486,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   // ---------- places ----------
 
   const parts = useMemo(() => areas(all), [all])
+  const shownName = called(home, parts[0]?.name)
+  useEffect(() => void (document.title = `${shownName} · Skitter`), [shownName])
   const visit = (r: Rect) => cam.fly(r, r.w > 900 ? 40 : 120, 1.1)
   const jump = (n: number) => {
     const t = trail.current
@@ -1263,20 +1282,22 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const selection: Action[] = [
     { name: 'Edit text', keys: one?.type === 'html' ? undefined : 'Enter', off: !one || !EDITS.has(one.type), run: () => one && enter(one, 'edit') },
     { name: 'Ask the agent about this', keys: '/', run: ask },
-    { name: 'Copy as [[link]]', off: !one, run: () => one && void fetch(`/api/address?${new URLSearchParams({ project: where.project, canvas: where.canvas, id: one.id })}`).then((r) => r.json()).then((r) => r.link && navigator.clipboard.writeText(r.link)).then(() => say('Copied. Paste it in any note or box.'), () => say('Could not copy the link.')) },
+    { name: 'Leave a mark for the agent', keys: 'C', off: !one, run: () => one && setDraft({ x: one.x + one.w, y: one.y, w: 4, h: 4, on: one.id, text: '' }) },
     { name: 'What links to this', keys: 'B', off: !one, run: () => setLinksOn(true) },
-    { name: 'Mark this', keys: 'C', off: !one, run: () => one && setDraft({ x: one.x + one.w, y: one.y, w: 4, h: 4, on: one.id, text: '' }) },
     { name: 'Cut', keys: keys('Ctrl X'), line: true, run: () => copy(true) },
     { name: 'Copy', keys: keys('Ctrl C'), run: () => copy() },
     { name: 'Duplicate', keys: keys('Ctrl D'), run: () => duplicate() },
+    nest('Copy as', [
+    { name: 'Copy as [[link]]', off: !one, run: () => one && void fetch(`/api/address?${new URLSearchParams({ project: where.project, canvas: where.canvas, id: one.id })}`).then((r) => r.json()).then((r) => r.link && navigator.clipboard.writeText(r.link)).then(() => say('Copied. Paste it in any note or box.'), () => say('Could not copy the link.')) },
     ...(all.some((i) => sel.includes(i.id) && (i.type === 'shape' || i.type === 'section')) ? [{ name: 'Copy as Mermaid', run: copyMermaid }] : []),
     { name: 'Copy as picture', run: () => void asPicture('copy') },
     { name: 'Save as picture', run: () => void asPicture('save') },
-    { name: 'Bring to front', keys: ']', line: true, run: () => run({ op: 'order', ids: sel, to: 'front' }) },
+    ]),
+    nest('Arrange', [
+    { name: 'Bring to front', keys: ']', run: () => run({ op: 'order', ids: sel, to: 'front' }) },
     { name: 'Send to back', keys: '[', run: () => run({ op: 'order', ids: sel, to: 'back' }) },
     ...(sel.length > 1 ? [
-      { name: 'Group', keys: keys('Ctrl G'), line: true, run: group },
-      { name: 'Tidy up', run: tidy },
+      { name: 'Tidy up', line: true, run: tidy },
       { name: 'Align left', run: () => align((_, b) => ({ x: b.x })) },
       { name: 'Align center', run: () => align((i, b) => ({ x: Math.round(b.x + (b.w - i.w) / 2) })) },
       { name: 'Align right', run: () => align((i, b) => ({ x: Math.round(b.x + b.w - i.w) })) },
@@ -1286,6 +1307,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       { name: 'Space evenly across', off: picked().length < 3, run: () => even('x') },
       { name: 'Space evenly down', off: picked().length < 3, run: () => even('y') },
     ] : []),
+    ]),
+    ...(sel.length > 1 ? [{ name: 'Group', keys: keys('Ctrl G'), run: group }] : []),
     ...(all.some((i) => i.group && sel.includes(i.id)) ? [{ name: 'Ungroup', keys: keys('Ctrl Shift G'), run: ungroup }] : []),
     { name: 'Delete', keys: 'Del', line: true, run: () => remove() },
   ]
@@ -1304,7 +1327,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     { name: 'Zoom to selection', keys: 'Shift 2', off: !sel.length, run: () => fit(sel) },
     { name: 'Actual size', keys: 'Shift 0', run: () => cam.zoom(1 / cam.k) },
     { name: 'Present', keys: 'Shift P', off: !whole.length, run: present },
-    { name: 'Send', off: !all.length, run: () => setDialog('send') },
+    { name: 'Share', off: !all.length, run: () => setDialog('send') },
     ...(sel.length || PACK ? [] : [{ name: 'Copy the canvas as a picture', off: !all.length, run: () => void asPicture('copy') }, { name: 'Save the canvas as a picture', off: !all.length, run: () => void asPicture('save') }]),
     { name: 'Watch it being made', off: all.length < 2, run: () => watch() },
   ]
@@ -1315,22 +1338,27 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     ['text', 'Text', 'T', <Type />], ['note', 'Note', 'N', <StickyNote />], ['section', 'Section', 'S', <Frame />], ['eraser', 'Eraser', 'E', <Eraser />],
     ['mark', 'Mark something for the agent', 'C', <MapPin />],
   ]
+  // Six of them are always in sight. The others are under Add, and the one in use stands beside it.
+  const rail: [string, Tool][] = [['Select', 'select'], ['Box', 'shape'], ['Arrow', 'arrow'], ['Pen', 'pen'], ['Text', 'text'], ['Note', 'note']]
+  const rest = tools.filter(([t]) => !rail.some(([, r]) => r === t))
+  const inUse = rest.find(([t]) => t === tool)
   const watch = () => (leave(), setSel([]), setPop(null), setMade(0), fit())
   const boardMenu = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect()
     const others = info.tree.find((t) => t.project === where.project)?.canvases ?? []
     setMenu({ at: { x: r.left, y: r.bottom + 6 }, actions: [
-      ...others.filter((c) => c.name !== home).slice(0, 12).map((c): Action => ({ name: pretty(c.name), run: () => (location.hash = `${where.project}/${c.name}`) })),
+      ...others.filter((c) => c.name !== home).slice(0, 12).map((c): Action => ({ name: called(c.name, c.parts[0]?.name), run: () => (location.hash = `${where.project}/${c.name}`) })),
       { name: 'New canvas', line: others.length > 1, run: () => setPop('canvas') },
       { name: 'Rename this canvas', run: () => setPop('rename') },
       { name: 'Go back to the original', off: !state?.before, run: () => void (state?.before && useVersion(where, state.before.canvas, say, cam, true)) },
-      { name: follow ? 'Stop following the agent' : 'Follow the agent as it works', line: true, run: () => setFollow(!follow) },
-      { name: 'What agents remember', run: () => setPop('notes') },
+      { name: 'Link map', keys: 'Shift B', line: true, run: () => setDialog('linkmap') },
       { name: 'Watch it being made', off: all.length < 2, run: watch },
-      { name: 'Link map', keys: 'Shift B', run: () => setDialog('linkmap') },
-      wheelAction,
-      { name: 'Light or dark', run: flipTheme },
-      { name: 'Connect an agent', run: () => setDialog('connect') },
+      nest('Agents', [
+        { name: 'Connect an agent', run: () => setDialog('connect') },
+        { name: 'What agents remember', run: () => setPop('notes') },
+        { name: follow ? 'Stop following the agent' : 'Follow the agent as it works', run: () => setFollow(!follow) },
+      ], true),
+      nest('Settings', [{ name: 'Light or dark', run: flipTheme }, wheelAction]),
       { name: 'Keyboard shortcuts', keys: '?', run: () => setDialog('help') },
     ] })
   }
@@ -1347,7 +1375,9 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       { name: 'Add text here', run: () => addText(p) },
       { name: 'Add note here', run: () => add({ ...only(brush('note'), 'note'), type: 'note', id: nameFor('note', taken()), title: '', text: '', auto: true, x: Math.round(p.x), y: Math.round(p.y), w: 220, h: 140 }) },
       { name: 'Select all', keys: keys('Ctrl A'), line: true, off: !all.length, run: () => setSel([...all, ...doc!.arrows].map((i) => i.id)) },
-      ...views.filter((v) => v.name !== 'Zoom to selection'),
+      ...['Show everything', 'Present', 'Share'].flatMap((n) => views.find((v) => v.name === n) ?? []),
+      nest('Get around', views.filter((v) => /^(Go back|Find|Next|Previous|Map|Links|Link map|Save this|Actual)/.test(v.name)), true),
+      nest('More', views.filter((v) => /^(Make the|Copy the|Save the|Watch)/.test(v.name))),
     ] })
   }
   const menuRef = useRef((_: P) => {})
@@ -1670,6 +1700,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                   <><span>Click any text to change it</span><button onClick={leave}>Done</button></>
                 ) : (
                   <>
+                    {!!chosen.length && <><button onClick={ask}><MessageSquare />Ask</button><hr /></>}
                     {!!kinds.size && <><StyleBar kinds={kinds} look={lookOf(chosen.filter((i) => KNOWS[i.type]), lines)} set={setLook} open={part} setOpen={setPart} /><hr /></>}
                     {one?.type === 'html' && <><button onClick={() => enter(one, 'edit')}><Pencil />Edit text</button><button className="icon" title="Code" aria-label="Code" onClick={() => setPop({ code: one.id })}><Code /></button>{info.chat && <button title="Turn this into separate pieces" onClick={() => split(one)}><Ungroup />Split up</button>}</>}
                     {one && inside?.mode === 'use' && APP && isPage(one) && <><button className="icon" title="Back" aria-label="Back" onClick={() => webview(one.id)?.goBack()}><ArrowLeft /></button><button className="icon" title="Reload" aria-label="Reload" onClick={() => webview(one.id)?.reload()}><RotateCw /></button></>}
@@ -1686,8 +1717,6 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                     )}
                     {chosen.length > 1 && <><button onClick={tidy}><LayoutGrid />Tidy up</button><button className="icon" title="Group" aria-label="Group" onClick={group}><Group /></button></>}
                     {one && !!tiesOf(one.id).length && <button data-tip="Links" data-key="B" aria-label="Links" aria-pressed={linksOn} onClick={() => setLinksOn(!linksOn)}><Waypoints />{tiesOf(one.id).length}</button>}
-                    {!!chosen.length && <button onClick={ask}><MessageSquare />Ask</button>}
-                    {!!chosen.length && <button className="icon" title="Duplicate" aria-label="Duplicate" onClick={() => duplicate()}><Copy /></button>}
                     <button className="icon" title="Delete" aria-label="Delete" onClick={() => remove()}><Trash2 /></button>
                     <button className="icon" title="More" aria-label="More" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ at: { x: r.left, y: r.bottom + 6 }, actions: selection }) }}><Ellipsis /></button>
                   </>
@@ -1697,7 +1726,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
 
             <div className="ui top left">
               <a className="icon" href="#" title="All projects" aria-label="All projects"><House /></a>
-              <button onClick={boardMenu} aria-haspopup="menu"><span>{pretty(where.project)}</span><b>{pretty(home)}</b><ChevronDown /></button>
+              <button onClick={boardMenu} aria-haspopup="menu"><span>{pretty(where.project)}</span><b>{shownName}</b><ChevronDown /></button>
             </div>
             <Navigator parts={parts} items={all} here={here} trail={trail.current.list} at={trail.current.at} canBack={trail.current.at > 0 || cameFrom()} canForward={trail.current.at < trail.current.list.length - 1} onBack={() => jump(-1)} onForward={() => jump(1)} onStop={(n) => jump(n - trail.current.at)}
               saved={saved} onView={(v) => cam.to(v)} onSave={saveView} open={seeking} setOpen={setSeeking} hunt={hunt} setHunt={setHunt} onGo={visit} onAll={() => fit()} mapOn={mapOn} setMap={setMapOn} elsewhere={elsewhere} inside={within} cam={cam} keyName={keys} />
@@ -1707,7 +1736,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
             {(pop === 'rename' || pop === 'canvas') && (
               <div className="ui popover name-pop">
                 {pop === 'canvas' ? <NewName label="Canvas name" onCancel={() => setPop(null)} onName={(n) => open({ project: where.project, canvas: n })} />
-                  : <NewName label="Canvas name" value={pretty(home)} button="Rename" onCancel={() => setPop(null)} onName={async (n) => {
+                  : <NewName label="Canvas name" value={shownName.slice(0, 40)} button="Rename" onCancel={() => setPop(null)} onName={async (n) => {
                     if (n === home) return setPop(null)
                     if (await post('rename', { project: where.project, canvas: home, to: n })) location.hash = `${where.project}/${n}${where.canvas.slice(home.length)}`, refresh()
                   }} />}
@@ -1718,16 +1747,18 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               <Crew onGo={(m) => { const ids = (m.asks ? [find(m.asks)?.on ?? ''] : m.ids).filter((id) => find(id)); if (m.project === where.project && m.canvas === where.canvas) return ids.length ? (setSel(ids), fit(ids)) : fit(); goToMate(m) }} />
               <button aria-pressed={pop === 'look'} onClick={() => setPop(pop === 'look' ? null : 'look')}><PaletteIcon /><span>Look</span></button>
               <button onClick={present} disabled={!whole.length}><Play /><span>Present</span></button>
-              <button onClick={() => setDialog('send')} disabled={!all.length}><Send /><span>Send</span></button>
+              <button onClick={() => setDialog('send')} disabled={!all.length}><Send /><span>Share</span></button>
             </div>
 
             <div className="ui tools" role="toolbar" aria-label="Tools">
-              {tools.map(([t, label, key, icon, k]) => (
-                <button key={label} className={`icon ${label === 'Rounded box' || label === 'Arrow' || label === 'Text' || label === 'Eraser' || t === 'mark' ? 'gap' : ''}`} data-tip={label} data-key={key} aria-label={label} aria-pressed={tool === t && (!k || k === kind)} onClick={() => choose(t, k)}>{icon}</button>
-              )).toSpliced(5, 0, <button key="more" className="icon" data-tip="More shapes" aria-label="More shapes" aria-expanded={pop === 'shapes'} aria-pressed={tool === 'shape' && !['round', 'diamond', 'ellipse'].includes(kind)} onClick={() => setPop(pop === 'shapes' ? null : 'shapes')}>{['round', 'diamond', 'ellipse'].includes(kind) ? <Shapes /> : SHAPE_ICONS.find((s) => s[0] === kind)![2]}</button>)}
-              <button className="insert-button" aria-expanded={pop === 'insert'} onClick={() => setPop(pop === 'insert' ? null : 'insert')}><Plus />Insert</button>
-              {pop === 'shapes' && <div className="ui popover shapes">{SHAPE_ICONS.map(([k, label, icon]) => <button key={k} className="icon" data-tip={label} aria-label={label} aria-pressed={tool === 'shape' && kind === k} onClick={() => choose('shape', k)}>{icon}</button>)}</div>}
-              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onSection={() => choose('section')} />}
+              {rail.map(([word, t]) => {
+                const [, label, key, icon] = tools.find((x) => x[0] === t)!
+                const is = t === 'shape' ? SHAPE_ICONS.find((x) => x[0] === kind)! : null
+                return <button key={t} className="tool" data-tip={is?.[1] ?? label} data-key={is && kind !== 'round' ? '' : key} aria-label={label} aria-pressed={tool === t} onClick={() => choose(t, is?.[0])}>{is?.[2] ?? icon}<small>{word}</small></button>
+              })}
+              {inUse && <button className="tool" aria-label={inUse[1]} aria-pressed onClick={() => choose('select')}>{inUse[3]}<small>{inUse[1].split(' ')[0]}</small></button>}
+              <button className="tool add" data-tip="More to add" data-key="I" aria-label="Add" aria-expanded={pop === 'insert'} onClick={() => setPop(pop === 'insert' ? null : 'insert')}><Plus /><small>Add</small></button>
+              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onShape={(k) => choose('shape', k)} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
             </div>
 
             <div className="ui zoom">
@@ -1771,7 +1802,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       {dialog === 'help' && <Help onClose={() => setDialog(null)} />}
       {dialog === 'commands' && (
         <Palette onClose={() => setDialog(null)} more={elsewhere} actions={[
-          ...(sel.length ? selection.map((a) => ({ ...a, group: 'Selection' })) : []),
+          ...(sel.length ? flat(selection).map((a) => ({ ...a, group: 'Selection' })) : []),
           ...byFact.map((a) => ({ ...a, group: 'Cards' })),
           ...tools.map(([t, name, k, , sh]) => ({ name, keys: k, group: 'Draw', run: () => choose(t, sh) })),
           ...SHAPE_ICONS.filter(([k]) => !['round', 'diamond', 'ellipse'].includes(k)).map(([k, name]) => ({ name, group: 'Draw', run: () => choose('shape', k) })),
@@ -1783,7 +1814,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
           ...parts.filter((a) => a.name).flatMap((a) => [{ name: a.name, group: 'Places', run: () => visit(a) }, ...a.sections.map((s) => ({ name: s.title || 'Section', group: `Places, ${a.name}`, run: () => visit(s) }))]),
           { name: 'New canvas', group: pretty(where.project), run: () => setPop('canvas') }, { name: 'All projects', group: 'Go to', run: () => (location.hash = '') },
           ...all.filter((i) => i.text || i.title).map((i) => ({ name: (i.text || i.title).slice(0, 70), group: `${NAMES[i.shape ?? ''] ?? i.type} on this canvas`, run: () => (setSel([i.id]), cam.fly(i, 160, 1.1)) })),
-          ...info.tree.flatMap((t) => t.canvases.map((c) => ({ name: pretty(c.name), group: pretty(t.project), off: t.project === where.project && c.name === home, run: () => (location.hash = `${t.project}/${c.name}`) }))),
+          ...info.tree.flatMap((t) => t.canvases.map((c) => ({ name: called(c.name, c.parts[0]?.name), group: pretty(t.project), off: t.project === where.project && c.name === home, run: () => (location.hash = `${t.project}/${c.name}`) }))),
         ]} />
       )}
     </main>

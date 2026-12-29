@@ -2,6 +2,16 @@
 
 What people will notice in each version. The newest is first.
 
+## Next
+
+- **A calmer canvas.** Six tools stay in sight, each with its name. Everything else is under **Add**, by name too: all shapes, section, line, eraser, links, files and empty frames. A tool from there stands in the row while you use it. All shortcuts still work.
+- Menus are half as long. **Copy as**, **Arrange**, **Agents** and **Settings** open to show the rest.
+- **3 ways** and **Plan first** show up with their names when you go to write to the agent.
+- **Share** is the new name for sending a canvas as one file.
+- A canvas nobody named goes by its first heading instead of Untitled.
+- The bar of a selected thing goes where it covers less of your work.
+- On a phone, a canvas opens where it begins, at a size you can read.
+
 ## 0.9.0, 27 December 2026
 
 - **Show only some cards.** Under **Facts**, pick a value, such as owner: Sam. Those cards stand out and the others fade, until you press **Show all**. Only you see it, and nothing changes on the canvas. Dates are now shown short, like 31 Jan, and one that has gone by is marked until the card is done.

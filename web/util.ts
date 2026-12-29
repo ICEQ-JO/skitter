@@ -9,6 +9,8 @@ export const PICTURE = place && place.length === 4 && place.every(Number.isFinit
 export const fileUrl = (w: { project: string }, src: string) => (/^https?:/.test(src) ? src : PACK ? packed(src) : `/files/${w.project}/${encodeURIComponent(src)}`)
 // Georgian is left alone: its capitals are a second alphabet that many fonts do not have.
 export const pretty = (s: string) => s.replace(/-/g, ' ').replace(/^(?!\p{Script=Georgian})./u, (c) => c.toUpperCase()).replace(/(?<![\p{L}\p{N}_])(ai|api|dns|ui|ux|css|html|mcp|sql|http)(?![\p{L}\p{M}\p{N}_])/giu, (w) => w.toUpperCase())
+/** A canvas nobody named yet goes by its first heading. The folder keeps its name, so links and agents still find it. */
+export const called = (name: string, title?: string) => (/^untitled(-\d+)?$/.test(name) && title?.trim() ? title.trim() : pretty(name))
 export type Say = (text: string, action?: { name: string; run: () => void }) => void
 export const isDark = () => (document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches)
 export const flipTheme = () => {

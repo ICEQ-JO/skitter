@@ -900,14 +900,39 @@ describe('a person', { concurrency: 4 }, () => {
 
   // ---------- pictures to send ----------
 
+  use('keeps seven tools in sight, and the others under Add by name', 'rail', [box('one', 0, 0)], async ({ page, see, gone, click, count, drag, press }) => {
+    await soon(async () => assert.equal(await count('.tools > .tool'), 7))
+    await click('[aria-label="Add"]')
+    await see('.insert')
+    await page.locator('::-p-aria([name="Database"][role="button"])').click()
+    await gone('.insert')
+    await drag({ x: 700, y: 500 }, { x: 900, y: 620 })
+    await soon(() => assert.ok(saved('rail').items.some((i) => i.shape === 'cylinder')))
+    await see('[contenteditable]')
+    await press('Escape')
+    await gone('[contenteditable]')
+    // A tool that is not in the rail shows there while it is used.
+    await press('e')
+    await see('.tools > [aria-label="Eraser"][aria-pressed="true"]')
+    await press('v')
+    await soon(async () => assert.equal(await count('.tools > .tool'), 7))
+  })
+
+  use('opens the chat with the first click, and names a canvas after its heading', 'untitled', [{ op: 'add', item: { id: 'head', type: 'text', text: 'Launch plan', x: 0, y: 0, w: 300, h: 60, size: 52 } }], async ({ page, see, click }) => {
+    await soon(async () => assert.equal(await page.$eval('.top.left b', (e) => e.textContent), 'Launch plan'))
+    await click('[aria-label="Open chat"]')
+    await see('.docked .composer')
+  })
+
   const png = (b: Buffer) => { assert.equal(b.subarray(1, 4).toString(), 'PNG'); return [b.readUInt32BE(16), b.readUInt32BE(20)] }
   use('copies what is selected as a picture', 'picture', [box('a', 0, 0), box('b', 400, 0), box('far', 0, 900)], async ({ page, context, click, at, see }) => {
     await context.overridePermissions(`http://localhost:${main.port}`, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write'])
-    const menu = async (name: string) => {
+    const line = async (name: string) => {
       const all = await page.$$('.menu button')
       for (const b of all) if ((await b.evaluate((e) => e.textContent))?.startsWith(name)) return b.click()
       assert.fail(`no "${name}" in the menu`)
     }
+    const menu = async (name: string) => (await line('Copy as'), await see('.menu .back'), await line(name))
     await click('[data-id="a"]')
     await page.keyboard.down('Shift')
     await click('[data-id="b"]')
