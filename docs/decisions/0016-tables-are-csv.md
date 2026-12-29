@@ -1,4 +1,4 @@
-# 15. A table is CSV
+# 16. A table is CSV
 
 **Decided:** a table is an item of type `table`. Its `text` is CSV, the first line naming the columns. Only what the cells cannot say is kept beside it, in `cols`, by column name: a kind someone chose, or a sum or count under a column. Kinds are otherwise guessed from the cells. Sorting reorders the rows themselves.
 
