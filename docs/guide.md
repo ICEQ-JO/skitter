@@ -152,14 +152,14 @@ A worker is a box with a job in plain words. Press **W**, or pick **Worker** und
 
 1. Write what it should do: "Pull out the 5 key ideas", "Turn this into a slide", "Find what is missing".
 2. Point arrows at it, from notes, PDFs, pictures, sections, frames or other workers. With things selected, **W** draws the arrows for you. A worker knows only what its arrows bring, so you can see on the canvas what it works from. A word on an arrow says what that thing is for.
-3. Press **Run**. What it makes appears beside it.
+3. Press **Run**. What it makes appears beside it, or under it when the next worker stands there.
 
-- Point one worker at another to make a chain. Run the last one, and the ones before it that are not up to date go first. The button says how many that are. "Run it and what comes after" is in its menu.
+- Point one worker at another to make a chain. Run the last one, and the ones before it that are not up to date go first. So one press on the last is enough, and its button says how many go: **Run all 3**. "Run it and what comes after" is in its menu.
 - When something it worked from changes, it says **Something changed since**. Nothing runs by itself, because each run uses your tokens. Run again brings what it made up to date, and keeps what you changed in it.
 - **Run it 3 ways** puts three answers side by side, to keep one.
 - Click the line beside Run to see how it went and go on talking about it. "Take back its last run" undoes only that.
 - It can add things and change what it made itself. The rest of your canvas is safe from it.
-- Agents can draw workers for you. Only you can start them.
+- Agents can draw workers for you. Only you can start them. The chat knows how each one stands, so ask it when something is not clear.
 - It uses the agent and model that are picked in the chat.
 
 ## Notes

@@ -2,6 +2,13 @@
 
 What people will notice in each version. The newest is first.
 
+## Next
+
+- **What a worker makes stays with it.** It used to land past all the workers after it. Now it goes under its worker when the next one stands beside it.
+- **The button says what it runs.** "Run 3" is now **Run all 3**, or **Run both** for two. One press on the last worker is enough.
+- **Arrows in a new diagram go around the boxes on their way**, not behind them.
+- **The chat knows how workers run**, and how each of yours stands. Ask it why one made nothing.
+
 ## 0.10.1, 29 December 2026
 
 - **Run** on a worker works with the mouse. In 0.10.0 something invisible lay over it, and pressing it did nothing.

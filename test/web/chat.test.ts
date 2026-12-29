@@ -363,6 +363,15 @@ describe('the chat', () => {
     await press('Escape')
     await page.locator(`${foot} button.say`).click()
     await says('.msg.user .said', 'draw plum')
+    // The button of the last one says that both go, and one press does it.
+    await ops([{ op: 'add', item: { type: 'shape', card: true, job: {}, id: 'next', text: 'draw pear', x: 0, y: 400, w: 300, h: 110 } }, { op: 'arrow', arrow: { from: 'worker', to: 'next' } }])
+    await page.goto(`http://localhost:${port}/#web/jobs`)
+    await page.reload()
+    await page.waitForFunction(() => document.querySelector('[data-worker="next"] .run')?.textContent === 'Run both')
+    await page.locator('[data-worker="next"] .run').click()
+    await page.waitForSelector('[data-worker="next"].is-done')
+    await page.waitForSelector(`${foot}.is-done`)
+    assert.ok(item('pear'), 'nothing was drawn')
   })
 
   step('works on a phone', async () => {

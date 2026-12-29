@@ -9,7 +9,7 @@ import { heading, nameOf } from './areas.ts'
 import { draft } from './draft.ts'
 import { agentOf, Oops, type Board, type Snap } from './store.ts'
 import { open, type Heard, type Say, type Start, type Talk } from './talk.ts'
-import { madeBy, mouths } from './job.ts'
+import { madeBy, mouths, shapeOf } from './job.ts'
 import { baseOf } from './names.ts'
 import { EFFORTS, type Brain, type Chat, type Effort, type Item, type Msg, type Op, type Said } from './types.ts'
 import { carryFiles, moment, nameFor, snapAt } from './versions.ts'
@@ -132,6 +132,7 @@ function words(b: Board, chat: Chat, said: Waiting, first: boolean) {
     chat.fork && !chat.way && 'This conversation is a copy that goes its own way from here, on its own copy of the canvas. The name above is for your tools only, the user just sees a copy. It is now:',
     unpicked(b, chat),
     first ? `${memory(b)}\n\n${b.outline()}\n\ndesign.css:\n${b.store.design(b.project, b.canvas)}` : chat.fork ? b.outline() : agentOf.run(chat.id, () => b.news()),
+    workers(b),
     said.marks?.length && !first && b.marks(said.marks.map((m) => m.id)),
     wayOf(chat),
     aboutPlan(b, chat, said),
@@ -139,6 +140,19 @@ function words(b: Board, chat: Chat, said: Waiting, first: boolean) {
   ].filter(Boolean)
   if (known) agentOf.run(chat.id, () => b.news()) // the outline already covers it
   return `<context>\n${context.join('\n')}\n</context>\n\n${said.text}`
+}
+
+/** How the workers here stand, so an agent can help with them. Nothing when there are none. */
+function workers(b: Board) {
+  const list = b.snap.doc.items.filter((i) => i.job)
+  if (!list.length) return
+  const seen = { doc: b.snap.doc, v: b.state().v, lives: b.lives }
+  const how = (w: Item) => {
+    const c = b.side.chats.find((x) => x.job === w.id)
+    const last = c?.msgs.at(-1)
+    return c?.busy ? 'working' : c?.waits ? 'waits for one before it' : last?.ways && !last.kept ? 'the user has to keep one of its answers' : last?.error ? `failed: ${last.text.slice(0, 160)}` : { new: 'made nothing yet', old: 'something changed since its last run', done: 'done' }[shapeOf(seen, w)]
+  }
+  return `Workers: ${list.slice(0, 20).map((w) => `${w.id} (${how(w)})`).join(', ')}. Only the user can run one, with the button on it. That first runs the workers before it that are not done, so pressing the last one is enough. Results appear beside each.`
 }
 
 /** Only a message that has to do with a plan brings these words along. */

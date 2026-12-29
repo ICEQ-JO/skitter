@@ -11,14 +11,14 @@ import { factful } from './facts.ts'
 import { into, sectionFor } from './into.ts'
 import { fromMermaid } from './mermaid.ts'
 import { keep, pictureType, textOf, toPdf, typeOf } from './files.ts'
-import { bounds, inside, route, type P, type Rect } from './geometry.ts'
+import { bounds, hits, inside, route, SIDES, type P, type Rect } from './geometry.ts'
 import { tellValues } from './live.ts'
 import { idOf } from './names.ts'
 import { article, download, nameOf, preview, recognise, CARD, PAGE } from './links.ts'
 import { picture, shoot } from './shot.ts'
 import { agentOf, arrowName, Oops, SIZES, type Board, type Store } from './store.ts'
 import { linkName, linksIn } from './wiki.ts'
-import type { Arrange, Item, Op } from './types.ts'
+import type { Arrange, Arrow, Item, Op } from './types.ts'
 
 const LIMIT = 24_000
 const clip = (s: string) => (s.length > LIMIT ? `${s.slice(0, LIMIT)}\n… ${s.length - LIMIT} more characters` : s)
@@ -194,6 +194,22 @@ export async function diagram(b: Board, text: string, o: Drawing = {}) {
   return finish(b, b.apply(ops, 'agent'), rev)
 }
 
+/** Other sides for an arrow that would run behind something on its way. */
+function clearOf(l: Omit<Arrow, 'id'>, get: (id: string) => Item | undefined, things: Item[]): Pick<Arrow, 'fromSide' | 'toSide'> {
+  const [a, z] = [get(l.from as string), get(l.to as string)]
+  if (!a || !z || a === z) return {}
+  const others = things.filter((i) => i !== a && i !== z && !inside(a, i) && !inside(z, i) && !inside(i, a) && !inside(i, z))
+  const way = (sides: Pick<Arrow, 'fromSide' | 'toSide'>) => {
+    const { pts } = route({ ...l, ...sides }, get)!
+    const legs = pts.slice(1).map((q, i) => ({ p: pts[i], q, long: Math.hypot(q.x - pts[i].x, q.y - pts[i].y) }))
+    const on = legs.flatMap(({ p, q, long }) => { const n = Math.ceil(long / 20) || 1; return Array.from({ length: n }, (_, i): Rect => ({ x: p.x + ((q.x - p.x) * i) / n, y: p.y + ((q.y - p.y) * i) / n, w: 0, h: 0 })) })
+    return { sides, behind: others.some((o) => on.some((p) => hits(o, p))), long: legs.reduce((n, g) => n + g.long, 0) }
+  }
+  if (!way({}).behind) return {}
+  const free = SIDES.flatMap((fromSide) => SIDES.map((toSide) => way({ fromSide, toSide }))).filter((w) => !w.behind)
+  return free.sort((p, q) => p.long - q.long)[0]?.sides ?? {}
+}
+
 const around = (l: { from: string; to: string }, get: (id: string) => Rect | undefined) => {
   const [a, z] = [get(l.from), get(l.to)]
   if (!a || !z) return {}
@@ -263,7 +279,12 @@ export function drawing(b: Board, text: string | Parsed, o: Drawing = {}, join =
   const inGroup = new Set(groups.flatMap((g) => g.ids))
   const sets = groups.map((g) => loose.filter((x) => g.ids.includes(x.id))).filter((s) => s.length)
   const rest = loose.filter((x) => !inGroup.has(x.id))
-  for (let i = 0, per = Math.max(1, Math.ceil(Math.sqrt(rest.length / 1.6))); i < rest.length; i += per) sets.push(rest.slice(i, i + per))
+  // Grow out of what it connects to, or take open space.
+  const kin = o.near ?? d.links.map((l) => (have.has(l.from) && !have.has(l.to) ? l.from : have.has(l.to) && !have.has(l.from) ? l.to : '')).find(Boolean)
+  // Under a worker that has others beside it there is room for one column.
+  const from = b.snap.doc.items.find((i) => i.id === kin && i.job)
+  const narrow = !!from && b.place({ w: from.w, h: from.h }, from.id).y >= from.y + from.h
+  for (let i = 0, per = narrow && rest.length <= 8 ? rest.length : Math.max(1, Math.ceil(Math.sqrt(rest.length / 1.6))); i < rest.length; i += per) sets.push(rest.slice(i, i + per))
   const flow = boxes.filter((x) => !loose.includes(x))
   const pos = flow.length ? layoutFlow(flow, wires, d.down, groups.map((g) => g.ids)) : new Map<string, { x: number; y: number }>()
   if (planning && sets.length && !flow.length) for (const [id, p] of layoutPlan(loose)) pos.set(id, p)
@@ -271,8 +292,6 @@ export function drawing(b: Board, text: string | Parsed, o: Drawing = {}, join =
     const under = flow.length ? Math.max(...flow.map((x) => pos.get(x.id)!.y + x.h)) + 160 : 0
     for (const [id, p] of layoutBoard(sets)) pos.set(id, { x: p.x, y: p.y + under })
   }
-  // Grow out of what it connects to, or take open space.
-  const kin = o.near ?? d.links.map((l) => (have.has(l.from) && !have.has(l.to) ? l.from : have.has(l.to) && !have.has(l.from) ? l.to : '')).find(Boolean)
   const part = b.partOf(kin)
   // A part starts exactly where its card was.
   const edge = part ? [] : [0]
@@ -280,27 +299,33 @@ export function drawing(b: Board, text: string | Parsed, o: Drawing = {}, join =
   if (boxes.length) {
     const [w, h] = [Math.max(...boxes.map((x) => pos.get(x.id)!.x - mx + x.w)), Math.max(...boxes.map((x) => pos.get(x.id)!.y - my + x.h))]
     const pad = groups.length ? 70 : 0
-    const big = boxes.length > 20 ? 72 : 38 // readable when zoomed out to see it all
+    // Readable when zoomed out to see it all. In a column it must not reach under the next worker.
+    const big = narrow && o.title ? Math.max(20, Math.min(38, Math.floor((from.w * 38) / headSize(o.title, 38).w))) : boxes.length > 20 ? 72 : 38
     const head = o.title ? big + 52 : 0
     const [wide, tall] = [w + pad * 2, h + pad * 2 + head]
-    const at = o.mid ? { x: Math.round(o.mid.x - wide / 2), y: Math.round(o.mid.y - tall / 2) } : !part && Number.isFinite(o.x) && Number.isFinite(o.y) ? { x: o.x!, y: o.y! } : b.place({ w: wide, h: tall }, kin)
+    // One column stands in the middle under its worker, with its section.
+    const left = Math.min(...boxes.map((x) => pos.get(x.id)!.x)) - mx
+    const column = narrow && w - left <= from.w
+    const shift = column ? Math.round((from.w - w - left) / 2) - pad : 0
+    const at = o.mid ? { x: Math.round(o.mid.x - wide / 2), y: Math.round(o.mid.y - tall / 2) } : !part && Number.isFinite(o.x) && Number.isFinite(o.y) ? { x: o.x!, y: o.y! } : b.place({ w: column ? from.w : wide, h: tall }, kin)
     if (o.title) ops.push({ op: 'add', item: { id: `${idOf(o.title)}-title`, type: 'text', text: o.title, x: at.x, y: at.y, ...headSize(o.title, big), size: big, auto: true, ...(o.clean && { font: 'clean' }) } })
     for (const g of groups) {
       if (!g.ids.length) continue
       const inside = boxes.filter((x) => g.ids.includes(x.id)).map((x) => ({ ...pos.get(x.id)!, w: x.w, h: x.h }))
       const [x, y] = [Math.min(...inside.map((i) => i.x)), Math.min(...inside.map((i) => i.y))]
-      ops.push({ op: 'add', item: { type: 'section', id: g.id ?? idOf(g.title), title: g.title, color: g.color, x: at.x + pad + x - mx - 30, y: at.y + pad + head + y - my - 34, w: Math.max(...inside.map((i) => i.x + i.w)) - x + 60, h: Math.max(...inside.map((i) => i.y + i.h)) - y + 64 } })
+      ops.push({ op: 'add', item: { type: 'section', id: g.id ?? idOf(g.title), title: g.title, color: g.color, x: at.x + shift + pad + x - mx - 30, y: at.y + pad + head + y - my - 34, w: Math.max(...inside.map((i) => i.x + i.w)) - x + 60, h: Math.max(...inside.map((i) => i.y + i.h)) - y + 64 } })
     }
     for (const n of boxes) {
       const p = pos.get(n.id)!
-      ops.push({ op: 'add', item: { type: 'shape', shape: 'round', fill: n.style.color ? 'tint' : 'none', ...n.style, ...(o.clean && { clean: true, font: 'clean' as const }), id: n.id, text: n.text, w: n.w, h: n.h, x: at.x + pad + p.x - mx, y: at.y + pad + head + p.y - my } })
+      ops.push({ op: 'add', item: { type: 'shape', shape: 'round', fill: n.style.color ? 'tint' : 'none', ...n.style, ...(o.clean && { clean: true, font: 'clean' as const }), id: n.id, text: n.text, w: n.w, h: n.h, x: at.x + shift + pad + p.x - mx, y: at.y + pad + head + p.y - my } })
     }
     if (part) for (const o of ops) if (o.op === 'add') o.near = kin
   }
+  const drawn = [...have.values(), ...ops.flatMap((o) => (o.op === 'add' ? [{ title: '', ...o.item } as Item] : []))].filter((i) => !['section', 'mark', 'ink'].includes(i.type))
   for (const [n, l] of d.links.entries()) {
     // The way back goes around, or both arrows would be one line with two heads and their words on top of each other.
     const back = [...b.snap.doc.arrows, ...d.links.slice(0, n)].some((a) => a.from === l.to && a.to === l.from) && l.from !== l.to
-    const side = back ? around(l, (id) => (pos.has(id) ? { ...pos.get(id)!, ...boxes.find((x) => x.id === id)! } : have.get(id))) : {}
+    const side = back ? around(l, (id) => (pos.has(id) ? { ...pos.get(id)!, ...boxes.find((x) => x.id === id)! } : have.get(id))) : part ? {} : clearOf({ line: o.line, ...l }, (id) => drawn.find((i) => i.id === id), drawn)
     ops.push({ op: 'arrow', arrow: { line: o.line ?? 'curve', ...(o.clean && { clean: true }), ...side, ...l } })
   }
   return ops

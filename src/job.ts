@@ -65,6 +65,9 @@ export function line(s: Seen, id: string, follow = false): string[] {
 export function mouths(doc: Doc, ids: string[]): string[] {
   const items = ids.flatMap((id) => find(doc, id) ?? [])
   const outer = items.filter((i) => !items.some((s) => s !== i && s.type === 'section' && inside(s, i)))
+  // To the heading above it all, or the arrow would run through its words.
+  const head = outer.find((i) => i.type === 'text' && outer.every((o) => o === i || o.y >= i.y + i.h))
+  if (head) return [head.id]
   const sections = outer.filter((i) => i.type === 'section')
   if (sections.length) return sections.slice(0, 6).map((i) => i.id)
   const begun = outer.filter((i) => i.type !== 'text' && i.type !== 'ink' && !doc.arrows.some((a) => a.to === i.id && ids.includes(a.from as string)))

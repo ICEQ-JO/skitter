@@ -96,7 +96,7 @@ server.registerTool(
     description: 'Draw a diagram as native shapes the user can move, edit and rewire. Laid out for you. Reuse names of items already on the canvas to link to or restyle them, and of a section to add cards to it.',
     inputSchema: {
       canvas,
-      text: z.string().describe(`one node, arrow or group per line. Style goes in "(…)". Shapes: ${SHAPES.join(' ')}, or worker: its text is a job that runs on what arrows bring, when the user presses Run. Colors: ${COLORS.join(' ')}. Fills: ${FILLS.join(' ')}. Lines: dashed dotted thick curve straight elbow`),
+      text: z.string().describe(`one node, arrow or group per line. Style goes in "(…)". Shapes: ${SHAPES.join(' ')}, or worker: its text is a job that runs on what arrows bring, when the user presses Run (you cannot), after the workers before it. Colors: ${COLORS.join(' ')}. Fills: ${FILLS.join(' ')}. Lines: dashed dotted thick curve straight elbow`),
       title: z.string().optional(),
       near: z.string().optional(),
       x: z.number().optional(),
