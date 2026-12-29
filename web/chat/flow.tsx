@@ -15,7 +15,9 @@ export function Flow({ chat, state, say, where, act, editing, sent, empty }: Pro
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  const pinning = useRef(false)
   const lastTop = useRef(0)
+  const touchY = useRef(0)
   const [news, setNews] = useState(false)
   const id = chat?.id ?? ''
   const msgs = chat?.msgs ?? []
@@ -52,7 +54,13 @@ export function Flow({ chat, state, say, where, act, editing, sent, empty }: Pro
       inner.current!.querySelector(`[data-msg="${CSS.escape(jump.msg)}"]`)?.classList.add('found')
       delete jump.msg
     } else if (!was || !show(was.msg, was.off)) down()
-    const seen = new ResizeObserver(() => { if (stick.current) box.current!.scrollTop = box.current!.scrollHeight })
+    const seen = new ResizeObserver(() => {
+      const el = box.current
+      if (!el || !stick.current) return
+      pinning.current = true
+      el.scrollTop = el.scrollHeight
+      pinning.current = false
+    })
     seen.observe(inner.current!)
     seen.observe(box.current!)
     return () => seen.disconnect()
@@ -83,6 +91,7 @@ export function Flow({ chat, state, say, where, act, editing, sent, empty }: Pro
   useLayoutEffect(() => () => note(), [])
   const scrolled = () => {
     const el = box.current!
+    if (pinning.current) return void (lastTop.current = el.scrollTop)
     // Messages that are drawn late make the thread taller under us. Only going up means you left the end.
     const up = el.scrollTop < lastTop.current - 1
     lastTop.current = el.scrollTop
@@ -99,7 +108,10 @@ export function Flow({ chat, state, say, where, act, editing, sent, empty }: Pro
 
   return (
     <div className="flow">
-      <div className="msgs" ref={box} onScroll={scrolled} tabIndex={-1}>
+      <div className="msgs" ref={box} onScroll={scrolled} tabIndex={-1}
+        onWheel={(e) => { if (e.deltaY < 0) stick.current = false }}
+        onTouchStart={(e) => { touchY.current = e.touches[0]?.clientY ?? 0 }}
+        onTouchMove={(e) => { const y = e.touches[0]?.clientY ?? 0; if (y > touchY.current + 8) stick.current = false; touchY.current = y }}>
         <div className="inner" ref={inner}>
           {!chat ? empty : !forked && split}
           {msgs.map((m, i) => (

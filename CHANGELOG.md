@@ -11,6 +11,7 @@ What people will notice in each version. The newest is first.
 - Take a piece out: **Save frame** from a video, **Cut out** a part of a picture, or mark words in a PDF and press **Quote**. Each piece links back to where it came from.
 - Select two videos or two pictures and press **Compare** to see them side by side, playing or zooming together.
 - Arrow keys coast across a canvas, and Space plus an arrow moves you while something stays selected. The bar names the place you are in. Find lists other canvases and the way home. The map and the first-page search take the arrow keys.
+- The chat opens and closes without the canvas jumping. Press / to open it and Esc to close it. You can scroll up while a reply is still coming. Menus and dialogs close the same way they open.
 
 ## 0.10.1, 29 December 2026
 
