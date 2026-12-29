@@ -4,6 +4,7 @@ What people will notice in each version. The newest is first.
 
 ## Next
 
+- **Gallery.** Open Add, then Gallery, and press Use in Skitter. The drawing lands on the canvas you have open.
 - **More diagrams.** The first line can be sequence, timeline, mind, er, gantt, funnel or 2x2. They are still shapes and arrows you can move.
 - **Stress wall.** Select a screen and press the button to see it beside itself as a phone and a tablet, dark, light, empty, loading, error, with very long text and right to left. They are live, follow your changes, and one undo takes them away. Empty, loading and error need a screen that has those states. A screen without one says so.
 - Moving and zooming a full canvas is smoother, and there is less of a hitch when a zoom ends. Far out, the fine lines of hatched shapes show as a tint.

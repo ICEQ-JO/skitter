@@ -57,6 +57,7 @@ import { CodePanel, NotesPanel, Help, flat, InsertMenu, linger, lookOf, LookPane
 import { drags, hit, RATIO, usePointer, type Drag, type Tool } from './pointer.ts'
 import { addPicture } from './chat/pics.ts'
 import { draftKey } from './chat/store.ts'
+import { Gallery } from './gallery.tsx'
 import { headed, Pieces, Planner, Presenting, Route, Steps, type Veil } from './present.tsx'
 import { MapPanel, placeAt, Signs, type Saved } from './places.tsx'
 import { ArrowLabel, ArrowView, inkPath } from './shapes.tsx'
@@ -108,7 +109,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const [pop, setPop] = useState<Pop>(null)
   const [menu, setMenu] = useState<{ at: P; actions: Action[] } | null>(null)
   const [part, setPart] = useState<string | null>(null) // which style popover is open
-  const [dialog, setDialog] = useState<'help' | 'commands' | 'connect' | 'linkmap' | 'send' | null>(null)
+  const [dialog, setDialog] = useState<'help' | 'commands' | 'connect' | 'linkmap' | 'send' | 'gallery' | null>(null)
   const [chatOn, setChatOn] = useState(() => innerWidth > 900 && localStorage.getItem('skitter-dock') === '1') // the chat sits beside the canvas
   const [dockW, setDockW] = useState(() => dockWidth(+(localStorage.getItem('skitter-dock-w') ?? 400)))
   const setDock = (on: boolean) => (setChatOn(on), localStorage.setItem('skitter-dock', on ? '1' : '0'))
@@ -2013,7 +2014,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               })}
               {inUse && <button className="tool" aria-label={inUse[1]} aria-pressed onClick={() => choose('select')}>{inUse[3]}<small>{inUse[1].split(' ')[0]}</small></button>}
               <button className="tool add" data-tip="More to add" data-key="I" aria-label="Add" aria-expanded={pop === 'insert'} onClick={() => (pop === 'insert' ? shutPop() : setPop('insert'))}><Plus /><small>Add</small></button>
-              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onToday={() => (setPop(null), void openToday())} onTemplate={(t) => void addTemplate(t)} onShape={(k) => choose('shape', k)} onWorker={() => void addWorker(sel.length ? picked() : [])} onTable={newTable} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
+              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onToday={() => (setPop(null), void openToday())} onTemplate={(t) => void addTemplate(t)} onGallery={() => (setPop(null), setDialog('gallery'))} onShape={(k) => choose('shape', k)} onWorker={() => void addWorker(sel.length ? picked() : [])} onTable={newTable} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
             </div>
 
             <div className="ui zoom">
@@ -2054,6 +2055,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       {menu && <Menu {...menu} onClose={() => setMenu(null)} />}
       {dialog === 'connect' && <Connect mcp={info.mcp} env={info.mcpEnv} dir={info.dir} brains={info.brains} onClose={() => setDialog(null)} />}
       {dialog === 'send' && <SendDialog project={where.project} canvas={where.canvas} book={info.tree.find((t) => t.project === where.project)?.canvases.filter((c) => c.count).length ?? 1} onClose={() => setDialog(null)} />}
+      {dialog === 'gallery' && <Gallery where={where} onClose={() => setDialog(null)} onUsed={(ids) => (setDialog(null), setSel(ids), fit(ids))} />}
       {dialog === 'linkmap' && <LinkMap where={where} onGo={openRef} onClose={() => setDialog(null)} />}
       {page && <NotePage key={page.id} where={where} {...page} item={find(page.id)} rev={state.rev} say={say} onClose={() => (setPage(null), stage.current?.focus({ preventScroll: true }))} onGo={openFromPage} onFollow={followFromPage} onTag={(tag) => (setPage(null), showTag(tag))} />}
       {dialog === 'help' && <Help onClose={() => setDialog(null)} />}
@@ -2065,6 +2067,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
           ...SHAPE_ICONS.filter(([k]) => !['round', 'diamond', 'ellipse'].includes(k)).map(([k, name]) => ({ name, group: 'Draw', run: () => choose('shape', k) })),
           { name: 'Table', group: 'Draw', run: newTable },
           { name: 'Insert a link or file', keys: 'I', group: 'Draw', run: () => setPop('insert') },
+          { name: 'Gallery', group: 'Draw', run: () => setDialog('gallery') },
           ...Object.entries(TEMPLATES).map(([t, v]) => ({ name: `New ${v.name.toLowerCase()} note`, group: 'Notes', run: () => void addTemplate(t as Template) })),
           ...views.map((a) => ({ ...a, group: 'View' })),
           { name: 'Undo', keys: keys('Ctrl Z'), group: 'Edit', off: !state.canUndo, run: undo }, { name: 'Redo', keys: keys('Ctrl Shift Z'), group: 'Edit', off: !state.canRedo, run: redo },

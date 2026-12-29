@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { NotebookPen, ArrowRight, ChevronLeft, ChevronRight, Circle, Cloud, Cog, CornerDownRight, Cylinder, Diamond, FileUp, Hexagon, Link, Monitor, Presentation, Slash, Smartphone, Spline, Square, SquareRoundCorner, Table2, Triangle, UserRound, X } from 'lucide-react'
+import { NotebookPen, ArrowRight, ChevronLeft, ChevronRight, Circle, Cloud, Cog, CornerDownRight, Cylinder, Diamond, FileUp, Hexagon, LayoutGrid, Link, Monitor, Presentation, Slash, Smartphone, Spline, Square, SquareRoundCorner, Table2, Triangle, UserRound, X } from 'lucide-react'
 import { TEMPLATES, type Template } from '../src/notes.ts'
 import { COLORS, FILLS, type Arrow, type ArrowStyle, type Item, type ShapeKind } from '../src/types.ts'
 import { AddPicture } from './pictures.tsx'
@@ -72,7 +72,7 @@ export function StyleBar({ kinds, look, set, open, setOpen }: { kinds: Set<strin
 }
 
 /** Everything that can be put on a canvas or done to it with the pointer, by name. The rail only keeps what is used most. */
-export function InsertMenu({ onLink, onFiles, onFrame, onShape, onWorker, onTable, onToday, onTemplate, tools }: { onToday: () => void; onTemplate: (t: Template) => void; onTable: () => void; onLink: (url: string) => void; onFiles: () => void; onFrame: (w: number, h: number, t: string) => void; onShape: (k: ShapeKind) => void; onWorker: () => void; tools: { name: string; keys: string; icon: ReactNode; on: boolean; run: () => void }[] }) {
+export function InsertMenu({ onLink, onFiles, onFrame, onShape, onWorker, onTable, onToday, onTemplate, onGallery, tools }: { onToday: () => void; onTemplate: (t: Template) => void; onTable: () => void; onLink: (url: string) => void; onFiles: () => void; onFrame: (w: number, h: number, t: string) => void; onShape: (k: ShapeKind) => void; onWorker: () => void; onGallery: () => void; tools: { name: string; keys: string; icon: ReactNode; on: boolean; run: () => void }[] }) {
   const [bad, setBad] = useState(false)
   return (
     <div className="ui popover insert" role="dialog" aria-label="Add">
@@ -95,6 +95,7 @@ export function InsertMenu({ onLink, onFiles, onFrame, onShape, onWorker, onTabl
         <Link aria-hidden /><input name="url" autoFocus placeholder="Paste a link" aria-label="Link" aria-invalid={bad} onChange={() => setBad(false)} /><button className="solid">Add</button>
       </form>
       <p className={bad ? 'bad' : ''}>{bad ? 'That is not a web address. It should look like youtube.com/watch…' : 'YouTube, X, LinkedIn posts, Figma, Spotify, Google Docs, or any page'}</p>
+      <button aria-label="Gallery" onClick={onGallery}><LayoutGrid />Gallery<span>Drawings that come with Skitter</span></button>
       <button onClick={onFiles}><FileUp />Upload files<span>PDF, Word, slides, images, video</span></button>
       <h3>Empty frames</h3>
       <div className="add-shapes">

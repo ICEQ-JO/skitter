@@ -8,7 +8,8 @@ import { outside } from '../web/cull.ts'
 import { parseHash } from '../web/hash.ts'
 import { diagram, edit, paste, pictureOf, read, see, write, linkOp } from '../src/agent.ts'
 import { areas, heading, reading } from '../src/areas.ts'
-import { pack, safe, unpack, wrap } from '../src/send.ts'
+import { entries, stamp } from '../src/gallery.ts'
+import { pack, readPack, safe, unpack, wrap } from '../src/send.ts'
 import { paces } from '../web/pace.ts'
 import { cast, choices, deck, walk, type Stop } from '../src/deck.ts'
 import { takeFacts } from '../src/facts.ts'
@@ -1601,4 +1602,42 @@ test('a stress wall follows its screen, costs one undo, and its copies are not c
   for (let n = 0; n < 3; n++) b.undo()
   b.undo()
   assert.deepEqual(b.snap.doc.items.map((i) => i.id), ['home'])
+})
+
+test('a gallery drawing lands on this canvas, and one undo takes it away', () => {
+  const list = entries()
+  assert.ok(list.length >= 12, `${list.length} entries`)
+  const root = path.join(import.meta.dirname, '../gallery')
+  for (const e of list) {
+    assert.match(e.id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    assert.ok(e.line.length > 8 && !e.line.includes('\n'))
+    const p = readPack(fs.readFileSync(path.join(root, e.id, 'canvas.html'), 'utf8'))
+    assert.equal(p.sheets.length, 1)
+    assert.ok(p.sheets[0].items.length >= 3)
+    assert.ok(p.sheets[0].items.every((i) => i.type === 'shape' || i.type === 'text' || i.type === 'section'))
+    const here = board()
+    const mine = stamp(here, e.id)
+    assert.ok(mine.length >= 3)
+    const known = new Set(here.snap.doc.items.map((i) => i.id))
+    for (const a of here.snap.doc.arrows) assert.ok(known.has(String(a.from)) && known.has(String(a.to)))
+  }
+  const b = board()
+  const ids = stamp(b, 'see-try-keep')
+  assert.ok(ids.length >= 3)
+  for (const id of ids) assert.ok(b.snap.doc.items.some((i) => i.id === id) || b.snap.doc.arrows.some((a) => a.id === id))
+  const own = b.snap.doc.arrows.filter((a) => ids.includes(a.id))
+  assert.ok(own.length >= 1)
+  for (const a of own) assert.ok(ids.includes(String(a.from)) && ids.includes(String(a.to)))
+  b.undo()
+  assert.equal(b.snap.doc.items.length + b.snap.doc.arrows.length, 0)
+  const first = stamp(b, 'see-try-keep')
+  const second = stamp(b, 'see-try-keep')
+  assert.equal(first.some((id) => second.includes(id)), false)
+  const there = new Set(b.snap.doc.items.filter((i) => first.includes(i.id)).map((i) => i.id))
+  for (const a of b.snap.doc.arrows.filter((a) => second.includes(a.id))) {
+    assert.equal(there.has(String(a.from)), false)
+    assert.equal(there.has(String(a.to)), false)
+  }
+  assert.throws(() => stamp(b, '../see-try-keep'), /not here/)
+  assert.throws(() => stamp(b, 'no-such-drawing'), /not here/)
 })

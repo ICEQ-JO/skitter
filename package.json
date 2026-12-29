@@ -55,7 +55,8 @@
   },
   "files": [
     "lib",
-    "dist"
+    "dist",
+    "gallery"
   ],
   "license": "MIT",
   "repository": {

@@ -1338,7 +1338,7 @@ ol.sent i { color: var(--soft); font-style: normal; }
   .tool.add { margin: 0; } .tool.add::before { display: none; }
   .tools::before, .zoom::before { display: none; }
   .tools [data-tip]::after { display: none; }
-  .insert { top: auto; bottom: calc(100% + 10px); left: 0; right: auto; translate: 0; animation-name: rise; }
+  .insert { position: fixed; top: 12px; bottom: calc(var(--ask, 48px) + 88px); left: 12px; right: 12px; width: auto; max-height: none; translate: 0; animation-name: rise; }
   .zoom { bottom: calc(var(--ask, 48px) + 74px); }
   .where .hint { display: none; }
   .bar.for-tool { top: 118px; }
@@ -1558,6 +1558,16 @@ webview.site { display: flex; }
 .send-out li small { display: block; min-height: 1.4em; color: var(--soft); }
 .send-out .soft { color: var(--soft); font-size: 13px; }
 .send-out footer { margin-top: 16px; min-height: 40px; }
+dialog.gallery { width: min(720px, calc(100vw - 24px)); max-height: min(820px, calc(100dvh - 24px)); padding: 20px; }
+dialog.gallery[open] { display: flex; flex-direction: column; }
+dialog.gallery header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+dialog.gallery h2 { font: 400 30px/1 var(--pixel); letter-spacing: 0; }
+dialog.gallery > p { color: var(--soft); font-size: 14px; }
+dialog.gallery ul { list-style: none; margin: 14px 0 0; padding: 0; overflow: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+dialog.gallery li { display: grid; gap: 8px; align-content: start; }
+dialog.gallery img { width: 100%; height: 120px; object-fit: contain; background: #f7f8f8; border-radius: 6px; }
+dialog.gallery .solid { min-height: 44px; }
+@media (max-width: 640px) { dialog.gallery ul { grid-template-columns: 1fr; } }
 .pair { display: flex; gap: 3px; padding: 4px; margin: 14px 0 10px; background: var(--raise); border-radius: var(--r); }
 .pair button { flex: 1; min-width: 0; justify-content: center; }
 .pair span { overflow: hidden; text-overflow: ellipsis; }
