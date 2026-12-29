@@ -114,6 +114,19 @@ Write a date as `due: 2027-01-31`. The card shows it short, like 31 Jan. When th
 
 One undo takes back a whole regroup. The sections the cards came from go when nothing is left in them, and each card keeps the name of its old one as a fact, so you can group by `section` to go back.
 
+## Tables
+
+Press **Add**, then **Table**. Or copy cells in Excel, Google Sheets or a web page and paste them on the canvas. A small `.csv` file that you drop becomes a table too. A big one, over 500 rows or 60 KB, stays a file.
+
+- Click a cell and type. `Tab` goes on, `Enter` goes down and adds a row at the end, arrow keys move around, `Shift` + `Enter` starts a new line in the cell, `Esc` stops. Undo works for each edit.
+- Paste several cells into a cell and they fill the table from there.
+- While you are in a table, the arrow at the top of a column changes it: its kind, sorting, moving, adding, deleting, and a sum or count at the bottom. The dots beside a row do the same for rows.
+- A column is text, number, checkbox, date or choice. Skitter guesses from what is in it, and you can change it.
+- **Copy as** in the menu copies the table as table text, to paste in a spreadsheet, or as Markdown.
+- Agents read and write a table as CSV.
+
+**Chart** above a table makes a chart beside it, with an arrow between. It redraws while you type.
+
 ## A canvas that runs
 
 Arrows between frames carry values. Ask for something you can try, such as "teach me photosynthesis", and the agent draws controls, a model and readouts, joined by arrows. Move a slider and everything after it follows.
@@ -122,6 +135,7 @@ Arrows between frames carry values. Ask for something you can try, such as "teac
 - The value is written on the arrow, or how many values when there are several. Delete the arrow and the frame goes back to its own starting value. Draw it from somewhere else and it takes that value.
 - An arrow from a single control can be labelled with another name. A CO₂ slider with an arrow labelled `light` drives `light`.
 - `{rate}` in a note or shape shows the value called `rate`, if an arrow brings it.
+- A table sends what is in it: `rows`, and each column as a list under its name. An empty `<sk-chart>` draws it by itself. A very big table sends the first rows that fit, and says so under itself.
 - What you set or answer is saved, and agents can read it.
 
 ## Workers

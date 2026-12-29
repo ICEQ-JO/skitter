@@ -63,7 +63,7 @@ server.registerTool(
   {
     title: 'Add to a canvas',
     annotations: { ...make, destructiveHint: true, openWorldHint: true },
-    description: 'Add items, or replace a frame by reusing its id. Each item has one of: html, url, file, text.',
+    description: 'Add items, or replace a frame by reusing its id. Each item has one of: html, url, file, text, table.',
     inputSchema: {
       canvas,
       items: z.array(
@@ -78,6 +78,7 @@ server.registerTool(
           big: z.boolean().optional().describe('text as a canvas heading, not a note'),
           text: z.string().optional().describe('sticky note'),
           color: z.enum(COLORS).optional().describe('of a note'),
+          table: z.string().optional().describe('CSV, first line names columns. An arrow from it gives a frame rows and each column'),
           x: z.number().optional(),
           y: z.number().optional(),
         }),
@@ -111,7 +112,7 @@ server.registerTool(
   {
     title: 'Change a canvas',
     annotations: { ...make, destructiveHint: true },
-    description: 'Change things in place. find must match the frame source exactly once. An arrow is addressed as "a > b".',
+    description: 'Change things in place. find must match the frame source or table CSV exactly once. An arrow is addressed as "a > b".',
     inputSchema: {
       canvas,
       changes: z

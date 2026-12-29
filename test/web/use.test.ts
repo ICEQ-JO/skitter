@@ -1062,6 +1062,92 @@ describe('a person', { concurrency: 4 }, () => {
     await soon(() => assert.ok(one('window', 'to-two').h > 500, String(one('window', 'to-two').h)))
   })
 
+  // ---------- tables ----------
+
+  use('types in a table, makes a chart of it, and sees the chart follow', 'table', [], async ({ page, see, gone, click, press, inside, count }) => {
+    await click('[aria-label="Add"]')
+    await (await see('.insert ::-p-text(Or paste)'))!.click()
+    await see('.tbl.editing textarea')
+    for (const word of ['Apples', '12', 'crisp, "sweet"', 'Pears', '7', 'مرحبا 🍐']) await page.keyboard.type(word), await press('Tab')
+    const table = () => saved('table').items.find((i) => i.type === 'table')!
+    await soon(() => assert.equal(table().text, 'Name,Amount,Notes\nApples,12,"crisp, ""sweet"""\nPears,7,مرحبا 🍐\n,,'))
+    await press('Escape')
+    await gone('.tbl.editing')
+    await (await see('.ui.bar ::-p-text(Chart)'))!.click()
+    await soon(() => assert.equal(saved('table').arrows.length, 1))
+    const chart = await inside('chart')
+    const shows = (text: RegExp) => soon(async () => assert.match((await chart.$$eval('svg text', (all) => all.map((x) => x.textContent))).join(' '), text))
+    await shows(/12 Apples 7 Pears/)
+
+    // The chart follows while the number is being typed, before it is saved.
+    await click('[data-cell="0,1"]')
+    await see('.tbl.editing textarea')
+    await page.keyboard.type('44')
+    await shows(/44 Apples/)
+    assert.match(table().text!, /Apples,12,/)
+    await press('Enter')
+    await soon(() => assert.match(table().text!, /Apples,44,/))
+    await press('ArrowDown')
+    await press('ArrowLeft')
+    await page.keyboard.type('Plums')
+    await press('Tab')
+    await page.keyboard.type('30')
+    await shows(/44 Apples 7 Pears 30 Plums/)
+
+    // Undo in a cell with nothing typed takes back the last edit, on the canvas's own steps.
+    await press('Enter')
+    await soon(() => assert.match(table().text!, /Plums,30,\n,,$/))
+    await press('Control z')
+    await soon(() => assert.match(table().text!, /Plums,30,$/))
+    await press('Control z')
+    await soon(() => assert.match(table().text!, /Plums,,$/))
+
+    await click('.tbl .add-row')
+    await soon(() => assert.equal(table().text!.split('\n').length, 5))
+    await click('.tbl [aria-label="Column Amount"]')
+    await (await see('.menu ::-p-text(Sort Z to A)'))!.click()
+    await soon(() => assert.match(table().text!, /^Name,Amount,Notes\nApples,44,.*\nPears,7,/))
+    await click('.tbl [aria-label="Column Amount"]')
+    await (await see('.menu ::-p-text(Show the sum)'))!.click()
+    await soon(() => assert.deepEqual(table().cols, { Amount: { foot: 'sum' } }))
+    await soon(async () => assert.match(await page.$eval('.tbl tfoot', (e) => e.textContent!), /Sum 51/))
+    await soon(async () => assert.equal(await count('.tbl tbody tr'), 4))
+  })
+
+  use('ticks a box, picks a choice, and fills cells by pasting into one', 'kinds', [{ op: 'add', item: { id: 't', type: 'table', text: 'Task,Done,Who\nA,no,Sam\nB,yes,Alex\nC,no,Sam\nD,no,Alex', x: 0, y: 0, w: 480 } }], async ({ page, see, click, press }) => {
+    const text = () => one('kinds', 't').text!
+    await click('[data-cell="0,1"] [role=checkbox]')
+    await soon(() => assert.match(text(), /A,yes,Sam/))
+    await click('[data-cell="1,2"]')
+    await (await see('.tbl .choices ::-p-text(Sam)'))!.click()
+    await soon(() => assert.match(text(), /B,yes,Sam/))
+    await click('[data-cell="3,0"]')
+    await page.evaluate(() => {
+      const data = new DataTransfer()
+      data.setData('text/plain', 'E\tyes\nF\tno\n')
+      document.querySelector('.tbl textarea')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    })
+    await soon(() => assert.equal(text(), 'Task,Done,Who\nA,yes,Sam\nB,yes,Sam\nC,no,Sam\nE,yes,Alex\nF,no,'))
+    await press('Escape')
+  })
+
+  use('makes a table from pasted cells and from a dropped .csv file', 'cells', [], async ({ page, see, count }) => {
+    await see('.hello')
+    await page.evaluate(() => {
+      const data = new DataTransfer()
+      data.setData('text/plain', 'City\tPeople\nAmman\t4000000\n')
+      dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    })
+    await soon(() => assert.equal(saved('cells').items[0]?.text, 'City,People\nAmman,4000000'))
+    await page.evaluate(() => {
+      const data = new DataTransfer()
+      data.items.add(new File(['a,b\n"x,y",2\n'], 'stock list.csv', { type: 'text/csv' }))
+      document.querySelector('.stage')!.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true, clientX: 900, clientY: 600 }))
+    })
+    await soon(() => assert.deepEqual(saved('cells').items.map((i) => [i.type, i.title, i.text]).at(-1), ['table', 'stock list', 'a,b\n"x,y",2']))
+    await soon(async () => assert.equal(await count('.tbl'), 2))
+  })
+
   // ---------- getting there ----------
 
   use('gets home from an address that makes no sense', '', [], async ({ page, see }) => {

@@ -161,7 +161,7 @@ export async function read(b: Board, ids?: string[]) {
 }
 
 type Size = string | number[]
-export type WriteItem = { id?: string; title?: string; html?: string; url?: string; file?: string; text?: string; big?: boolean; color?: string; size?: Size; near?: string; x?: number; y?: number }
+export type WriteItem = { id?: string; title?: string; html?: string; url?: string; file?: string; text?: string; table?: string; big?: boolean; color?: string; size?: Size; near?: string; x?: number; y?: number }
 
 function sizeOf(size?: Size) {
   if (size === undefined) return {}
@@ -346,7 +346,10 @@ export async function write(b: Board, items: WriteItem[], links: string[] | unde
     } else if (i.text !== undefined) {
       const { near, ...item } = place
       ops.push({ op: 'add', item: { ...item, ...(i.big ? headSize(i.text) : item.h && { h: 180 }), type: i.big ? 'text' : 'note', auto: true, text: i.text, color: i.color }, near })
-    } else throw new Oops('Each item needs one of: html, url, file or text (a note). Boxes and cards are made with diagram')
+    } else if (i.table !== undefined) {
+      const { near, ...item } = place
+      ops.push({ op: 'add', item: { ...item, type: 'table', text: i.table }, near })
+    } else throw new Oops('Each item needs one of: html, url, file, text (a note) or table. Boxes and cards are made with diagram')
   }
   const rev = b.side.rev
   const touched = b.apply([...ops, ...wires], 'agent')
@@ -402,7 +405,7 @@ export async function edit(b: Board, changes: Change[] = [], links?: string[], a
         const [dx, dy] = [(props.x ?? box.x) - box.x, (props.y ?? box.y) - box.y]
         if (dx || dy) for (const i of b.snap.doc.items) if (i !== box && inside(box, i) && !one.some((c) => c.id === i.id && (c.x !== undefined || c.y !== undefined || c.delete))) ops.push({ op: 'set', id: i.id, props: { x: i.x + dx, y: i.y + dy } })
       }
-      if (Object.keys(props).length) ops.push({ op: 'set', id, props: { ...props, ...(props.h !== undefined && b.snap.doc.items.find((i) => i.id === id)?.type !== 'note' && { auto: false }) } as Partial<Item> })
+      if (Object.keys(props).length) ops.push({ op: 'set', id, props: { ...props, ...(props.h !== undefined && !['note', 'table'].includes(b.snap.doc.items.find((i) => i.id === id)?.type ?? '') && { auto: false }) } as Partial<Item> })
     }
   }
   if (arrange) ops.push({ op: 'arrange', ...arrange })

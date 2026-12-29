@@ -5,6 +5,8 @@ What people will notice in each version. The newest is first.
 ## Next
 
 - **Workers.** A box with a job in plain words, such as "Pull out the 5 key ideas". Point arrows at it from notes, files, sections or other workers, and press **Run**. What it makes appears beside it. The workers before it go first when they need to. When something it works from changes, it says so. Try one job 3 ways and keep the best. Only you can start one, and it can only change what it made itself. Press W to add one.
+- **Tables.** Add one from **Add**, paste cells from a spreadsheet, or drop a small .csv file. Click a cell and type. Columns can hold text, numbers, checkboxes, dates or choices, and can be sorted and summed.
+- **Charts that follow a table.** Press **Chart** above a table. Draw an arrow from a table to any frame and it gets what is in the table, while you type.
 - **A calmer canvas.** Six tools stay in sight, each with its name. Everything else is under **Add**, by name too: all shapes, section, line, eraser, links, files and empty frames. A tool from there stands in the row while you use it. All shortcuts still work.
 - Menus are half as long. **Copy as**, **Arrange**, **Agents** and **Settings** open to show the rest.
 - **3 ways** and **Plan first** show up with their names when you go to write to the agent.

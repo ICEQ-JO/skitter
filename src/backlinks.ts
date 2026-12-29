@@ -1,4 +1,5 @@
 // Links read backwards: what points at a thing, in which sentence, and how links keep up when names change.
+import { mapCells, parse } from './table.ts'
 import { decode, eachText, encode, wordsOf } from './html.ts'
 import type { Board, Snap } from './store.ts'
 import { inside } from './geometry.ts'
@@ -115,7 +116,8 @@ export function relinked(snap: Snap, map: Relink, only?: Set<string>): [Snap, st
   const html = { ...snap.html }
   const items = snap.doc.items.map((i) => {
     if (i.type === 'mark' || (only && !only.has(i.id))) return i
-    const text = i.text?.includes('[[') ? i.text.replace(WIKI, swap(map)) : i.text
+    const link = (s: string) => s.replace(WIKI, swap(map))
+    const text = i.text?.includes('[[') ? (i.type === 'table' ? mapCells(i.text, link) : link(i.text)) : i.text
     const src = html[i.id]
     if (src && /\[\[|data-link/.test(src))
       html[i.id] = src.split(/(<(?:script|style)\b[\s\S]*?<\/(?:script|style)\s*>)/i).map((s, n) => (n % 2 ? s : s.replace(WIKI, swap(map, encode)).replace(/(\bdata-link\s*=\s*")([^"]+)"/g, (all, a, t) => { const next = map.get(decode(t).trim()); return next ? `${a}${encode(next.to).replace(/"/g, '&quot;')}"` : all }))).join('')
@@ -140,7 +142,7 @@ function said(text: string, at: number, length: number, link: string): Said {
   return { before: a, link, after: b }
 }
 
-const textOf = (i: Item, html?: string) => (html === undefined ? (i.text ?? '') : wordsOf(html))
+const textOf = (i: Item, html?: string) => (html !== undefined ? wordsOf(html) : i.type === 'table' ? parse(i.text ?? '').map((r) => r.filter(Boolean).join(' · ')).join('\n') : (i.text ?? ''))
 
 /** Where an item writes a link, in its own words. A button in a frame has none. */
 function sentences(i: Item, html: string | undefined, target: string) {
@@ -233,7 +235,7 @@ export function linkMention(from: Board, id: string, to: Board, target: string |
     const next = eachText(html, link)
     if (done) from.apply([{ op: 'html', id, html: next }], 'user')
   } else {
-    const text = link(i.text ?? '')
+    const text = i.type === 'table' ? mapCells(i.text ?? '', (c) => link(c) ?? c) : link(i.text ?? '')
     if (done) from.apply([{ op: 'set', id, props: { text: text! } }], 'user')
   }
   return done

@@ -18,6 +18,8 @@ One word for each thing, in the code, the app, the docs and issues. If the right
 
 **Item**: anything placed on a canvas: a shape, note, frame, video, PDF. It has an id, a type, a place and a size. Not "node", "element" or "block".
 
+**Table**: rows and columns you type in, on the canvas. Each column has a kind: text, number, checkbox, date or choice. Arrows from it carry what is in it. Not "database", "grid" or "spreadsheet".
+
 **Shape**: a native drawn item, such as a box, diamond or cylinder. Diagrams are made of shapes.
 
 **Arrow**: a line that ties two items together, or an item and a point. Not "edge" or "connector".

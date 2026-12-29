@@ -1,7 +1,7 @@
 // A [[link]] in text: how it looks, and what it leads to when you point at it.
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { AppWindow, AudioLines, Clapperboard, FileText, Globe, Heading, Image, LayoutDashboard, Plus, Shapes, SquareDashed, StickyNote } from 'lucide-react'
+import { AppWindow, AudioLines, Clapperboard, FileText, Globe, Heading, Image, LayoutDashboard, Plus, Shapes, SquareDashed, StickyNote, Table2 } from 'lucide-react'
 import type { Peek } from '../src/backlinks.ts'
 import type { Ref } from '../src/wiki.ts'
 import { spotOf } from '../src/wiki.ts'
@@ -37,7 +37,7 @@ export const wl = (p: string, key: number): ReactNode => {
 
 const KINDS: Record<string, [typeof Globe, string]> = {
   canvas: [LayoutDashboard, 'Canvas'], section: [SquareDashed, 'Section'], note: [StickyNote, 'Note'], text: [Heading, 'Heading'], html: [AppWindow, 'Frame'], image: [Image, 'Picture'],
-  video: [Clapperboard, 'Video'], youtube: [Clapperboard, 'Video'], audio: [AudioLines, 'Sound'], pdf: [FileText, 'PDF'], docx: [FileText, 'Document'], file: [FileText, 'File'], web: [Globe, 'Website'], embed: [Globe, 'Website'], new: [Plus, 'Not made yet'],
+  table: [Table2, 'Table'], video: [Clapperboard, 'Video'], youtube: [Clapperboard, 'Video'], audio: [AudioLines, 'Sound'], pdf: [FileText, 'PDF'], docx: [FileText, 'Document'], file: [FileText, 'File'], web: [Globe, 'Website'], embed: [Globe, 'Website'], new: [Plus, 'Not made yet'],
 }
 export const kind = (type = '') => KINDS[type]?.[1] ?? 'Shape'
 export function Kind({ type = '', color }: { type?: string; color?: string }) {

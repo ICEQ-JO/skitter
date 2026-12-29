@@ -16,6 +16,7 @@ import { bounds, hits, inside, route, type Rect } from './geometry.ts'
 import { baseOf, idOf, SLUG, versionOf } from './names.ts'
 import { makeRoom } from './plan.ts'
 import { clean, empty, tellValues, type Lives } from './live.ts'
+import * as tables from './table.ts'
 import { loose } from './types.ts'
 import type { Arrow, ArrowStyle, By, Chat, Doc, Draft, End, Entry, Item, Op, Push, State, Sketch, Tree, Version } from './types.ts'
 
@@ -44,7 +45,7 @@ export const SIZES: Record<string, { w: number; h: number; auto?: boolean }> = {
   card: { w: 480, h: 320, auto: true },
 }
 const DEFAULT: Record<string, { w: number; h: number }> = {
-  mark: { w: 4, h: 4 }, shape: { w: 180, h: 90 }, ink: { w: 100, h: 100 }, section: { w: 1000, h: 640 },
+  mark: { w: 4, h: 4 }, table: { w: 480, h: 150 }, shape: { w: 180, h: 90 }, ink: { w: 100, h: 100 }, section: { w: 1000, h: 640 },
   html: SIZES.page, note: { w: 260, h: 180 }, text: { w: 520, h: 80 }, image: { w: 640, h: 420 }, video: { w: 960, h: 540 }, audio: { w: 420, h: 64 },
   pdf: { w: 720, h: 940 }, docx: { w: 820, h: 940 }, file: { w: 320, h: 110 }, youtube: { w: 960, h: 540 }, x: { w: 520, h: 420 }, linkedin: { w: 504, h: 680 }, embed: { w: 960, h: 600 }, web: { w: 420, h: 330 },
 }
@@ -636,7 +637,7 @@ export class Board {
           const given = Object.fromEntries(Object.entries(o.item).filter(([, v]) => v !== undefined)) as Partial<Item>
           // A copy of a worker has made nothing yet.
           if (given.job) given.job = {}
-          const item = { title: '', x: 0, y: 0, ...size, ...given, id: fresh(o.item.id || o.item.title || o.item.type) } as Item
+          const item = { title: '', x: 0, y: 0, ...size, ...(o.item.type === 'table' && { auto: true, ...tables.sizeOf(tables.read(given)) }), ...given, id: fresh(o.item.id || o.item.title || o.item.type) } as Item
           if (given.x === undefined || given.y === undefined) Object.assign(item, this.spot(doc, item, o.near, batch, o.html && LIVE.test(o.html) ? WIRED : GAP))
           else if (o.free) Object.assign(item, clear(doc, item))
           item.x = Math.round(item.x)
@@ -682,7 +683,7 @@ export class Board {
           item.h = Math.max(4, item.h)
           const moved = was.x !== item.x || was.y !== item.y
           const sized = was.w !== item.w || was.h !== item.h
-          const parts = [moved && `moved to ${item.x},${item.y}`, sized && `resized to ${item.w}x${item.h}`, was.title !== item.title && `title "${item.title}"`, was.text !== item.text && `text ${JSON.stringify(item.text)}`, was.color !== item.color && `color ${item.color}`, was.shape !== item.shape && `shape ${item.shape}`, JSON.stringify(was.facts) !== JSON.stringify(item.facts) && `facts ${sayFacts(item.facts ?? {})}`].filter(Boolean)
+          const parts = [moved && `moved to ${item.x},${item.y}`, sized && `resized to ${item.w}x${item.h}`, was.title !== item.title && `title "${item.title}"`, (was.text !== item.text || (item.type === 'table' && JSON.stringify(was.cols) !== JSON.stringify(item.cols))) && (item.type === 'table' ? tables.changed(was, item) : `text ${JSON.stringify(item.text)}`), was.color !== item.color && `color ${item.color}`, was.shape !== item.shape && `shape ${item.shape}`, JSON.stringify(was.facts) !== JSON.stringify(item.facts) && `facts ${sayFacts(item.facts ?? {})}`].filter(Boolean)
           if (parts.length || JSON.stringify(was) !== JSON.stringify(item)) log.push({ id: o.id, text: item.type === 'mark' ? `~ ${markLine(doc, item)}` : `~ ${o.id}: ${parts.join(', ') || 'settings'}`, content: was.text !== item.text })
           break
         }
@@ -693,16 +694,18 @@ export class Board {
           html[o.id] = o.html
           break
         case 'replace': {
-          if (this.need(doc, o.id).type !== 'html') this.fail(`"${o.id}" is not an html frame`)
-          const src = html[o.id]
+          const it = this.need(doc, o.id)
+          if (it.type !== 'html' && it.type !== 'table') this.fail(`"${o.id}" is not an html frame`)
+          const src = it.type === 'table' ? (it.text ?? '') : html[o.id]
           let next: string | null
-          if (by === 'user') next = replaceText(src, o.find, o.replace, o.nth) ?? this.fail('That text is made by code in the frame. Ask the agent to change it.')
+          if (by === 'user' && it.type === 'html') next = replaceText(src, o.find, o.replace, o.nth) ?? this.fail('That text is made by code in the frame. Ask the agent to change it.')
           else {
             const n = o.find ? src.split(o.find).length - 1 : 0
             if (n !== 1) this.fail(n ? `"${o.find.slice(0, 60)}" appears ${n} times in ${o.id}. Use a longer, unique piece` : `not found in ${o.id}: "${o.find.slice(0, 80)}". Read it first`)
             next = src.replace(o.find, () => o.replace)
           }
-          html[o.id] = next
+          if (it.type === 'table') it.text = next
+          else html[o.id] = next
           const cut = (s: string) => JSON.stringify(s.trim().length > 60 ? s.trim().slice(0, 60) + '…' : s.trim())
           log.push({ id: o.id, text: by === 'user' ? `~ ${o.id}: ${cut(o.find)} is now ${cut(o.replace)}` : `~ ${o.id}: edited`, content: true })
           break
@@ -1084,7 +1087,7 @@ export class Board {
     const items = d.items.filter((i) => i.type !== 'mark')
     if (items.length > 60) return this.overview(items)
     const line = (i: Item) =>
-      `${i.id} ${i.job ? 'worker' : i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.facts ? ` ${sayFacts(i.facts)}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}`
+      `${i.id} ${i.job ? 'worker' : i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}${i.type === 'table' ? ` ${tables.outline(i)}` : i.text ? ` ${JSON.stringify(i.text.slice(0, 160))}` : ''}${i.facts ? ` ${sayFacts(i.facts)}` : ''}${i.src && /^https?:/.test(i.src) ? ` ${i.src}` : ''}${i.type === 'html' ? ` ${this.snap.html[i.id].length} chars` : ''}`
     return [
       `${this.name}: ${items.length} items`,
       ...items.map(line),
@@ -1120,7 +1123,7 @@ export class Board {
     const mine = d.items.filter((i) => i !== s && i.type !== 'mark' && inside(s, i))
     const ids = new Set(mine.map((i) => i.id))
     return [
-      ...mine.map((i) => `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h} ${JSON.stringify((i.text || i.title || '').slice(0, 200))}${i.facts ? ` ${sayFacts(i.facts)}` : ''}`),
+      ...mine.map((i) => `${i.id} ${i.shape ?? i.type}${i.color ? ` ${i.color}` : ''} @${i.x},${i.y} ${i.w}x${i.h} ${i.type === 'table' ? `${JSON.stringify(i.title)} ${tables.outline(i)}` : JSON.stringify((i.text || i.title || '').slice(0, 200))}${i.facts ? ` ${sayFacts(i.facts)}` : ''}`),
       `arrows: ${d.arrows.filter((a) => ids.has(a.from as string) || ids.has(a.to as string)).map((a) => `${arrowName(a)}${a.label ? `: ${a.label}` : ''}`).join('; ') || 'none'}`,
     ].join('\n')
   }
@@ -1354,7 +1357,7 @@ export class Store {
   wordsIn(project: string, i: Item, html?: string) {
     const kept = i.src && !/^https?:/.test(i.src) && path.join(this.dir, project, 'assets', '.text', `${path.basename(i.src)}.txt`)
     const file = kept && fs.existsSync(kept) ? fs.readFileSync(kept, 'utf8').slice(0, 200_000) : ''
-    return [i.title, i.text, i.meta?.title, html?.replace(/<(script|style)\b[\s\S]*?<\/\1>|<[^>]*>/gi, ' '), file].filter(Boolean).join(' ').replace(/\s+/g, ' ')
+    return [i.title, i.type === 'table' ? tables.words(i) : i.text, i.meta?.title, html?.replace(/<(script|style)\b[\s\S]*?<\/\1>|<[^>]*>/gi, ' '), file].filter(Boolean).join(' ').replace(/\s+/g, ' ')
   }
 
   /** Find words anywhere: in every canvas, box, note, frame and thread title. */

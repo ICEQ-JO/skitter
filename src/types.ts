@@ -1,8 +1,9 @@
 import type { Lives } from './live.ts'
+import type { Cols } from './table.ts'
 
 export type By = 'user' | 'agent'
 
-export const TYPES = ['shape', 'ink', 'section', 'html', 'note', 'text', 'image', 'video', 'audio', 'pdf', 'docx', 'file', 'youtube', 'x', 'linkedin', 'embed', 'web', 'mark'] as const
+export const TYPES = ['shape', 'ink', 'section', 'html', 'note', 'text', 'image', 'video', 'audio', 'pdf', 'docx', 'file', 'youtube', 'x', 'linkedin', 'embed', 'web', 'mark', 'table'] as const
 export type ItemType = (typeof TYPES)[number]
 /** Drawn over other things, so they never take up space of their own. */
 export const loose = (i: { type: ItemType }) => i.type === 'ink' || i.type === 'mark'
@@ -19,7 +20,8 @@ export type Item = {
   h: number
   auto?: boolean // height follows the content
   src?: string // web address, or a file in the project's assets folder
-  text?: string // notes and text
+  text?: string // notes and text. A table: its cells as CSV
+  cols?: Cols // tables: a chosen kind or last line of a column, by its name
   meta?: Meta
   // Drawing. Colors are names, so they adapt to light and dark.
   shape?: ShapeKind

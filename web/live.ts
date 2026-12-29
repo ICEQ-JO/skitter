@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { arriving, clean, targets, type Live, type Lives } from '../src/live.ts'
-import type { Doc } from '../src/types.ts'
+import type { Doc, Item } from '../src/types.ts'
 import type { Where } from './api.ts'
 
 const ME = Math.random().toString(36).slice(2)
@@ -25,6 +25,7 @@ export function useLive(where: Where, doc: Doc | undefined, problem: (id: string
   const were = useRef(new Set<string>()) // frames that got something
   const still = useRef<ReturnType<typeof setTimeout>>(undefined)
 
+  const typed = useRef(new Map<string, Item>()) // tables with words in them that are not saved yet
   const draw = useCallback(() => {
     drawing.current ||= requestAnimationFrame(() => ((drawing.current = 0), show({ ...all.current })))
   }, [])
@@ -40,7 +41,8 @@ export function useLive(where: Where, doc: Doc | undefined, problem: (id: string
 
   const send = useCallback((id: string, hop = 0, quiet = false, mine = false, always = false) => {
     if (!last.current) return
-    const got = arriving(last.current, all.current, id)
+    const doc = typed.current.size ? { ...last.current, items: last.current.items.map((i) => typed.current.get(i.id) ?? i) } : last.current
+    const got = arriving(doc, all.current, id)
     const key = JSON.stringify(got)
     if (!always && sent.current.get(id) === key) return
     sent.current.set(id, key)
@@ -48,6 +50,12 @@ export function useLive(where: Where, doc: Doc | undefined, problem: (id: string
     for (const f of frames(id)) f.contentWindow?.postMessage({ sk: 'live', got, hop, quiet, ...(mine && all.current[id] && { mine: all.current[id] }) }, '*')
   }, [])
 
+  /** The arrows from here show something moving for a moment. */
+  const flow = useCallback((id: string) => {
+    setMoving((m) => (m.includes(id) ? m : [...m, id]))
+    clearTimeout(still.current)
+    still.current = setTimeout(() => setMoving([]), 700)
+  }, [])
   /** A message from a frame. quiet means another page caused it and has saved it. */
   const hear = useCallback((id: string, d: { sk: string; list?: unknown; need?: unknown; hop?: unknown; quiet?: unknown }) => {
     if (d.sk === 'spots') {
@@ -67,11 +75,9 @@ export function useLive(where: Where, doc: Doc | undefined, problem: (id: string
     draw()
     if (!d.quiet) unsaved.current.add(id), (timer.current ??= setTimeout(save, 400))
     if (!spread || !last.current) return
-    setMoving((m) => (m.includes(id) ? m : [...m, id]))
-    clearTimeout(still.current)
-    still.current = setTimeout(() => setMoving([]), 700)
+    flow(id)
     for (const to of targets(last.current, id)) send(to, hop, !!d.quiet)
-  }, [draw, save, send])
+  }, [draw, save, send, flow])
 
   /** Values from the server: everything on opening, then what other pages changed. */
   const adopt = useCallback((lives: Lives, from: string) => {
@@ -84,6 +90,20 @@ export function useLive(where: Where, doc: Doc | undefined, problem: (id: string
     }
     draw()
   }, [draw, send])
+
+  // A table being typed in passes its words on before they are saved.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { id, item } = (e as CustomEvent<{ id: string; item: Item | null }>).detail
+      if (item) typed.current.set(id, item)
+      else if (!typed.current.delete(id)) return
+      if (!last.current) return
+      if (item) flow(id)
+      for (const to of targets(last.current, id)) send(to)
+    }
+    addEventListener('skitter:preview', on)
+    return () => removeEventListener('skitter:preview', on)
+  }, [send, flow])
 
   // Rewiring takes effect at once.
   const wires = doc?.arrows

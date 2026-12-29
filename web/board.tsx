@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow } from 'lucide-react'
+import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, ChartColumn, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { areas, nameOf, spotOf } from '../src/areas.ts'
 import { beatsOf, pieces, withInner } from '../src/beats.ts'
@@ -10,7 +10,9 @@ import { linkName, linksIn, lone, type Ref } from '../src/wiki.ts'
 import { mermaidKind, toMermaid } from '../src/mermaid.ts'
 import { goSpot } from './docs.tsx'
 import { kind as kindOf, PeekCard, setLeads } from './wl.tsx'
-import { arriving, carried } from '../src/live.ts'
+import { arriving, carried, targets } from '../src/live.ts'
+import { chart, fromFile, markdown, NEW, pasted, read as readTable, tableItem, tsv } from '../src/table.ts'
+import { aim as aimCell } from './table.tsx'
 import { useLive } from './live.ts'
 import { keepWords } from './unsaved.tsx'
 import type { Arrow, End, Item, Op, ShapeKind, Side, State } from '../src/types.ts'
@@ -61,7 +63,7 @@ type Pop = 'insert' | 'notes' | 'look' | 'rename' | 'canvas' | { code: string } 
 const NAMES: Partial<Record<string, string>> = { rect: 'box', round: 'box', diamond: 'decision', cylinder: 'database', ink: 'drawing' }
 const OPPOSITE: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }
 const HANDLES = ['nw', 'ne', 'se', 'sw', 'n', 'e', 's', 'w']
-const EDITS = new Set(['html', 'shape', 'note', 'text', 'section'])
+const EDITS = new Set(['html', 'shape', 'note', 'text', 'section', 'table'])
 const goKey = 'skitter-goto'
 
 let clip: Clip | null = null
@@ -745,11 +747,45 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const v = cam.view()
     if (i && (i.x < v.x || i.y < v.y || i.x + i.w > v.x + v.w || i.y + i.h > v.y + v.h)) fit(r.ids)
   }
+  /** Cells from anywhere, as a table. */
+  const addTable = async (grid: string[][], at: P, title = '') => {
+    const id = nameFor(title ? title.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, '-').slice(0, 30) : 'table', taken())
+    if (await run({ op: 'add', item: { ...tableItem(grid, at), id, title }, free: true })) setSel([id])
+    return id
+  }
+  const newTable = () => {
+    setPop(null)
+    const t = tableItem(NEW, { x: middle({ w: 0, h: 0 }).x, y: middle({ w: 0, h: 0 }).y })
+    void add({ title: '', ...t, id: nameFor('table', taken()) } as Item)
+  }
+  /** A frame beside the table that draws it, with an arrow between, so it follows as people type. */
+  const makeChart = async (i: Item) => {
+    const made = chart(i)
+    if (!made) return say('Add a column of numbers first, then make the chart.')
+    leave()
+    const id = nameFor('chart', taken())
+    const size = { w: 560, h: 360 }
+    if (!(await run({ op: 'add', item: { type: 'html', id, title: made.title, x: i.x + i.w + 120, y: i.y, ...size, auto: false }, html: made.html, free: true }, { op: 'arrow', arrow: { from: i.id, to: id } }))) return
+    setSel([id])
+    setTimeout(() => fit([i.id, id]), 80)
+  }
+  const copyTable = (i: Item, as: 'text' | 'markdown') => {
+    const t = readTable(i)
+    navigator.clipboard.writeText(as === 'text' ? tsv([t.head, ...t.rows]) : markdown(t)).then(() => say('Copied.'), () => say('Could not copy it.'))
+  }
   const addFiles = async (files: File[], p = middle()) => {
     setPop(null)
     const ids: string[] = []
     const { sent, rest } = await openSent(files)
     for (const f of rest) {
+      // A small list of cells becomes a table to work in. A big one stays a file.
+      const grid = /\.(csv|tsv)$/i.test(f.name) && f.size <= 240_000 ? fromFile(f.name, await f.text()) : null
+      if (grid) {
+        const t = tableItem(grid, p)
+        ids.push(await addTable(grid, p, f.name.replace(/\.\w+$/, '')))
+        p = { x: p.x + t.w! + 60, y: p.y }
+        continue
+      }
       setBusy(`Adding ${f.name}…`)
       let size: { w: number; h: number } | undefined
       if (f.type.startsWith('image/')) {
@@ -778,7 +814,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const gather = (ids: string[]): Clip => {
     const items = all.filter((i) => ids.includes(i.id))
     const has = (e: End) => typeof e !== 'string' || ids.includes(e)
-    return { where, items, arrows: doc!.arrows.filter((a) => has(a.from) && has(a.to) && (ids.includes(a.id) || (typeof a.from === 'string' && typeof a.to === 'string'))), html: {}, text: items.map((i) => i.text || i.src || i.title).filter(Boolean).join('\n') }
+    return { where, items, arrows: doc!.arrows.filter((a) => has(a.from) && has(a.to) && (ids.includes(a.id) || (typeof a.from === 'string' && typeof a.to === 'string'))), html: {}, text: items.map((i) => (i.type === 'table' ? tsv([readTable(i).head, ...readTable(i).rows]) : i.text || i.src || i.title)).filter(Boolean).join('\n').trim() }
   }
   const sources = async (c: Clip) => {
     await Promise.all(c.items.filter((i) => i.type === 'html' && c.html[i.id] === undefined).map(async (i) => (c.html[i.id] = (await post<{ html: string }>('source', { ...c.where, id: i.id }, true))?.html ?? '')))
@@ -851,7 +887,9 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     if (!text) return
     e.preventDefault()
     const mermaid = mermaidKind(text)
-    if (/^https?:\/\/\S+$/i.test(text) || /^<iframe[^>]+src=/i.test(text)) addLink(text)
+    const cells = pasted(e.clipboardData!.getData('text/plain'))
+    if (cells) void addTable(cells, middle({ w: 0, h: 0 }))
+    else if (/^https?:\/\/\S+$/i.test(text) || /^<iframe[^>]+src=/i.test(text)) addLink(text)
     else if (mermaid) void pasteMermaid(text, mermaid)
     else pasteNote(text)
   }
@@ -941,7 +979,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const target = e.target as Element
     // Something in use takes its own clicks. Its name still drags it.
     const name = target.closest('.tag:not([contenteditable])')
-    if (e.button === 2 || target.closest('.ui, [contenteditable]') || (target.closest('.inside') && !(name && inside?.mode === 'use')) || step !== null) return
+    if (e.button === 2 || target.closest('.ui, [contenteditable], .tbl.editing') || (target.closest('.inside') && !(name && inside?.mode === 'use')) || step !== null) return
     cam.stop()
     if (inside) leave()
     setDraft(null)
@@ -1012,6 +1050,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       // A card is picked first, like a page. The next click goes where it leads.
       const cardTo = item?.card && item.type !== 'shape' ? lone(item.text) : undefined
       if (cardTo && alone && !e.shiftKey) click = () => void follow_(cardTo, id)
+      // A table is typed in from the first click. Dragging it still moves it.
+      if (item?.type === 'table' && !e.shiftKey && !name && family.length === 1) click = () => (aimCell(start.x, start.y), enter(item, 'edit'))
       if (link) click = () => (link.dataset.wl ? void follow_(link.dataset.wl, id) : openWeb(link.dataset.href!))
     } else {
       g = finger ? pan() : marquee(w0, e.shiftKey ? sel : [])
@@ -1029,7 +1069,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const double = (e: React.MouseEvent) => {
     // The pointer was captured by the stage, so look up what is really there.
     const t = document.elementFromPoint(e.clientX, e.clientY) ?? (e.target as Element)
-    if (t.closest('.ui, .inside, .pin, [data-dot], [contenteditable]') || step !== null || planning || PACK || made !== null || tool !== 'select') return
+    if (t.closest('.ui, .inside, .pin, [data-dot], [contenteditable], .tbl.editing') || step !== null || planning || PACK || made !== null || tool !== 'select') return
     const id = t.closest<HTMLElement>('[data-id]')?.dataset.id
     if (!id) return void addText(cam.toWorld(e.clientX, e.clientY))
     const item = find(id)
@@ -1302,12 +1342,14 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     { name: 'Give it to a worker', keys: 'W', off: !picked().length, run: () => void addWorker(picked()) },
     { name: 'Leave a mark for the agent', keys: 'C', off: !one, run: () => one && setDraft({ x: one.x + one.w, y: one.y, w: 4, h: 4, on: one.id, text: '' }) },
     { name: 'What links to this', keys: 'B', off: !one, run: () => setLinksOn(true) },
+    ...(one?.type === 'table' ? [{ name: 'Make a chart', run: () => void makeChart(one) }] : []),
     { name: 'Cut', keys: keys('Ctrl X'), line: true, run: () => copy(true) },
     { name: 'Copy', keys: keys('Ctrl C'), run: () => copy() },
     { name: 'Duplicate', keys: keys('Ctrl D'), run: () => duplicate() },
     nest('Copy as', [
     { name: 'Copy as [[link]]', off: !one, run: () => one && void fetch(`/api/address?${new URLSearchParams({ project: where.project, canvas: where.canvas, id: one.id })}`).then((r) => r.json()).then((r) => r.link && navigator.clipboard.writeText(r.link)).then(() => say('Copied. Paste it in any note or box.'), () => say('Could not copy the link.')) },
     ...(all.some((i) => sel.includes(i.id) && (i.type === 'shape' || i.type === 'section')) ? [{ name: 'Copy as Mermaid', run: copyMermaid }] : []),
+    ...(one?.type === 'table' ? [{ name: 'Copy as table text', run: () => copyTable(one, 'text') }, { name: 'Copy as Markdown', run: () => copyTable(one, 'markdown') }] : []),
     { name: 'Copy as picture', run: () => void asPicture('copy') },
     { name: 'Save as picture', run: () => void asPicture('save') },
     ]),
@@ -1381,7 +1423,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     ] })
   }
   const context = (e: React.MouseEvent) => {
-    if ((e.target as Element).closest('.ui, .inside, [contenteditable]') || step !== null || planning || PACK || made !== null) return
+    if ((e.target as Element).closest('.ui, .inside, [contenteditable], .tbl.editing') || step !== null || planning || PACK || made !== null) return
     e.preventDefault()
     const p = cam.toWorld(e.clientX, e.clientY)
     const at = { x: e.clientX, y: e.clientY }
@@ -1503,6 +1545,13 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     return () => (removeEventListener('mousedown', side), removeEventListener('mouseup', side), removeEventListener('keydown', on), removeEventListener('keyup', up), removeEventListener('blur', up))
   }, [])
 
+  // A table asks for its own menus here.
+  useEffect(() => {
+    const on = (e: Event) => setMenu((e as CustomEvent<{ at: P; actions: Action[] }>).detail)
+    addEventListener('skitter:menu', on)
+    return () => removeEventListener('skitter:menu', on)
+  }, [])
+
   const done = useCallback((id: string, field: 'text' | 'title' | 'label', text: string | null, was: string) => {
     setInside((i) => (i?.id === id ? null : i))
     const doc = latest.current?.doc
@@ -1609,7 +1658,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const wired = wire && route({ ...wire, ...(wire.id && { ...doc.arrows.find((a) => a.id === wire.id), ...wire }) }, get)
   const view = (i: Item) => (
     <ItemView key={i.id} item={i} where={where} v={state.v[i.id] ?? ''} held={typingIn === i.id && inside?.id === i.id} onDone={done} n={beat ? Math.round(beat.at.get(i.id) ?? 0) : Math.max(0, born.indexOf(i.id))}
-      got={i.type !== 'html' && i.text?.includes('{') ? JSON.stringify(arriving(doc, lives, i.id)) : undefined} holes={tool === 'select' && !moving && !wire && !box ? holes[i.id] : undefined} wired={soon.has(i.id) || !!lives[i.id] || (i.type === 'html' && !!Object.keys(arriving(doc, lives, i.id)).length)}
+      got={i.type !== 'html' && i.text?.includes('{') ? JSON.stringify(arriving(doc, lives, i.id)) : undefined} holes={tool === 'select' && !moving && !wire && !box ? holes[i.id] : undefined} wired={(i.type === 'table' && targets(doc, i.id).length > 0) || soon.has(i.id) || !!lives[i.id] || (i.type === 'html' && !!Object.keys(arriving(doc, lives, i.id)).length)}
       cls={`${sel.includes(i.id) && !bare ? 'on' : ''} ${flash.includes(i.id) ? 'flash' : ''} ${born.includes(i.id) && !SHOT ? 'born' : ''} ${showing?.has(i.id) ? `showing ${role(i.id)}` : ''} ${nowIn && (nowIn.get(i.id) ?? 0) > now ? 'ahead' : ''} ${cased && !cased.has(i.id) ? 'spare' : ''} ${later?.has(i.id) ? 'later' : ''} ${wire?.to === i.id || wire?.from === i.id ? 'target' : ''} ${rubbed.includes(i.id) ? 'rubbed' : ''} ${glow.length ? (glow.includes(i.id) ? 'glow' : 'dim') : stands && i.facts && !stands.has(i.id) ? 'unlike' : ''}`}
       inside={(inside?.id === i.id || !!showing?.has(i.id)) && !DRAWN.has(i.type)} editing={inside?.id === i.id && inside.mode === 'edit'} away={pace.away[i.id]} awake={awake.includes(i.id) ? 2 : step !== null && (sleeps(i) || (showing?.has(i.id) && opens(i))) ? 1 : 0} />
   )
@@ -1723,6 +1772,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                   <>
                     {!!chosen.length && <><button onClick={ask}><MessageSquare />Ask</button><hr /></>}
                     {!!kinds.size && <><StyleBar kinds={kinds} look={lookOf(chosen.filter((i) => KNOWS[i.type]), lines)} set={setLook} open={part} setOpen={setPart} /><hr /></>}
+                    {one?.type === 'table' && <button title="A chart beside it that follows the table" onClick={() => void makeChart(one)}><ChartColumn />Chart</button>}
                     {one?.type === 'html' && <><button onClick={() => enter(one, 'edit')}><Pencil />Edit text</button><button className="icon" title="Code" aria-label="Code" onClick={() => setPop({ code: one.id })}><Code /></button>{info.chat && <button title="Turn this into separate pieces" onClick={() => split(one)}><Ungroup />Split up</button>}</>}
                     {one && inside?.mode === 'use' && APP && isPage(one) && <><button className="icon" title="Back" aria-label="Back" onClick={() => webview(one.id)?.goBack()}><ArrowLeft /></button><button className="icon" title="Reload" aria-label="Reload" onClick={() => webview(one.id)?.reload()}><RotateCw /></button></>}
                     {one && isPage(one) && <button className="icon" title="Open in your browser" aria-label="Open in your browser" onClick={() => openWeb(webview(one.id)?.getURL() || one.src!)}><ExternalLink /></button>}
@@ -1779,7 +1829,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               })}
               {inUse && <button className="tool" aria-label={inUse[1]} aria-pressed onClick={() => choose('select')}>{inUse[3]}<small>{inUse[1].split(' ')[0]}</small></button>}
               <button className="tool add" data-tip="More to add" data-key="I" aria-label="Add" aria-expanded={pop === 'insert'} onClick={() => setPop(pop === 'insert' ? null : 'insert')}><Plus /><small>Add</small></button>
-              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onShape={(k) => choose('shape', k)} onWorker={() => void addWorker(sel.length ? picked() : [])} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
+              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onShape={(k) => choose('shape', k)} onWorker={() => void addWorker(sel.length ? picked() : [])} onTable={newTable} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
             </div>
 
             <div className="ui zoom">
@@ -1827,6 +1877,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
           ...byFact.map((a) => ({ ...a, group: 'Cards' })),
           ...tools.map(([t, name, k, , sh]) => ({ name, keys: k, group: 'Draw', run: () => choose(t, sh) })),
           ...SHAPE_ICONS.filter(([k]) => !['round', 'diamond', 'ellipse'].includes(k)).map(([k, name]) => ({ name, group: 'Draw', run: () => choose('shape', k) })),
+          { name: 'Table', group: 'Draw', run: newTable },
           { name: 'Insert a link or file', keys: 'I', group: 'Draw', run: () => setPop('insert') },
           ...views.map((a) => ({ ...a, group: 'View' })),
           { name: 'Undo', keys: keys('Ctrl Z'), group: 'Edit', off: !state.canUndo, run: undo }, { name: 'Redo', keys: keys('Ctrl Shift Z'), group: 'Edit', off: !state.canRedo, run: redo },
