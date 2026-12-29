@@ -69,8 +69,8 @@ function blocks(rows: string[], first: number, tasks: { n: number }): ReactNode[
         const n = box ? tasks.n++ : 0
         const ticked = !!done && done !== ' '
         list.push(
-          <li key={line} dir="auto" data-line={line} className={box ? (ticked ? 'task done' : 'task') : /\d/.test(marker) ? 'num' : 'dot'} style={{ '--d': Math.min(deep.length - 1, 6) } as React.CSSProperties}>
-            {box ? <button type="button" className="box" role="checkbox" aria-checked={ticked} aria-label={text || 'Task'} data-task={n} tabIndex={-1} /> : <i aria-hidden>{/\d/.test(marker) ? marker : '•'}</i>}
+          <li key={line} dir="auto" data-line={line} className={box ? (ticked ? 'nt-task nt-done' : 'nt-task') : /\d/.test(marker) ? 'nt-num' : 'nt-dot'} style={{ '--d': Math.min(deep.length - 1, 6) } as React.CSSProperties}>
+            {box ? <button type="button" className="nt-box" role="checkbox" aria-checked={ticked} aria-label={text || 'Task'} data-task={n} tabIndex={-1} /> : <i aria-hidden>{/\d/.test(marker) ? marker : '•'}</i>}
             <span>{inline(text)}</span>
           </li>,
         )

@@ -11,6 +11,7 @@ import { mermaidKind, toMermaid } from '../src/mermaid.ts'
 import { goSpot } from './docs.tsx'
 import { asMarkdown, dayOf, plainLooking, TEMPLATES, toggleTask, type Template } from '../src/notes.ts'
 import { NotePage } from './note-page.tsx'
+import { askToday, goNote } from './today.ts'
 import { copyText } from './md.tsx'
 import { kind as kindOf, PeekCard, setLeads } from './wl.tsx'
 import { arriving, carried } from '../src/live.ts'
@@ -349,9 +350,19 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   useEffect(() => {
     const id = state && sessionStorage.getItem('skitter-page')
     if (!id) return
+    const fresh = !!sessionStorage.getItem('skitter-page-new')
     sessionStorage.removeItem('skitter-page')
-    openNote(id)
+    sessionStorage.removeItem('skitter-page-new')
+    openNote(id, fresh)
   }, [!state])
+  const openToday = async () => {
+    const r = await askToday(where.project)
+    if (!r) return
+    if (r.canvas !== where.canvas) return goNote(where.project, r.canvas, r.id, r.made)
+    openNote(r.id, r.made)
+    // Once it is here, the canvas behind the page goes to it, so closing lands on it.
+    setTimeout(() => { const i = find(r.id); if (i) cam.fly(i, 120, 1) }, 80)
+  }
   const openItem = (i: Item) => i.type !== 'ink' && enter(i, EDITS.has(i.type) && i.type !== 'html' ? 'edit' : 'use')
   // Something in use lets go as soon as the selection moves elsewhere.
   useEffect(() => {
@@ -642,8 +653,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const openFromPage = (r: Ref) => {
     const here = r.project === where.project && r.canvas === where.canvas
     const note = r.id && (here ? find(r.id)?.type === 'note' : r.type === 'note')
-    if (note) sessionStorage.setItem('skitter-page', r.id!)
-    if (note && here) return sessionStorage.removeItem('skitter-page'), void openNote(r.id!)
+    if (note && here) return void openNote(r.id!)
+    if (note) return goNote(r.project, r.canvas, r.id!)
     setPage(null)
     openRef(r)
   }
@@ -1356,6 +1367,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   ]
   const wheelAction: Action = { name: wheelZooms() ? 'Make the mouse wheel move the canvas' : 'Make the mouse wheel zoom', run: () => (setWheelZooms(!wheelZooms()), say(wheelZooms() ? 'The mouse wheel zooms now. A touchpad still moves the canvas.' : 'The mouse wheel moves the canvas now. Hold Ctrl to zoom.'), redraw((x) => x + 1)) }
   const views: Action[] = [
+    ...(PACK ? [] : [{ name: 'Today’s note', keys: 'J', run: () => void openToday() }]),
     { name: 'Show everything', keys: 'Shift 1', run: () => fit() },
     { name: 'Go back to where you were', keys: 'Alt ←', off: trail.current.at < 1 && !cameFrom(), run: () => jump(-1) },
     { name: 'Find or go to a place', keys: keys('Ctrl F'), run: () => setSeeking(true) },
@@ -1504,6 +1516,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       if (ends?.length) { const v = cam.view(); const off = (i: Item) => Math.hypot(i.x + i.w / 2 - v.x - v.w / 2, i.y + i.h / 2 - v.y - v.h / 2); visit(ends.toSorted((a, b) => off(b) - off(a))[0]) }
       return
     }
+    if (k === 'j') return stop(), void openToday()
     if (k === 'b') return stop(), e.shiftKey ? setDialog('linkmap') : setLinksOn(!linksOn)
     const t = tools.find((x) => x[2].toLowerCase() === k)
     if (t) return stop(), choose(t[0], t[4])
@@ -1804,7 +1817,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               })}
               {inUse && <button className="tool" aria-label={inUse[1]} aria-pressed onClick={() => choose('select')}>{inUse[3]}<small>{inUse[1].split(' ')[0]}</small></button>}
               <button className="tool add" data-tip="More to add" data-key="I" aria-label="Add" aria-expanded={pop === 'insert'} onClick={() => setPop(pop === 'insert' ? null : 'insert')}><Plus /><small>Add</small></button>
-              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onShape={(k) => choose('shape', k)} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
+              {pop === 'insert' && <InsertMenu onLink={addLink} onFiles={() => fileInput.current!.click()} onFrame={addFrame} onToday={() => (setPop(null), void openToday())} onShape={(k) => choose('shape', k)} tools={rest.map(([t, name, keys, icon, k]) => ({ name, keys, icon, on: tool === t, run: () => choose(t, k) }))} />}
             </div>
 
             <div className="ui zoom">
