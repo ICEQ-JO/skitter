@@ -173,7 +173,8 @@ export function useDive(cam: Camera, world: React.RefObject<HTMLDivElement | nul
       if (i && c.how === 'at') eye = frame(i, 0.55)
       if (i && c.how === 'out') {
         const e = goOut(c.eye, paneOf(i), c.inner)
-        const [low, high] = [frame(i, 0.25).k, frame(i, 0.7).k]
+        // The ceiling stays under the line that goes in. Any lower, and the change would be seen as a jump.
+        const [low, high] = [frame(i, 0.25).k, frame(i, 0.9).k]
         // Still on the box, however far they had wandered inside.
         eye = { x: Math.max(i.x, Math.min(i.x + i.w, e.x)), y: Math.max(i.y, Math.min(i.y + i.h, e.y)), k: Math.max(low, Math.min(high, e.k)) }
       }

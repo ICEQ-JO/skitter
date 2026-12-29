@@ -146,6 +146,27 @@ describe('canvases inside boxes', { concurrency: 3 }, () => {
       assert.ok(await page.$('[data-id="pay"]'))
     }, { motion })
 
+  use('nothing on screen moves at the moment one canvas takes over from the other', 'jump/shop', async (page) => {
+    // Where a word stands when the old picture is taken, and when the new one is.
+    await page.evaluate(() => {
+      const card = () => [...document.querySelectorAll<HTMLElement>('.world > .item .label, .world [data-near] .there .label')].filter((e) => e.textContent === 'Card').map((e) => e.getBoundingClientRect()).map((r) => [r.x + r.width / 2, r.y + r.height / 2, r.width])[0]
+      const inBox = () => [...document.querySelectorAll<HTMLElement>('.world > [data-id="pay"] .there .label')].filter((e) => e.textContent === 'Card').map((e) => e.getBoundingClientRect()).map((r) => [r.x + r.width / 2, r.y + r.height / 2, r.width])[0]
+      const all: number[][][] = ((window as unknown as { swaps: number[][][] }).swaps = [])
+      const start = document.startViewTransition.bind(document)
+      document.startViewTransition = ((change: () => Promise<void>) => {
+        const out = location.hash.endsWith('payments')
+        const was = card()
+        return start(async () => (await change(), void all.push([was!, (out ? inBox() : card())!])))
+      }) as typeof document.startViewTransition
+    })
+    await until(page, await middle(page, '[data-id="pay"]'), -1, 'jump/payments')
+    await until(page, { x: 640, y: 400 }, 1, 'jump/shop')
+    const swaps = await page.evaluate(() => (window as unknown as { swaps: number[][][] }).swaps)
+    assert.equal(swaps.length, 2)
+    for (const [was, is] of swaps) was.forEach((v, n) => assert.ok(Math.abs(v - is[n]) < 3, `${was} became ${is}`))
+    // With less motion every change takes 1 ms, so a read in that moment would see the old place.
+  }, { motion: true })
+
   use('does not go in by passing: a plain box, the space beside, moving about, or being close already', 'passing/shop', async (page) => {
     const cart = await middle(page, '[data-id="cart"]')
     for (let n = 0; n < 14; n++) await notch(page, cart, -1)
