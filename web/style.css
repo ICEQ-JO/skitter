@@ -316,7 +316,8 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .words.has-job { place-items: start; padding: 6px 0 48px; }
 .words.has-job .label { width: 100%; }
 .words.has-job .label:empty::before { content: attr(data-hint); color: var(--soft); }
-.worker-foot { position: absolute; display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 8px; font-size: 14px; pointer-events: none; }
+/* Over the shield of its card, or no click gets through. */
+.worker-foot { position: absolute; z-index: 3; display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 8px; font-size: 14px; pointer-events: none; }
 .worker-foot button { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border-radius: 8px; font: inherit; font-weight: 560; color: var(--ink); white-space: nowrap; }
 .worker-foot svg { width: 15px; height: 15px; flex: none; }
 .worker-foot .run { background: var(--ink); color: var(--canvas); }
