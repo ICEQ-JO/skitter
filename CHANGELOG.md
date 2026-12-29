@@ -11,6 +11,10 @@ What people will notice in each version. The newest is first.
 - A canvas nobody named goes by its first heading instead of Untitled.
 - The bar of a selected thing goes where it covers less of your work.
 - On a phone, a canvas opens where it begins, at a size you can read.
+- **Agents can search all your canvases.** Ask where you wrote something, and an agent looks on every canvas in one go.
+- Agents make fewer mistakes with canvas names. A name without its project works when only one canvas has it, and a wrong name gets the close ones back.
+- When an agent adds a card to a group that is there already, it goes into that section, not into a second one beside it.
+- Ready-made asks for agents that show them as commands: explain, plan, review and organise notes.
 
 ## 0.9.0, 27 December 2026
 

@@ -26,6 +26,7 @@ Before you start, read [docs/agents/working.md](docs/agents/working.md). Use the
 | `src/server.ts` | HTTP and live updates |
 | `src/store.ts` | Canvases, history, search |
 | `src/agent.ts`, `src/mcp.ts`, `src/guide.ts` | What agents can do, their tools, and what they are told |
+| `src/find.ts`, `src/into.ts`, `src/prompts.ts` | Finding canvases and words, new cards in a section that is there, ready-made asks |
 | `src/chat.ts`, `src/talk*.ts`, `src/brains.ts` | The chat, keeping an agent open, and finding Claude Code, Codex and OpenCode |
 | `src/facts.ts`, `src/mermaid.ts` | Facts on cards and their columns, Mermaid in and out |
 | `src/crop.ts`, `src/picture.ts` | A part of the canvas as a picture for people |

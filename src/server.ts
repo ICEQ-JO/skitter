@@ -11,6 +11,7 @@ import * as work from './work.ts'
 import { active, LINK } from './desktop.ts'
 import { PRESETS } from './design.ts'
 import { keep, MIME, pictureType } from './files.ts'
+import { find, list, locate } from './find.ts'
 import { arriving } from './live.ts'
 import { baseOf } from './names.ts'
 import { FRAME_CSP, page } from './page.ts'
@@ -185,17 +186,23 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
     }
 
     if (a === 'agent') return await agentOf.run(String(req.headers['x-agent'] ?? 'someone').slice(0, 60), async () => {
-      if (b === 'list') return json({ text: store.names().map((t) => `${t.project}/\n${t.canvases.map((x) => `  ${x}`).join('\n')}`).join('\n') || 'No projects yet. write to "project/canvas" to create one.' })
-      const [p, name, extra] = String(d.canvas ?? '').split('/')
-      if (!name || extra) throw new Oops('canvas must be "project/canvas"')
-      const board = chat.homeOf(String(req.headers['x-agent'] ?? ''), p, name) ?? store.get(p, name, b === 'write' || b === 'edit' || b === 'diagram')
+      if (b === 'list') {
+        if (!String(d.find ?? '').trim()) return json({ text: list(store) })
+        await store.index()
+        return json({ text: find(store, String(d.find), chat.boardOf(String(req.headers['x-agent'] ?? ''))) })
+      }
+      const writes = b === 'write' || b === 'edit' || b === 'diagram'
+      const { project: p, name, short } = locate(store, d.canvas, writes)
+      const board = chat.homeOf(String(req.headers['x-agent'] ?? ''), p, name) ?? store.get(p, name, writes)
       const [me, rev] = [String(req.headers['x-agent'] ?? 'someone').slice(0, 60), board.side.rev]
       const done = crew.met(me, crew.nameOf(req.headers['x-agent-name']), board.project, board.canvas, String(b))
       res.on('close', () => done([...new Set(board.side.log.filter((e) => e.who === me && e.rev > rev).map((e) => e.id))]))
       if (b === 'read') return json({ text: await agent.read(board, d.ids) })
-      if (b === 'write') return json({ text: await agent.write(board, d.items ?? [], d.arrows, d.localFiles === true) })
-      if (b === 'diagram') return json({ text: await agent.diagram(board, String(d.text ?? ''), d) })
-      if (b === 'edit') return json({ text: await agent.edit(board, d.changes, d.arrows, d.arrange, d.design, { remember: d.remember, forget: d.forget, talk: d.talk, steps: d.steps, cards: d.cards, ask: d.ask }) })
+      // Written to under a short name: say where it went.
+      const did = (text: string) => json({ text: short ? `On ${p}/${name}.\n${text}` : text })
+      if (b === 'write') return did(await agent.write(board, d.items ?? [], d.arrows, d.localFiles === true))
+      if (b === 'diagram') return did(await agent.diagram(board, String(d.text ?? ''), d))
+      if (b === 'edit') return did(await agent.edit(board, d.changes, d.arrows, d.arrange, d.design, { remember: d.remember, forget: d.forget, talk: d.talk, steps: d.steps, cards: d.cards, ask: d.ask }))
       if (b === 'see') return json(await agent.see(board, d.ids, BASE))
       if (b === 'changes') {
         const gone = new AbortController()
