@@ -1569,3 +1569,34 @@ webview.site { display: flex; }
   .top.right button:last-child span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .rewinding .item, .rewinding .item > .body, .beginning, .away { animation: none !important; transition: none; } }
+
+/* ---------- a canvas inside a box ---------- */
+.inner-pic { position: absolute; z-index: 0; pointer-events: none; opacity: calc(0.5 + 0.5 * var(--near, 0)); }
+.inner-pic .there { position: absolute; left: 0; top: 0; transform-origin: 0 0; --ik: 1; }
+.inner-pic .item:not(.is-section) > .tag { display: none; }
+.inner-pic .unlit { position: absolute; border-radius: 4px; background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
+.item.full > .body > .inner-pic { display: none; }
+/* The sign has to be above what catches clicks on the box. */
+.item:has(.inner-pic) { isolation: isolate; }
+.item:has(.inner-pic) > .body { isolation: auto; }
+/* Its name stays above the picture, and in front of it. */
+.item.is-shape > .body:has(.inner-pic.some) > .words { z-index: 1; align-content: start; padding-top: 5%; }
+.item.is-note > .body:has(.inner-pic) > .note { position: relative; z-index: 1; }
+.dive-sign { position: absolute; z-index: 3; right: 3px; bottom: 3px; transform: scale(min(var(--ik), 2)); transform-origin: 100% 100%; pointer-events: auto; }
+button.dive-sign { min-height: 22px; width: 22px; padding: 0; justify-content: center; color: var(--soft); background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
+.dive-sign svg { width: 13px; height: 13px; }
+:is(.presenting, .planning, .shot) .dive-sign, .inside > .body > .dive-sign { display: none; }
+/* Coming close, everything else makes way. */
+.world[data-approach] > :is(.item:not([data-near]), .lines, .labels, .over, .sketches) { opacity: calc(1 - var(--approach)); }
+.item[data-near] > .tag, .item[data-near] > .body > :not(.inner-pic) { opacity: calc(1 - var(--near)); }
+.item[data-near]::after { display: none; }
+.item[data-near] > .body { background: transparent; box-shadow: none; }
+.item[data-near] > .body::after { opacity: calc(0.55 * (1 - var(--near))); }
+.crumbs { display: flex; align-items: center; min-width: 0; }
+.crumbs span { display: flex; align-items: center; min-width: 0; }
+.crumbs button { max-width: 14ch; padding: 0 6px; color: var(--soft); display: block; overflow: hidden; text-overflow: ellipsis; line-height: 36px; }
+.crumbs svg { width: 14px; height: 14px; color: var(--soft); flex: none; }
+.crumbs i { font-style: normal; color: var(--soft); padding-right: 4px; }
+@media (max-width: 760px) { .crumbs span:not(:last-child) { display: none; } .crumbs button { max-width: 9ch; } }
+::view-transition { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }

@@ -7,6 +7,7 @@ import path from 'node:path'
 import * as agent from './agent.ts'
 import * as chat from './chat.ts'
 import * as cursors from './cursors.ts'
+import { makeReal } from './make.ts'
 import * as versions from './versions.ts'
 import * as work from './work.ts'
 import { active, LINK } from './desktop.ts'
@@ -16,7 +17,8 @@ import { find, list, locate } from './find.ts'
 import { arriving } from './live.ts'
 import { baseOf } from './names.ts'
 import { FRAME_CSP, page } from './page.ts'
-import { view } from './window.ts'
+import { view, whole } from './window.ts'
+import { openInside } from './inside.ts'
 import * as crew from './crew.ts'
 import { openObsidian } from './obsidian.ts'
 import { saveText, tagged, today } from './notes-store.ts'
@@ -121,6 +123,10 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       if (a === 'address') return json({ link: address(store.get(q.get('project')!, q.get('canvas')!), q.get('id') ?? '', store.all(from), store.links(from).go) })
       if (a === 'view') {
         const is = view(store, from, q.get('to') ?? '')
+        return json(is && is.tag === q.get('tag') ? { view: null, same: true } : { view: is })
+      }
+      if (a === 'inner') {
+        const is = whole(store, from.project, from.canvas)
         return json(is && is.tag === q.get('tag') ? { view: null, same: true } : { view: is })
       }
       if (a === 'peek') {
@@ -231,6 +237,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
     const board = store.get(d.project, d.canvas, a === 'create')
     switch (a) {
       case 'create': return json({ ok: true })
+      case 'inside': return json({ canvas: openInside(store, board, String(d.id)) })
       case 'ops': return json({ ids: board.apply(d.ops as Op[], 'user'), links: board.followed, rev: board.side.rev })
       case 'note-save': return json(saveText(board, String(d.id), d.text, d.was))
       case 'decide': board.decide(!!d.keep, Array.isArray(d.ids) ? d.ids.map(String) : undefined); return json({ ok: true })
@@ -255,6 +262,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
         return json({ ok: true })
       case 'notes': store.setNotes(d.project, String(d.text ?? '')); return json({ ok: true })
       case 'chat': return json(chat.ask(board, d, PORT))
+      case 'real': return json(await makeReal(board, d, PORT, BASE))
       case 'chat-fork': return json(chat.fork(board, d, PORT))
       case 'chat-queue': chat.waiting(board, d, PORT); return json({ ok: true })
       case 'chat-go': chat.goOn(board, d.chat, PORT); return json({ ok: true })

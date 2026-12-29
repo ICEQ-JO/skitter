@@ -14,6 +14,8 @@ export class Camera {
   stage: HTMLElement | null = null
   world: HTMLElement | null = null
   onChange = () => {}
+  /** A person zoomed: wheel, pinch, keys or buttons. Flights do not count. */
+  onZoom = (_px: number, _py: number, _f: number) => {}
   /** Space the floating panels take, so nothing is centered behind them. */
   inset = { l: 0, t: 0, r: 0, b: 0 }
   /** Where a flight ends, while it is on its way. */
@@ -117,6 +119,7 @@ export class Camera {
     const b = this.toWorld(px, py)
     this.x += a.x - b.x
     this.y += a.y - b.y
+    this.onZoom(px, py, f)
   }
   zoom(f: number) {
     const b = this.box()

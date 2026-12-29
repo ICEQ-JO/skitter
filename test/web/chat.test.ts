@@ -371,4 +371,45 @@ describe('the chat', () => {
     const box = await page.$eval('.bar-chat', (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, height: r.height } })
     assert.ok(box.left >= 0 && box.right <= 390 && box.height <= 780 * 0.4 + 1, JSON.stringify(box))
   })
+
+  step('makes a sketch real, and the same screen again with a note', async () => {
+    await fetch(`http://localhost:${port}/api/create`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1' }, body: JSON.stringify({ project: 'web', canvas: 'sketch' }) })
+    const r = await fetch(`http://localhost:${port}/api/ops`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1' }, body: JSON.stringify({ project: 'web', canvas: 'sketch', ops: [
+      { op: 'add', item: { id: 'head', type: 'shape', shape: 'rect', text: 'Sign in', x: 0, y: 0, w: 300, h: 60 } },
+      { op: 'add', item: { id: 'go', type: 'shape', shape: 'round', text: 'Go', x: 0, y: 90, w: 300, h: 60 } },
+      { op: 'add', item: { id: 'say', type: 'note', text: 'Make the button blue', x: 340, y: 0, w: 200, h: 120 } },
+    ] }) })
+    assert.ok(r.ok)
+    page = await visit()
+    await page.goto(`http://localhost:${port}/#web/sketch`)
+    await page.waitForSelector('[data-id="go"]')
+    const sketch = (): Doc => JSON.parse(fs.readFileSync(path.join(dir, 'web/sketch/canvas.json'), 'utf8'))
+    const pick = async (...ids: string[]) => {
+      await press('Escape')
+      await page.keyboard.down('Shift')
+      for (const id of ids) await page.click(`[data-id="${id}"]`, { offset: { x: 8, y: 8 } })
+      await page.keyboard.up('Shift')
+    }
+    const button = () => page.$$eval('.ui.bar button', (all) => all.map((b) => b.textContent).filter((t) => t === 'Make it real').length)
+    await pick('head')
+    assert.equal(await button(), 0)
+    await pick('head', 'go')
+    await page.locator('.ui.bar button ::-p-text(Make it real)').click()
+    await says(reply, 'Made it from 1 picture.')
+    await says('.msg.user', /Make this real/)
+    await soon(() => {
+      const doc = sketch()
+      assert.equal(doc.items.filter((i) => i.type === 'html').length, 1)
+      assert.ok(doc.arrows.some((a) => a.to === 'screen' && ['head', 'go'].includes(a.from as string)), JSON.stringify(doc.arrows))
+    })
+    await idle()
+    await page.waitForSelector('[data-id="screen"]')
+    await pick('screen', 'say')
+    await page.locator('.ui.bar button ::-p-text(Make it real)').click()
+    await says(reply, 'Made it from 1 picture.')
+    await soon(() => assert.match(fs.readFileSync(path.join(dir, 'web/sketch/screen.html'), 'utf8'), /Made again/))
+    assert.equal(sketch().items.filter((i) => i.type === 'html').length, 1)
+    assert.equal(sketch().arrows.length, 1)
+    await idle()
+  })
 })

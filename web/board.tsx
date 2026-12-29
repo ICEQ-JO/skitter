@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, ChartColumn, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow, Maximize2 } from 'lucide-react'
+import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, ChartColumn, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow, Maximize2, Wand2 } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { areas, nameOf, spotOf } from '../src/areas.ts'
 import { beatsOf, pieces, withInner } from '../src/beats.ts'
@@ -60,6 +60,9 @@ import { MapPanel, placeAt, Signs, type Saved } from './places.tsx'
 import { ArrowLabel, ArrowView, inkPath } from './shapes.tsx'
 import { Edges, Navigator, step as stepHunt, type Hunt, type Stop } from './nav.tsx'
 import { setWheelZooms, wheelTo, wheelZooms } from './wheel.ts'
+import { Crumbs, useDive } from './dive.tsx'
+import { canHold } from '../src/dive.ts'
+import { sketchy } from '../src/real.ts'
 import { called, cameFrom, flipTheme, isDark, keys, PICTURE, pretty, SHOT, type Say } from './util.ts'
 
 type Pick = { id: string; el: string; text: string }
@@ -380,6 +383,11 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     if (inside?.mode === 'use' && (sel.length !== 1 || sel[0] !== inside.id)) setInside(null)
   }, [sel, inside])
 
+  // ---------- canvases inside boxes ----------
+
+  const dive = useDive(cam, world, { where, name: called(home, state ? areas(state.doc.items.filter((i) => i.type !== 'mark'))[0]?.name : undefined), state, all: (doc?.items ?? []).filter((i) => i.type !== 'mark'), free: step === null && !planning && !PACK && !SHOT && made === null && !inside, itemAt: (p) => itemAt(p), refresh })
+  cam.onZoom = dive.zoomed
+
   // ---------- camera ----------
 
   const map = useRef(() => {})
@@ -432,6 +440,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       edges.current()
       placeCursors()
       cull.check()
+      dive.changed()
       if (!SHOT) pace.check()
       clearTimeout(resting.current)
       resting.current = window.setTimeout(() => settled.current(), 450)
@@ -462,6 +471,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       }
     }
     else (cam.x = 0), (cam.y = 0), (cam.k = 1), cam.apply()
+    dive.arrive()
     const el = stage.current!
     const ro = new ResizeObserver(() => (cam.measure(), PICTURE ? cam.fly(PICTURE.at, 0, 8, true) : cam.apply(), redraw((x) => x + 1)))
     ro.observe(el)
@@ -479,7 +489,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       turn(e)
     }
     el.addEventListener('wheel', wheel, { passive: false })
-    return () => (ro.disconnect(), el.removeEventListener('wheel', wheel), cam.stop())
+    return () => (ro.disconnect(), el.removeEventListener('wheel', wheel), clearTimeout(resting.current), cam.stop())
   }, [cam, ready, placeBar])
 
   // ---------- finding things ----------
@@ -534,7 +544,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   }
   settled.current = () => {
     if (planning) return redraw((x) => x + 1)
-    if (step !== null || SHOT) return
+    if (step !== null || SHOT || dive.busy()) return
     const p = placeAt(parts, cam.view())
     setLost(!!all.length && !all.some((i) => { const w = cam.view(); return i.x < w.x + w.w && i.x + i.w > w.x && i.y < w.y + w.h && i.y + i.h > w.y }))
     const now = { area: p.area?.id ?? undefined, section: p.section?.id, name: p.section?.title || p.area?.name }
@@ -900,7 +910,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       const id = nameFor(i.id.replace(/-\d+$/, ''), used)
       ids.set(i.id, id)
       if (i.group && !groups.has(i.group)) groups.set(i.group, `g${Date.now().toString(36)}${groups.size}`)
-      list.push({ op: 'add', item: { ...i, ...place, id, group: i.group && groups.get(i.group) }, html: c.html[i.id] })
+      list.push({ op: 'add', item: { ...i, ...place, id, inner: c.where.project === where.project ? i.inner : undefined, group: i.group && groups.get(i.group) }, html: c.html[i.id] })
     }
     // The order of its steps goes along, by the new ids.
     for (const o of list) if (o.op === 'add' && o.item.beats) o.item.beats = o.item.beats.map((l) => l.flatMap((x) => ids.get(x) ?? []))
@@ -1041,7 +1051,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const target = e.target as Element
     // Something in use takes its own clicks. Its name still drags it.
     const name = target.closest('.tag:not([contenteditable])')
-    if (e.button === 2 || target.closest('.ui, [contenteditable], .tbl.editing') || (target.closest('.inside') && !(name && inside?.mode === 'use')) || step !== null) return
+    if (e.button === 2 || target.closest('.ui, [data-dive], [contenteditable], .tbl.editing') || (target.closest('.inside') && !(name && inside?.mode === 'use')) || step !== null) return
     cam.stop()
     if (inside) leave()
     setDraft(null)
@@ -1131,7 +1141,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const double = (e: React.MouseEvent) => {
     // The pointer was captured by the stage, so look up what is really there.
     const t = document.elementFromPoint(e.clientX, e.clientY) ?? (e.target as Element)
-    if (t.closest('.ui, .inside, .pin, [data-dot], [data-task], [data-tag], [data-open], [contenteditable], .tbl.editing') || step !== null || planning || PACK || made !== null || tool !== 'select') return
+    if (t.closest('.ui, .inside, .pin, [data-dot], [data-dive], [data-task], [data-tag], [data-open], [contenteditable], .tbl.editing') || step !== null || planning || PACK || made !== null || tool !== 'select') return
     const id = t.closest<HTMLElement>('[data-id]')?.dataset.id
     if (!id) return void addText(cam.toWorld(e.clientX, e.clientY))
     const item = find(id)
@@ -1388,6 +1398,17 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const r = await post<{ chat: string }>('chat', { ...where, text: 'Split this into separate pieces I can move and connect: cards in groups, one idea each. Keep all of the content. Put them beside the original and leave the original in place.', about: [i.id], ...brainNow() })
     if (r) setChat(r.chat)
   }
+  const sketched = !PACK && sketchy(all, sel)
+  /** A picture of the sketch and a ready message go to the chat, where you can go on talking. */
+  const makeReal = async () => {
+    if (!info.chat) return say('No agent on this computer can make it. Install Claude Code, Codex or OpenCode and sign in.', { name: 'Connect', run: () => setDialog('connect') })
+    const now = state?.chats.find((c) => c.id === chat)
+    if (innerWidth > 900) setChatOn(true)
+    setBusy('Taking a picture of your sketch…')
+    const r = await post<{ chat: string }>('real', { ...where, ids: sel, chat: now?.busy ? undefined : (chat ?? undefined), ...brainNow(now?.busy ? undefined : now) })
+    setBusy('')
+    if (r) setChat(r.chat)
+  }
   const undo = () => post('undo', where)
   const redo = () => post('redo', where)
   /** The cards meant by what is selected: themselves, or what is in a selected section. */
@@ -1399,6 +1420,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   }), ...[...counts(all.filter(factful))].flatMap(([k, vs]) => (vs.size > 1 && vs.size <= 12 ? [...vs.keys()].map((v): Action => ({ name: `Show only ${k}: ${v}`, run: () => setPicks({ k, v }) })) : []))]
   const selection: Action[] = [
     ...(one?.type === 'note' && !PACK ? [{ name: 'Open as a page', keys: 'Shift Enter', run: () => openNote(one.id) }] : []),
+    ...(sketched ? [{ name: 'Make it real', run: () => void makeReal() }] : []),
+    ...(one && canHold(one) && !PACK ? [{ name: 'Open inside', run: () => void dive.open(one) }] : []),
     { name: 'Edit text', keys: one?.type === 'html' ? undefined : 'Enter', off: !one || !EDITS.has(one.type), run: () => one && enter(one, 'edit') },
     { name: 'Ask the agent about this', keys: '/', run: ask },
     ...(one?.job ? [nest('Worker', workerActions(state!, lives, where, one, seeThread))] : []),
@@ -1733,7 +1756,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const view = (i: Item) => (
     <ItemView key={i.id} item={i} where={where} v={state.v[i.id] ?? ''} held={typingIn === i.id && inside?.id === i.id} onDone={done} n={beat ? Math.round(beat.at.get(i.id) ?? 0) : Math.max(0, born.indexOf(i.id))}
       got={i.type !== 'html' && i.text?.includes('{') ? JSON.stringify(arriving(doc, lives, i.id)) : undefined} holes={tool === 'select' && !moving && !wire && !box ? holes[i.id] : undefined} wired={(i.type === 'table' && targets(doc, i.id).length > 0) || soon.has(i.id) || !!lives[i.id] || (i.type === 'html' && !!Object.keys(arriving(doc, lives, i.id)).length)}
-      cls={`${sel.includes(i.id) && !bare ? 'on' : ''} ${flash.includes(i.id) ? 'flash' : ''} ${born.includes(i.id) && !SHOT ? 'born' : ''} ${showing?.has(i.id) ? `showing ${role(i.id)}` : ''} ${nowIn && (nowIn.get(i.id) ?? 0) > now ? 'ahead' : ''} ${cased && !cased.has(i.id) ? 'spare' : ''} ${later?.has(i.id) ? 'later' : ''} ${wire?.to === i.id || wire?.from === i.id ? 'target' : ''} ${rubbed.includes(i.id) ? 'rubbed' : ''} ${glow.length ? (glow.includes(i.id) ? 'glow' : 'dim') : stands && i.facts && !stands.has(i.id) ? 'unlike' : ''}`}
+      cls={`${sel.includes(i.id) && !bare ? 'on' : ''} ${flash.includes(i.id) ? 'flash' : ''} ${born.includes(i.id) && !SHOT ? 'born' : ''} ${showing?.has(i.id) ? `showing ${role(i.id)}` : ''} ${nowIn && (nowIn.get(i.id) ?? 0) > now ? 'ahead' : ''} ${cased && !cased.has(i.id) ? 'spare' : ''} ${later?.has(i.id) ? 'later' : ''} ${i.inner && i.type === 'section' && items.some((o) => o !== i && holds(i, o)) ? 'full' : ''} ${wire?.to === i.id || wire?.from === i.id ? 'target' : ''} ${rubbed.includes(i.id) ? 'rubbed' : ''} ${glow.length ? (glow.includes(i.id) ? 'glow' : 'dim') : stands && i.facts && !stands.has(i.id) ? 'unlike' : ''}`}
       inside={(inside?.id === i.id || !!showing?.has(i.id)) && !DRAWN.has(i.type)} editing={inside?.id === i.id && inside.mode === 'edit'} away={pace.away[i.id]} awake={awake.includes(i.id) ? 2 : step !== null && (sleeps(i) || (showing?.has(i.id) && opens(i))) ? 1 : 0} />
   )
 
@@ -1846,7 +1869,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                   <><span>Click any text to change it</span><button onClick={leave}>Done</button></>
                 ) : (
                   <>
-                    {!!chosen.length && <><button onClick={ask}><MessageSquare />Ask</button><hr /></>}
+                    {!!chosen.length && <><button onClick={ask}><MessageSquare />Ask</button>{sketched && <button onClick={() => void makeReal()} title={info.chat ? 'An agent makes a working screen from this sketch' : 'No agent on this computer'}><Wand2 />Make it real</button>}<hr /></>}
                     {!!kinds.size && <><StyleBar kinds={kinds} look={lookOf(chosen.filter((i) => KNOWS[i.type]), lines)} set={setLook} open={part} setOpen={setPart} /><hr /></>}
                     {one?.type === 'table' && <button title="A chart beside it that follows the table" onClick={() => void makeChart(one)}><ChartColumn />Chart</button>}
                     {one?.type === 'note' && <button onClick={() => openNote(one.id)}><Maximize2 />Open</button>}
@@ -1874,6 +1897,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
 
             <div className="ui top left">
               <a className="icon" href="#" title="All projects" aria-label="All projects"><House /></a>
+              <Crumbs path={dive.path} onGo={(n) => dive.back(n)} />
               <button onClick={boardMenu} aria-haspopup="menu"><span>{pretty(where.project)}</span><b>{shownName}</b><ChevronDown /></button>
             </div>
             <Navigator parts={parts} items={all} here={here} trail={trail.current.list} at={trail.current.at} canBack={trail.current.at > 0 || cameFrom()} canForward={trail.current.at < trail.current.list.length - 1} onBack={() => jump(-1)} onForward={() => jump(1)} onStop={(n) => jump(n - trail.current.at)}
@@ -1886,7 +1910,10 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                 {pop === 'canvas' ? <NewName label="Canvas name" onCancel={() => setPop(null)} onName={(n) => open({ project: where.project, canvas: n })} />
                   : <NewName label="Canvas name" value={shownName.slice(0, 40)} button="Rename" onCancel={() => setPop(null)} onName={async (n) => {
                     if (n === home) return setPop(null)
-                    if (await post('rename', { project: where.project, canvas: home, to: n })) location.hash = `${where.project}/${n}${where.canvas.slice(home.length)}`, refresh()
+                    if (await post('rename', { project: where.project, canvas: home, to: n })) {
+                      const way = history.state // the way in stays
+                      location.hash = `${where.project}/${n}${where.canvas.slice(home.length)}`, history.replaceState(way, ''), refresh()
+                    }
                   }} />}
               </div>
             )}
