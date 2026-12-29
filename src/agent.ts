@@ -8,6 +8,7 @@ import { beatsOf, pieces } from './beats.ts'
 import { PRESETS } from './design.ts'
 import { cardSize, workerSize, headSize, layoutBoard, layoutFlow, parseDiagram, sizeFor, type Parsed } from './diagram.ts'
 import { factful } from './facts.ts'
+import { openInside } from './inside.ts'
 import { into, sectionFor } from './into.ts'
 import { wall } from './stress.ts'
 import { fromMermaid } from './mermaid.ts'
@@ -25,6 +26,8 @@ const LIMIT = 24_000
 const clip = (s: string) => (s.length > LIMIT ? `${s.slice(0, LIMIT)}\n… ${s.length - LIMIT} more characters` : s)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const join = (...parts: string[]) => parts.filter(Boolean).join('\n')
+/** A Markdown link takes the room of its words, not of its address. */
+const shown = (text: string) => text.replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/g, '$1')
 
 /** A link on the canvas. Shared by paste, the insert menu and the agent. */
 export async function linkOp(input: string, more: Partial<Item> & { near?: string; free?: boolean } = {}, wait = true): Promise<Op> {
@@ -236,7 +239,7 @@ export function drawing(b: Board, text: string | Parsed, o: Drawing = {}, join =
   if (planning) for (const n of fresh) if (n.style.card) n.style.dash ??= 'dashed'
   const ops: Op[] = []
   for (const n of d.nodes) if (have.has(n.id) && n.explicit) ops.push({ op: 'set', id: n.id, props: { ...(['shape', 'text', 'note'].includes(have.get(n.id)!.type) ? { text: n.text } : { title: n.text }), ...n.style } })
-  const boxes = fresh.map((n) => ({ ...n, ...(n.style.job ? workerSize(n.text) : n.style.card ? cardSize(n.text, n.style.facts) : sizeFor(n.text, n.style.size, n.style.shape, n.style.facts)) }))
+  const boxes = fresh.map((n) => ({ ...n, ...(n.style.job ? workerSize(n.text) : n.style.card ? cardSize(shown(n.text), n.style.facts) : sizeFor(shown(n.text), n.style.size, n.style.shape, n.style.facts)) }))
   let groups = d.groups.map((g) => ({ ...g, ids: g.ids.filter((id) => boxes.some((x) => x.id === id)) }))
   // A group that is on the canvas already takes its new cards in. Pasted and planned things are drawn as they come.
   const placed: Op[] = []
@@ -357,7 +360,7 @@ export async function write(b: Board, items: WriteItem[], links: string[] | unde
   return finish(b, touched, rev)
 }
 
-export type Change = { id: string | string[]; facts?: Record<string, string | null>; find?: string; replace?: string; delete?: boolean; title?: string; text?: string; color?: string; fill?: Item['fill']; shape?: Item['shape']; x?: number; y?: number; w?: number; h?: number }
+export type Change = { id: string | string[]; facts?: Record<string, string | null>; find?: string; replace?: string; delete?: boolean; inside?: boolean; title?: string; text?: string; color?: string; fill?: Item['fill']; shape?: Item['shape']; x?: number; y?: number; w?: number; h?: number }
 
 /** One change for many things: a list of ids, "section/*" for what is in it, or "status=todo" for every card with that fact. */
 function each(b: Board, { id, ...c }: Change): (Omit<Change, 'id'> & { id: string })[] {
@@ -390,7 +393,7 @@ export async function edit(b: Board, changes: Change[] = [], links?: string[], a
     ops.push(...wall(b.snap.doc, of))
   }
   const one = changes.flatMap((c) => each(b, c))
-  for (const { id, find, replace, delete: del, ...props } of one) {
+  for (const { id, find, replace, delete: del, inside: _, ...props } of one) {
     const arrow = id.includes('>') ? b.snap.doc.arrows.find((a) => arrowName(a).replace(/\s/g, '') === id.replace(/\s/g, '')) : undefined
     if (id.includes('>') && !arrow) {
       const ends = id.split('>').map((s) => s.trim())
@@ -434,6 +437,8 @@ export async function edit(b: Board, changes: Change[] = [], links?: string[], a
   const empty = was.filter((id) => !held.includes(id) && now.some((s) => s.id === id && !s.column))
   const by = note.cards?.group
   const more = join(by ? `In columns by ${by}: ${now.filter((s) => s.column?.by === by.trim().toLowerCase()).map((s) => `${s.id} (${now.filter((i) => factful(i) && inside(s, i)).length})`).join(', ')}` : '', empty.length ? `Nothing is left in or under ${empty.join(', ')}. Delete what is not needed.` : '')
+  const opened = one.filter((c) => c.inside).map((c) => `${c.id} inside: ${b.project}/${openInside(b.store, b, c.id, 'agent')}`)
+  if (opened.length && !note.ask && !note.talk && !note.steps) return memorize(), join(touched.length ? await finish(b, touched, rev) : '', ...opened, more)
   if (note.ask) return memorize(), join(await finish(b, touched, rev), more, `Asked. ${b.side.chats.some((c) => c.id === agentOf.getStore()) ? 'End your turn now: the answer comes as the next message.' : 'changes(wait: 55) tells you the answer. Until then, do only what does not depend on it.'} If it holds for the whole project, keep it with remember.`)
   if (!note.talk && !note.steps) return memorize(), join(await finish(b, touched, rev), more)
   const said = touched.length ? join(await finish(b, touched, rev), more) : ''

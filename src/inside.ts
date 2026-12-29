@@ -2,9 +2,10 @@
 import { linkName } from './wiki.ts'
 import { canHold } from './dive.ts'
 import { baseOf, slug } from './names.ts'
+import type { By } from './types.ts'
 import { Oops, type Board, type Store } from './store.ts'
 
-export function openInside(store: Store, b: Board, id: string) {
+export function openInside(store: Store, b: Board, id: string, by: By = 'user') {
   const item = b.need(b.snap.doc, id)
   if (!canHold(item)) throw new Oops('Only a box, note or section can have a canvas inside.')
   const have = new Set(store.names().find((t) => t.project === b.project)?.canvases)
@@ -14,6 +15,6 @@ export function openInside(store: Store, b: Board, id: string) {
   let name = want
   for (let n = 2; have.has(name) || name === baseOf(b.canvas) || name === 'assets'; n++) name = `${want}-${n}`
   store.get(b.project, name, true)
-  b.apply([{ op: 'set', id, props: { inner: name } }], 'user')
+  b.apply([{ op: 'set', id, props: { inner: name } }], by)
   return name
 }

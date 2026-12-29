@@ -7,9 +7,9 @@ import type { BrainInfo } from './brain.tsx'
 /** What to paste into any agent so it connects itself to this copy. */
 const ask = (mcp: string[], env: Record<string, string>) => `Connect yourself to Skitter, a canvas on this computer that we can both draw on. Add it to your own MCP settings for all my projects, as a local (stdio) server named "skitter". Command: ${mcp[0]}. Arguments: ${JSON.stringify(mcp.slice(1))}.${Object.keys(env).length ? ` Environment: ${JSON.stringify(env)}.` : ''} Keep the servers I already have. Tell me if I need to restart you. Then draw a small hello diagram on the canvas hello/first and give me its link.`
 
-function Line({ text }: { text: string }) {
+export function Line({ text }: { text: string }) {
   const [done, setDone] = useState(false)
-  return <div className="line"><code>{text}</code><button className="icon" aria-label="Copy" title="Copy" onClick={() => (navigator.clipboard?.writeText(text), setDone(true), setTimeout(() => setDone(false), 1400))}>{done ? <Check /> : <Copy />}</button></div>
+  return <div className="line"><code tabIndex={0}>{text}</code><button className="icon" aria-label="Copy" title="Copy" onClick={() => (navigator.clipboard?.writeText(text), setDone(true), setTimeout(() => setDone(false), 1400))}>{done ? <Check /> : <Copy />}</button></div>
 }
 
 type Joined = Record<Brain, 'yes' | 'no' | 'other'>

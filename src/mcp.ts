@@ -116,7 +116,7 @@ server.registerTool(
     inputSchema: {
       canvas,
       changes: z
-        .array(z.object({ id: z.union([z.string(), z.array(z.string())]).describe('one, a list, "section/*" for all in it, or "status=todo" for all cards with that fact'), facts: z.record(z.string(), z.string().nullable()).optional(), find: z.string().optional(), replace: z.string().optional(), delete: z.boolean().optional(), title: z.string().optional(), text: z.string().optional(), color: z.enum(COLORS).optional(), fill: z.enum(FILLS).optional(), shape: z.enum(SHAPES).optional(), x: z.number().optional(), y: z.number().optional(), w: z.number().optional(), h: z.number().optional() }))
+        .array(z.object({ id: z.union([z.string(), z.array(z.string())]).describe('one, a list, "section/*" for all in it, or "status=todo" for all cards with that fact'), facts: z.record(z.string(), z.string().nullable()).optional(), find: z.string().optional(), replace: z.string().optional(), delete: z.boolean().optional(), inside: z.boolean().optional().describe('give it a canvas inside'), title: z.string().optional(), text: z.string().optional(), color: z.enum(COLORS).optional(), fill: z.enum(FILLS).optional(), shape: z.enum(SHAPES).optional(), x: z.number().optional(), y: z.number().optional(), w: z.number().optional(), h: z.number().optional() }))
         .optional(),
       arrows,
       arrange: z.object({ ids: z.array(z.string()), as: z.enum(ARRANGE) }).optional(),

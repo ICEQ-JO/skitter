@@ -181,6 +181,8 @@ button.update { background: var(--hot); color: #200803; font-weight: 600; } butt
 .connect h3 + p { padding: 0 0 8px; }
 .connect .line { display: flex; align-items: flex-start; background: var(--raise); border-radius: 4px; }
 .connect .line code { flex: 1; padding: 10px 12px; overflow-wrap: anywhere; user-select: text; }
+.repomap .line code { max-height: 9.5em; overflow-y: auto; white-space: pre-wrap; }
+.repomap > button { gap: 7px; background: var(--raise); }
 
 /* ---------- canvas ---------- */
 .board { position: relative; height: 100%; }

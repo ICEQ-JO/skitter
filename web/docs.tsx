@@ -7,10 +7,11 @@ import { wl } from './wl.tsx'
 
 /** Words with their [[links]] and web addresses made followable. */
 export function rich(text: string): ReactNode[] {
-  return text.split(/(\[\[[^[\]\n]+\]\]|https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?])/).map((p, i) => {
+  return text.split(/(\[\[[^[\]\n]+\]\]|\[[^\]\n]+\]\(https?:\/\/[^\s<>"')]+\)|https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?])/).map((p, i) => {
     if (i % 2 === 0) return p
     if (p.startsWith('[[')) return wl(p, i)
-    return <span key={i} className="wl" role="link" data-href={p}>{p.replace(/^https?:\/\/(www\.)?/, '')}</span>
+    const [, label, to] = p.match(/^\[(.+)\]\((.+)\)$/) ?? []
+    return <span key={i} className="wl" role="link" data-href={to ?? p}>{label ?? p.replace(/^https?:\/\/(www\.)?/, '')}</span>
   })
 }
 export const hasLinks = (s: string) => new RegExp(WIKI.source).test(s) || /https?:\/\//.test(s)

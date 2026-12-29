@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, ChevronDown, FileUp, MapPin, MousePointerClick, Presentation, Route, Workflow, MoreHorizontal, Moon, NotebookPen, Plug, Plus, Search, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, FileUp, FolderGit2, MapPin, MousePointerClick, Presentation, Route, Workflow, MoreHorizontal, Moon, NotebookPen, Plug, Plus, Search, X } from 'lucide-react'
 import type { Sketch, Tree } from '../src/types.ts'
 import type { Info } from './App.tsx'
 import { BrainPicker, brainNow } from './brain.tsx'
@@ -11,6 +11,7 @@ import { openSent, post, upload, type Where } from './api.ts'
 import { Book, SendDialog } from './book.tsx'
 import { calm } from './camera.ts'
 import { Connect } from './connect.tsx'
+import { RepoMap } from './repomap.tsx'
 import { AppMenu, Update } from './update.tsx'
 import { SUN } from './mark.ts'
 import { Tile } from './dither.tsx'
@@ -56,6 +57,7 @@ export function Home({ info, refresh, open, say }: { info: Info; refresh: () => 
   const [naming, setNaming] = useState<string | null>(null) // project, or project/canvas
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; actions: Action[] } | null>(null)
   const [connect, setConnect] = useState(false)
+  const [mapping, setMapping] = useState(false)
   const [q, setQ] = useState('')
   const [pick, setPick] = useState(0)
   const [found, setFound] = useState<Found[] | null>(null)
@@ -230,6 +232,7 @@ export function Home({ info, refresh, open, say }: { info: Info; refresh: () => 
               <button type="button" onClick={() => blank(into)}><Plus />Blank canvas</button>
               <button type="button" onClick={() => void goToday(into)}><NotebookPen />Today's note</button>
               <button type="button" onClick={() => fileIn.current!.click()}><FileUp />Open a file</button>
+              <button type="button" onClick={() => setMapping(true)}><FolderGit2 />Map a repo</button>
             </div>
           </section>
 
@@ -255,6 +258,7 @@ export function Home({ info, refresh, open, say }: { info: Info; refresh: () => 
       )}
       {menu && <Menu {...menu} onClose={() => setMenu(null)} />}
       {sending && shown && <SendDialog project={shown} book={1} onClose={() => setSending(false)} />}
+      {mapping && <RepoMap onConnect={() => (setMapping(false), setConnect(true))} onClose={() => setMapping(false)} />}
       {connect && <Connect mcp={info.mcp} env={info.mcpEnv} dir={info.dir} brains={info.brains} onClose={() => setConnect(false)} />}
     </main>
   )
