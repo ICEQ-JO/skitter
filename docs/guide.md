@@ -142,6 +142,12 @@ The number on the toolbar shows everything tied to the selected item: arrows, it
 
 Press `F` to follow a link. `#project/canvas/item` in the address bar leads straight to one item. Agents read and write the same links.
 
+## Make it real
+
+Draw a screen roughly: boxes, pen strokes, notes or a picture. Select it and press **Make it real**. It shows for pen strokes, or two or more shapes.
+
+A picture of the sketch and a short message go to the chat, where you can go on talking. The agent makes a working screen beside the sketch, with an arrow to it. Notes and marks next to the sketch are read as instructions. To change that screen, select it with your new notes or strokes and press **Make it real** again. It needs Claude Code, Codex or OpenCode on this computer.
+
 ## A canvas inside a box
 
 Right-click a box, note or section and choose **Open inside**. That makes a new canvas for it, named after it, in the same project. The box shows a small picture of what is there.

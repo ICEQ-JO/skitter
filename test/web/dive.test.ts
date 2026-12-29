@@ -97,7 +97,9 @@ before(async () => {
   port = (s.address() as net.AddressInfo).port
   s.close()
   await once(s, 'close')
-  app = spawn(process.execPath, [path.join(root, 'src/server.ts')], { env: { ...process.env, SKITTER_PORT: String(port), SKITTER_DIR: dir }, stdio: ['ignore', 'ignore', 'inherit'] })
+  // No agent on this computer, as far as this server can see.
+  const none = Object.fromEntries(['CLAUDE', 'CODEX', 'OPENCODE'].map((n) => [`SKITTER_${n}`, path.join(dir, 'none')]))
+  app = spawn(process.execPath, [path.join(root, 'src/server.ts')], { env: { ...process.env, ...none, SKITTER_PORT: String(port), SKITTER_DIR: dir }, stdio: ['ignore', 'ignore', 'inherit'] })
   await soon(async () => assert.ok(await fetch(`http://localhost:${port}/api/health`).then((r) => r.ok, () => false), 'Skitter did not start'), 20_000)
   browser = await puppeteer.launch({ executablePath, args: process.env.CI ? ['--no-sandbox'] : [] })
 })
@@ -221,5 +223,14 @@ describe('canvases inside boxes', { concurrency: 3 }, () => {
     await soon(async () => assert.equal(await where(page), 'loop/payments'))
     await settled()
     assert.equal((await crumbs(page)).length, 3)
+  })
+
+  use('says plainly that no agent can make a sketch real', 'none/shop', async (page) => {
+    await page.keyboard.down('Control')
+    await page.keyboard.press('a')
+    await page.keyboard.up('Control')
+    await (await page.waitForSelector('.ui.bar button ::-p-text(Make it real)'))!.click()
+    await soon(async () => assert.match(await page.$eval('.toast', (e) => e.textContent!), /No agent on this computer can make it/))
+    assert.equal(saved('none', 'shop').items.length, 2)
   })
 })

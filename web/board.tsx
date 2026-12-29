@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow } from 'lucide-react'
+import { Send, Waypoints, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Circle, Code, Diamond, Ellipsis, Eraser, Eye, Frame, Group, Hand, House, Keyboard, LayoutGrid, MapPin, MessageSquare, Minus, MousePointer2, Palette as PaletteIcon, Pencil, Play, Plus, Redo2, Slash, SquareRoundCorner, StickyNote, Trash2, Type, Undo2, Ungroup, X, BookOpen, RotateCw, ExternalLink, Tag, AppWindow, Wand2 } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import { areas, nameOf, spotOf } from '../src/areas.ts'
 import { beatsOf, pieces, withInner } from '../src/beats.ts'
@@ -53,6 +53,7 @@ import { Edges, Navigator, step as stepHunt, type Hunt, type Stop } from './nav.
 import { setWheelZooms, wheelTo, wheelZooms } from './wheel.ts'
 import { Crumbs, useDive } from './dive.tsx'
 import { canHold } from '../src/dive.ts'
+import { sketchy } from '../src/real.ts'
 import { called, cameFrom, flipTheme, isDark, keys, PICTURE, pretty, SHOT, type Say } from './util.ts'
 
 type Pick = { id: string; el: string; text: string }
@@ -1279,6 +1280,17 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const r = await post<{ chat: string }>('chat', { ...where, text: 'Split this into separate pieces I can move and connect: cards in groups, one idea each. Keep all of the content. Put them beside the original and leave the original in place.', about: [i.id], ...brainNow() })
     if (r) setChat(r.chat)
   }
+  const sketched = !PACK && sketchy(all, sel)
+  /** A picture of the sketch and a ready message go to the chat, where you can go on talking. */
+  const makeReal = async () => {
+    if (!info.chat) return say('No agent on this computer can make it. Install Claude Code, Codex or OpenCode and sign in.', { name: 'Connect', run: () => setDialog('connect') })
+    const now = state?.chats.find((c) => c.id === chat)
+    if (innerWidth > 900) setChatOn(true)
+    setBusy('Taking a picture of your sketch…')
+    const r = await post<{ chat: string }>('real', { ...where, ids: sel, chat: now?.busy ? undefined : (chat ?? undefined), ...brainNow(now?.busy ? undefined : now) })
+    setBusy('')
+    if (r) setChat(r.chat)
+  }
   const undo = () => post('undo', where)
   const redo = () => post('redo', where)
   /** The cards meant by what is selected: themselves, or what is in a selected section. */
@@ -1289,6 +1301,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     return ids.length > 1 ? [{ name: `Put cards in columns by ${by}`, run: () => run({ op: 'group', ids, by }) }, { name: `Color cards by ${by}`, run: () => run({ op: 'paint', ids, by }) }] : []
   }), ...[...counts(all.filter(factful))].flatMap(([k, vs]) => (vs.size > 1 && vs.size <= 12 ? [...vs.keys()].map((v): Action => ({ name: `Show only ${k}: ${v}`, run: () => setPicks({ k, v }) })) : []))]
   const selection: Action[] = [
+    ...(sketched ? [{ name: 'Make it real', run: () => void makeReal() }] : []),
     ...(one && canHold(one) && !PACK ? [{ name: 'Open inside', run: () => void dive.open(one) }] : []),
     { name: 'Edit text', keys: one?.type === 'html' ? undefined : 'Enter', off: !one || !EDITS.has(one.type), run: () => one && enter(one, 'edit') },
     { name: 'Ask the agent about this', keys: '/', run: ask },
@@ -1710,7 +1723,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                   <><span>Click any text to change it</span><button onClick={leave}>Done</button></>
                 ) : (
                   <>
-                    {!!chosen.length && <><button onClick={ask}><MessageSquare />Ask</button><hr /></>}
+                    {!!chosen.length && <><button onClick={ask}><MessageSquare />Ask</button>{sketched && <button onClick={() => void makeReal()} title={info.chat ? 'An agent makes a working screen from this sketch' : 'No agent on this computer'}><Wand2 />Make it real</button>}<hr /></>}
                     {!!kinds.size && <><StyleBar kinds={kinds} look={lookOf(chosen.filter((i) => KNOWS[i.type]), lines)} set={setLook} open={part} setOpen={setPart} /><hr /></>}
                     {one?.type === 'html' && <><button onClick={() => enter(one, 'edit')}><Pencil />Edit text</button><button className="icon" title="Code" aria-label="Code" onClick={() => setPop({ code: one.id })}><Code /></button>{info.chat && <button title="Turn this into separate pieces" onClick={() => split(one)}><Ungroup />Split up</button>}</>}
                     {one && inside?.mode === 'use' && APP && isPage(one) && <><button className="icon" title="Back" aria-label="Back" onClick={() => webview(one.id)?.goBack()}><ArrowLeft /></button><button className="icon" title="Reload" aria-label="Reload" onClick={() => webview(one.id)?.reload()}><RotateCw /></button></>}

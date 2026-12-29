@@ -33,6 +33,7 @@ Before you start, read [docs/agents/working.md](docs/agents/working.md). Use the
 | `src/suggest.ts`, `web/suggested.tsx` | Changes of an agent that wait for a yes |
 | `src/window.ts`, `web/window.tsx` | A section of one canvas, live on another |
 | `src/dive.ts`, `src/inside.ts`, `web/dive.tsx` | A canvas inside a box, and zooming in and out of it |
+| `src/real.ts`, `src/make.ts` | Make it real: what a sketch is, and the message the agent gets |
 | `web/asks.tsx` | Questions of agents, on the canvas and in the chat |
 | `src/crew.ts`, `web/crew.tsx` | Which agents are here |
 | `src/versions.ts` | Copies of a canvas to try something else in |

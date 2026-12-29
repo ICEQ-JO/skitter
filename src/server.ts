@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import * as agent from './agent.ts'
 import * as chat from './chat.ts'
+import { makeReal } from './make.ts'
 import * as versions from './versions.ts'
 import { active, LINK } from './desktop.ts'
 import { PRESETS } from './design.ts'
@@ -245,6 +246,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
         return json({ ok: true })
       case 'notes': store.setNotes(d.project, String(d.text ?? '')); return json({ ok: true })
       case 'chat': return json(chat.ask(board, d, PORT))
+      case 'real': return json(await makeReal(board, d, PORT, BASE))
       case 'chat-fork': return json(chat.fork(board, d, PORT))
       case 'chat-queue': chat.waiting(board, d, PORT); return json({ ok: true })
       case 'chat-go': chat.goOn(board, d.chat, PORT); return json({ ok: true })

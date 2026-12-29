@@ -13,13 +13,14 @@ import { EFFORTS, type Brain, type Chat, type Effort, type Item, type Msg, type 
 import { carryFiles, moment, nameFor, snapAt } from './versions.ts'
 import { bounds, hits, type Rect } from './geometry.ts'
 import { begun, build, openPlan, PLAN, planned, waits } from './plan.ts'
+import { fromOf } from './real.ts'
 
 export const available = () => brains().some((b) => b.here)
 
 const WORDS: Record<string, string> = { list: 'Looking around', read: 'Reading the canvas', write: 'Designing', diagram: 'Drawing a diagram', edit: 'Editing', see: 'Checking how it looks', changes: 'Checking your changes', WebSearch: 'Searching the web', WebFetch: 'Reading a page' }
 
 type Pick = { brain?: string; model?: string; effort?: string }
-export type Ask = Pick & { chat?: string; text?: string; about?: string[]; pick?: string; marks?: string[]; pics?: string[]; now?: boolean; ways?: number; plan?: boolean; go?: string; re?: string; careful?: boolean }
+export type Ask = Pick & { chat?: string; text?: string; about?: string[]; pick?: string; marks?: string[]; pics?: string[]; now?: boolean; ways?: number; plan?: boolean; go?: string; re?: string; careful?: boolean; real?: boolean }
 type Waiting = Said & { id: string }
 
 /** One turn: from what was said until the agent is done. */
@@ -50,7 +51,8 @@ export function ask(b: Board, a: Ask, port: number) {
     a = { ...a, text: a.text || (begun(c, a.go) ? 'Go on' : 'Go') }
   }
   const said = hear(b, a)
-  const chat = a.chat ? b.side.chats.find((c) => c.id === a.chat) ?? begin(b, said.text) : begin(b, said.text)
+  const title = said.real ? 'Make it real' : said.text
+  const chat = a.chat ? b.side.chats.find((c) => c.id === a.chat) ?? begin(b, title) : begin(b, title)
   if (chat.busy) {
     a.now ? steer(b, chat, said, port) : ((chat.queue ??= []).push(said), show(b, chat))
     return { chat: chat.id }
@@ -89,7 +91,7 @@ function hear(b: Board, a: Ask): Waiting {
   const text = String(a.text ?? '').trim() || (marks.length === 1 ? marks[0].text ?? '' : marks.length ? `Do my ${marks.length} marks` : pics.length ? 'Look at this' : '')
   if (!text) throw new Oops('Write a message first.')
   const about = (a.about ?? []).filter((id) => b.snap.doc.items.some((i) => i.id === id))
-  return { id: randomUUID(), text, ...(about.length && { about }), ...(pics.length && { pics }), ...(a.pick && { pick: String(a.pick).slice(0, 400) }), ...(marks.length && { marks: marks.map((m) => ({ id: m.id, text: m.text ?? '', on: m.quote || m.el || m.on })) }), ...(a.re && { re: a.re }), ...(a.careful && { careful: true }), ...(a.go ? { go: String(a.go) } : a.plan && { plan: true }) }
+  return { id: randomUUID(), text, ...(about.length && { about }), ...(pics.length && { pics }), ...(a.pick && { pick: String(a.pick).slice(0, 400) }), ...(marks.length && { marks: marks.map((m) => ({ id: m.id, text: m.text ?? '', on: m.quote || m.el || m.on })) }), ...(a.re && { re: a.re }), ...(a.careful && { careful: true }), ...(a.real && { real: true }), ...(a.go ? { go: String(a.go) } : a.plan && { plan: true }) }
 }
 
 function begin(b: Board, title: string) {
@@ -277,6 +279,7 @@ function finish(t: Turn, port: number) {
   clearTimeout(later.get(chat.id))
   later.delete(chat.id)
   placed(t)
+  if (said.real) tie(t)
   // People know a version by its tab, not by what the tools call it.
   if (b.base !== b.canvas) reply.text = reply.text.replace(/`?([\w\p{L}-]+\/[\w\p{L}-]+~\d+)`?/gu, (all, name) => (name === b.name ? 'this canvas' : all))
   chat.busy = false
@@ -308,6 +311,18 @@ function finish(t: Turn, port: number) {
   if (chat.way) return gathered(b, chat.way.in, port)
   b.store.tell(b)
   next(b, chat, port)
+}
+
+/** A sketch made real is tied to the new screen by an arrow, as part of the same turn. */
+function tie(t: Turn) {
+  const { board: b, chat, said } = t
+  const { items, arrows } = b.snap.doc
+  const mine = new Set(b.side.log.filter((e) => e.who === chat.id && e.rev > t.rev).map((e) => e.id))
+  const about = said.about ?? []
+  const from = fromOf(items, about)
+  const made = items.filter((i) => i.type === 'html' && !t.had.has(i.id) && mine.has(i.id) && !arrows.some((a) => a.to === i.id && about.includes(a.from as string)))
+  if (!from || !made.length) return
+  try { agentOf.run(chat.id, () => b.apply(made.map((i) => ({ op: 'arrow' as const, arrow: { from, to: i.id } })), 'agent')) } catch {}
 }
 
 /** The cards an agent drew as a plan, or added to one that is still open, belong to it from now on. */
