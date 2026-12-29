@@ -1517,6 +1517,9 @@ test('a stress wall follows its screen, costs one undo, and its copies are not c
   assert.ok(copies().every((i) => b.snap.html[i.id] === '<h1>Hello</h1>'))
   assert.throws(() => b.apply([{ op: 'html', id: 'home-dark', html: 'x' }], 'agent'), /follows "home"/)
   await assert.rejects(edit(b, [], undefined, undefined, undefined, { stress: 'home-dark' }), /not a screen/)
+  // A sent file keeps them following.
+  const got = unpack(b.store, wrap('<script type="application/json" id="skitter-pack"></script>', pack(b.store, 'demo', 'main', { css: '', js: '' })))
+  assert.equal(b.store.get(got.project, got.canvas).snap.doc.items.filter((i) => i.stress?.of === 'home').length, 9)
   // Without its screen a copy stays as it was, and a new thing by that name does not take it over.
   b.apply([{ op: 'del', ids: ['home'] }], 'user')
   b.apply([{ op: 'add', item: { id: 'home', type: 'html' }, html: 'other' }], 'user')
