@@ -125,7 +125,7 @@ export const ArrowLabel = memo(function ArrowLabel({ a, r, editing, fade, born =
   if (!a.label && !editing && !carries) return null
   const wide = Math.max(90, (long(a.label ?? '') + long(carries ?? '')) * 11 + 40)
   return (
-    <div className={`arrow ${fade ? 'rubbed' : ''} ${born >= 0 ? 'born' : ''} ${beat}`} data-id={a.id} style={{ left: r.mid.x - wide / 2, top: r.mid.y - 18, width: wide, '--n': beat ? at : Math.max(0, born) } as React.CSSProperties}>
+    <div className={`arrow ${editing ? 'editing' : ''} ${fade ? 'rubbed' : ''} ${born >= 0 ? 'born' : ''} ${beat}`} data-id={a.id} style={{ left: r.mid.x - wide / 2, top: r.mid.y - 18, width: wide, '--n': beat ? at : Math.max(0, born) } as React.CSSProperties}>
       <Label text={a.label ?? ''} editing={!!editing} className={a.clean ? 'clean' : 'hand'} carries={carries} onDone={onLabel} />
     </div>
   )

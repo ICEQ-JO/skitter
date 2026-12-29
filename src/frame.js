@@ -4,6 +4,198 @@
   const send = (sk, data = {}) => parent !== window && parent.postMessage({ sk, ...data }, '*')
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
+  // ---------- stress wall ----------
+  // A copy on a stress wall is shown as something else: dark, a state, long or right-to-left text. The screen's own code is not touched.
+  const stress = window.skStress
+  delete window.skStress
+  const root = document.documentElement
+  const state = /^(empty|loading|error)$/.test(stress) && stress
+  const look = /^(dark|light)$/.test(stress) && stress
+  if (state) root.dataset.state = state
+  // So that a screen that asks about dark or light is told what this copy is for.
+  const asLook = (q) => q.replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/g, (_, w) => (w === look ? '(min-width: 0px)' : '(min-width: 999999px)'))
+  let looks = false
+  const relook = (rules) => {
+    for (const r of rules) {
+      if (/prefers-color-scheme|light-dark\(|data-theme|\.dark\b/.test(r.media?.mediaText ?? r.selectorText ?? r.style?.cssText ?? '')) looks = true
+      if (r.media?.mediaText.includes('prefers-color-scheme')) r.media.mediaText = asLook(r.media.mediaText)
+      if (r.cssRules) relook(r.cssRules)
+    }
+  }
+  if (look) {
+    root.style.colorScheme = look
+    root.dataset.theme = look
+    root.classList.add(look)
+    const ask = window.matchMedia.bind(window)
+    window.matchMedia = (q) => (String(q).includes('prefers-color-scheme') && (looks = true), ask(asLook(String(q))))
+  }
+  const sheets = () => {
+    for (const s of document.styleSheets) try { relook(s.cssRules) } catch {} // another site's sheet cannot be read
+  }
+  // Words that are made up, so nobody takes them for a translation.
+  const arabic = 'نص تجريبي لعرض الكتابة من اليمين إلى اليسار مع كلمات طويلة وقصيرة'.split(' ')
+  let word = 0
+  const rewrite = (s) => (stress === 'rtl' ? s.replace(/\p{L}[\p{L}\p{M}’']*/gu, () => arabic[word++ % arabic.length]) : !/\p{L}/u.test(s) || s.length > 600 ? s : `${s.trim()} ${s.trim()} ${s.trim()} ${s.trim()}`)
+  const retyped = new WeakMap()
+  const retype = () => {
+    for (const n of texts(document.body)) {
+      if (retyped.get(n) === n.data || n.parentElement.closest('svg, textarea')) continue
+      n.data = rewrite(n.data)
+      retyped.set(n, n.data)
+    }
+    for (const el of document.querySelectorAll('[placeholder]')) if (retyped.get(el) !== el.placeholder) retyped.set(el, (el.placeholder = rewrite(el.placeholder)))
+  }
+  const has = () => {
+    if (look) return looks || [...document.body.querySelectorAll('script')].some((s) => /prefers-color-scheme|data-theme|dataset\.theme/.test(s.text))
+    const css = [...document.styleSheets].map((s) => { try { return [...s.cssRules].map((r) => r.cssText).join(' ') } catch { return '' } }).join(' ')
+    const code = [...document.body.querySelectorAll('script')].map((s) => s.text).join(' ')
+    return new RegExp(`data-state[~|^$*]?=["']?${state}\\b`).test(css) || (/dataset\.state|data-state/.test(code) && new RegExp(`["'\`]${state}\\b`).test(code))
+  }
+  // Said on the copy itself, so a screen without a state is never taken for one that has it.
+  const tell = () => {
+    const over = document.createElement('div')
+    over.dir = 'ltr'
+    over.className = 'sk-stress'
+    over.textContent = state ? `This screen has no ${state} state yet. Ask an agent to add one.` : 'This screen looks the same in light and dark.'
+    over.style.cssText = `position:fixed;z-index:2147483647;left:0;right:0;bottom:0;${state ? 'top:0;display:grid;place-content:center;text-align:center;background:rgba(18,19,22,.86);' : ''}padding:14px 18px;font:600 clamp(16px,4vw,30px)/1.4 system-ui,sans-serif;color:#fff;background-color:rgba(18,19,22,.86)`
+    root.append(over)
+  }
+  if (stress) {
+    addEventListener('DOMContentLoaded', () => {
+      if (look) sheets()
+      if (stress === 'rtl') (root.dir = 'rtl'), (root.lang = 'ar')
+      const again = () => (look ? sheets() : retype())
+      if (look || stress === 'rtl' || stress === 'long') {
+        again()
+        new MutationObserver(again).observe(root, { childList: true, subtree: true, characterData: true })
+      }
+    })
+    if (state || look) addEventListener('load', () => (look && sheets(), has() || tell()))
+  }
+
+  // ---------- knobs ----------
+  // A screen tuned by hand, or shown as a sketch or wireframe. Only styles on top, so its own code stays as it is.
+  // Each time: put back what was changed, read how things are, then write. So nothing is ever scaled twice.
+  let tune = window.skTune ?? null
+  delete window.skTune
+  let changed = [], sheet, later = 0, hand = false
+  const INK = '#2b2b2b', PEN = '#8b8b8b'
+  const sketched = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><g fill='none' stroke='${INK}' stroke-width='1.6' stroke-linecap='round'><path d='M3 6C30 2 80 7 116 4M115 2C118 40 113 80 117 117M118 115C80 118 40 112 3 117M5 118C2 80 7 40 4 3'/></g></svg>`)}") 12 / 12px stretch`
+  const cross = `linear-gradient(to top right,transparent calc(50% - 1px),${PEN} 50%,transparent calc(50% + 1px)),linear-gradient(to top left,transparent calc(50% - 1px),${PEN} 50%,transparent calc(50% + 1px))`
+  const rough = () => {
+    const paper = '--bg:#fdfdfd;--surface:#f2f2f2;--fg:#2b2b2b;--muted:#6f6f6f;--line:#8b8b8b;--accent:#5c5c5c;--on-accent:#fff'
+    const font = tune.look === 'sketch' ? "sk-hand,'Shantell Sans','Comic Neue','Comic Sans MS','Segoe Print','Bradley Hand',cursive" : 'system-ui,sans-serif'
+    return `:root{${paper.replace(/;/g, ' !important;')} !important;--display:${font} !important;--body:${font} !important;--mono:${font} !important;color-scheme:light !important;background:var(--bg) !important}
+*,*::before,*::after{color:${INK} !important;font-family:${font} !important;text-shadow:none !important;box-shadow:none !important;background-image:none !important;border-color:${PEN} !important}
+body,body *{background-color:transparent !important}
+body [data-sk-box]{box-shadow:inset 0 0 0 1px ${PEN} !important}
+body [data-sk-fill]{background-color:#d8d8d8 !important}
+${tune.look === 'sketch' ? `body [data-sk-box]:not([data-sk-dot]){box-shadow:none !important;border-color:transparent !important;border-image:${sketched} !important}` : ''}
+img,video,canvas,[data-sk-pic]{object-position:-9999px 0 !important;background:${cross} !important;background-color:#ececec !important}
+svg{filter:grayscale(1)}`
+  }
+  const force = (el, prop, v) => {
+    const was = el.style.getPropertyValue(prop), rank = el.style.getPropertyPriority(prop)
+    el.style.setProperty(prop, v, 'important')
+    changed.push([el, prop, was, rank, el.style.getPropertyValue(prop)])
+  }
+  const undo = () => {
+    // What the screen's own script has written since is left alone.
+    for (const [el, prop, was, rank, wrote] of changed.reverse()) if (el.style.getPropertyValue(prop) === wrote) el.style.setProperty(prop, was, rank)
+    changed = []
+    sheet?.remove()
+    sheet = undefined
+    for (const el of document.querySelectorAll('[data-sk-box], [data-sk-pic]')) for (const a of ['box', 'fill', 'dot', 'pic']) el.removeAttribute(`data-sk-${a}`)
+  }
+  const clear = (c) => c === 'transparent' || /(,\s*0|\/\s*0)\)$/.test(c)
+  const colorful = (c) => {
+    const m = c.match(/^rgba?\((\d+), (\d+), (\d+)/)
+    return !m || Math.max(m[1], m[2], m[3]) - Math.min(m[1], m[2], m[3]) > 60 || +m[1] + +m[2] + +m[3] < 240
+  }
+  function retune() {
+    clearTimeout(later)
+    later = 0
+    if (!document.body) return
+    undo()
+    if (!tune) return
+    const { space, type, radius, colors = {}, look } = tune
+    const still = document.head.appendChild(document.createElement('style'))
+    still.textContent = '*{transition:none !important}'
+    const els = [document.body, ...document.body.querySelectorAll('*')].filter((e) => e.style && !e.closest('svg *, script, style, .sk-stress')).slice(0, 3000)
+    const read = els.map((el) => {
+      const s = getComputedStyle(el), r = el.getBoundingClientRect(), map = el.computedStyleMap?.()
+      const sides = ['top', 'right', 'bottom', 'left']
+      const to = []
+      if (space !== undefined) {
+        for (const side of sides) {
+          const pad = parseFloat(s.getPropertyValue(`padding-${side}`))
+          if (pad) to.push([`padding-${side}`, `${pad * space}px`])
+          const out = parseFloat(s.getPropertyValue(`margin-${side}`))
+          // A margin that centers is left to do so.
+          if (out && (map ? String(map.get(`margin-${side}`)) !== 'auto' : side === 'top' || side === 'bottom')) to.push([`margin-${side}`, `${out * space}px`])
+        }
+        for (const gap of ['row-gap', 'column-gap']) if (parseFloat(s.getPropertyValue(gap))) to.push([gap, `${parseFloat(s.getPropertyValue(gap)) * space}${s.getPropertyValue(gap).endsWith('%') ? '%' : 'px'}`])
+      }
+      if (type !== undefined) {
+        to.push(['font-size', `${parseFloat(s.fontSize) * type}px`])
+        if (s.lineHeight !== 'normal') to.push(['line-height', `${parseFloat(s.lineHeight) * type}px`])
+      }
+      const bordered = sides.some((side) => parseFloat(s.getPropertyValue(`border-${side}-width`)) && s.getPropertyValue(`border-${side}-style`) !== 'none')
+      const painted = !clear(s.backgroundColor) || s.backgroundImage !== 'none'
+      const field = /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|range|color)$/.test(el.type)
+      const whole = el === document.body || (r.width >= innerWidth * 0.97 && r.height >= innerHeight * 0.9)
+      const box = !whole && (field || bordered || painted || s.boxShadow !== 'none')
+      const round = s.borderTopLeftRadius
+      // Dots and round pictures stay round.
+      const circle = Math.abs(r.width - r.height) < 2 && (round.endsWith('%') ? parseFloat(round) >= 50 : parseFloat(round) >= r.width / 2 && r.width > 0)
+      if (radius !== undefined && !whole && !circle && (box || parseFloat(round))) to.push(['border-radius', `${radius}px`])
+      return { el, to, box, fill: box && (s.backgroundImage.includes('gradient(') || (!clear(s.backgroundColor) && (colorful(s.backgroundColor) || /^(BUTTON|A)$/.test(el.tagName)))), circle, pic: /url\(/.test(s.backgroundImage), width: sides.map((side) => (s.getPropertyValue(`border-${side}-style`) === 'none' ? '0px' : s.getPropertyValue(`border-${side}-width`))).join(' ') }
+    })
+    still.remove()
+    for (const { el, to, box, fill, circle, pic, width } of read) {
+      for (const [prop, v] of to) force(el, prop, v)
+      if (!look) continue
+      if (pic) el.dataset.skPic = ''
+      else if (box) {
+        el.dataset.skBox = ''
+        if (fill) el.dataset.skFill = ''
+        if (circle) el.dataset.skDot = ''
+        // A drawn line needs a border to be drawn on. It keeps the width it had, so nothing moves.
+        if (look === 'sketch' && !circle) force(el, 'border-width', width), force(el, 'border-style', 'solid')
+      }
+    }
+    // A sketch or wireframe has its own greys.
+    if (!look) {
+      for (const [k, v] of Object.entries(colors)) force(root, `--${k}`, v)
+      if (colors.accent) {
+        const [r, g, b] = [1, 3, 5].map((n) => parseInt(colors.accent.slice(n, n + 2), 16))
+        force(root, '--on-accent', r * 0.299 + g * 0.587 + b * 0.114 > 150 ? '#000000' : '#ffffff')
+      }
+      if (colors.bg || colors.fg) {
+        force(root, '--muted', 'color-mix(in oklab, var(--fg) 65%, var(--bg))')
+        force(root, '--line', 'color-mix(in oklab, var(--fg) 18%, var(--bg))')
+      }
+    }
+    if (radius !== undefined) force(root, '--radius', `${radius}px`)
+    if (look) (sheet = document.head.appendChild(document.createElement('style'))).textContent = rough()
+    // What can be pressed may have moved.
+    dispatchEvent(new Event('scroll'))
+  }
+  const soon = () => tune && (later ||= setTimeout(retune, 150))
+  addEventListener('DOMContentLoaded', () => {
+    if (tune) retune()
+    new MutationObserver(soon).observe(document.body, { childList: true, subtree: true, attributeFilter: ['class', 'hidden', 'open'] })
+  })
+  addEventListener('load', () => tune && retune())
+  addEventListener('resize', soon)
+  addEventListener('message', (e) => {
+    if (e.source !== parent || e.data?.sk !== 'tune') return
+    tune = e.data.tune
+    // The hand font comes from the canvas, as a frame may not fetch it.
+    if (e.data.font && !hand) (hand = true), new FontFace('sk-hand', e.data.font).load().then((f) => document.fonts.add(f), () => (hand = false))
+    retune()
+  })
+
   // ---------- pace ----------
   // The canvas says how often this may draw, so a hundred small frames do not each redraw sixty times a second.
   // While it stands still its clock stands still too, and it goes on where it was.
@@ -461,6 +653,29 @@
     else if (!editing && /^(Arrow(Left|Right|Up|Down)|Page(Up|Down)|Home|End|Enter| |[gb.\d])$/i.test(e.key) && !e.target.closest?.('input, textarea, select, button, a, summary, [contenteditable]')) setTimeout(() => e.defaultPrevented || send('key', { key: e.key }))
   })
   addEventListener('blur', commit)
+  // Play: all a frame says is that something was pressed. The page decides where that leads.
+  const pressable = (el) => {
+    const hit = el.closest('[data-go], button, a, summary, [role=button], input:is([type=button], [type=submit], [type=image])')
+    if (hit) return hit
+    // A box to tick or type in is for using, not for going anywhere.
+    if (el.closest('input, select, textarea, label, video, audio')) return null
+    // Anything else that shows a hand, such as a card with its own onclick.
+    let at = null
+    for (let x = el; x && x !== document.body && getComputedStyle(x).cursor === 'pointer'; x = x.parentElement) at = x
+    return at
+  }
+  addEventListener('click', (e) => {
+    const el = e.isTrusted && !editing && !e.target.closest?.('[data-link]') && e.target.closest && pressable(e.target)
+    if (!el || el.matches('a[href^="http"]') || (el.type === 'submit' && el.form && !el.form.noValidate && !el.form.checkValidity())) return
+    // A link to another page would leave this one for nothing. There is no other page.
+    if (el.matches('a[href]') && !/^(#|javascript:|mailto:|data:|blob:|https?:)/i.test(el.getAttribute('href'))) e.preventDefault()
+    const said = (x) => (x || '').trim().replace(/\s+/g, ' ').slice(0, 80)
+    send('press', { go: said(el.dataset.go), words: said(el.innerText || el.value || el.getAttribute('aria-label') || el.title || el.querySelector('img')?.alt) })
+  }, true)
+  addEventListener('keydown', (e) => {
+    const typing = e.target.closest?.('input, textarea, select, [contenteditable]')
+    if (!editing && ((e.key === 'Backspace' && !typing) || (e.altKey && e.key === 'ArrowLeft'))) send('back')
+  })
   // A click turns the slide, unless it is on something to use, or the page listens for clicks itself.
   let ears = false
   const listen = EventTarget.prototype.addEventListener

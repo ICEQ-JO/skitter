@@ -35,7 +35,7 @@ export function wheelTo(cam: Camera) {
     if (zoom && mouse) return cam.glide({ z: -clamp(y / 100, 3) * 0.18, px: e.clientX, py: e.clientY }, 60)
     if (zoom) return cam.zoomAt(e.clientX, e.clientY, Math.exp(-clamp(y, 60) * 0.01))
     const by = e.shiftKey && !x ? { x: -y, y: 0 } : { x: -x, y: -y }
-    if (mouse) cam.glide(by, 60)
+    if (mouse) cam.glide(by, 200)
     else cam.pan(by.x, by.y)
   }
 }

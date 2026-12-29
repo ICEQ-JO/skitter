@@ -20,7 +20,9 @@ export function framePage(canvas: string, id: string) {
   // Of a canvas that was not sent, only what a window shows is here.
   const s = sheet(canvas) ?? Object.values(PACK!.views ?? {}).find((v) => v.canvas === canvas && v.html[id] !== undefined)
   if (!s) return ''
-  return page(s.html[id] ?? '', { ...PACK!.frame, design: PACK!.design, began: { ...s.lives[id], got: arriving(s, s.lives, id) }, head: `<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">` })
+  const { stress, tune } = (s.items as { id: string; stress?: { of: string; as: string }; tune?: unknown }[]).find((i) => i.id === id) ?? {}
+  const from = stress?.of || id
+  return page(s.html[id] ?? '', { stress: stress?.as, tune, ...PACK!.frame, design: PACK!.design, began: { ...s.lives[from], got: arriving(s, s.lives, from) }, head: `<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">` })
 }
 
 if (PACK) {

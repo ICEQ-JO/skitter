@@ -126,6 +126,8 @@ it('can be turned off, and is not shown while presenting or in a picture', async
     await page.waitForSelector('dialog input')
     await page.keyboard.type(word)
     await page.keyboard.press('Enter')
+    // Out of sight is not yet closed: pressed again in that moment, Ctrl+K does nothing.
+    await page.waitForFunction(() => !document.querySelector('dialog'))
   }
   await choose('Hide agent cursors')
   await soon(async () => assert.equal(await count('.mate'), 0))

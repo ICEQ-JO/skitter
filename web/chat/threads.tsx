@@ -13,7 +13,10 @@ export function Threads({ chats, where, open, pick, close, removed }: { chats: C
   const box = useRef<HTMLDivElement>(null)
   const fresh = unseen(where)
   // On a touch screen, starting in the search box would bring the keyboard over the list.
-  useEffect(() => box.current?.querySelector<HTMLElement>(matchMedia('(pointer: coarse)').matches ? '.row.on > button, .row > button' : 'input, .row.on > button, .row > button')?.focus(), [])
+  useEffect(() => {
+    box.current?.querySelector('.row.on')?.scrollIntoView({ block: 'nearest' })
+    box.current?.querySelector<HTMLElement>(matchMedia('(pointer: coarse)').matches ? '.row.on > button, .row > button' : 'input, .row.on > button, .row > button')?.focus()
+  }, [])
 
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   const found = (c: Chat) => {

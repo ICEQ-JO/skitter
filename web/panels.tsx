@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { NotebookPen, ArrowRight, ChevronLeft, ChevronRight, Circle, Cloud, Cog, CornerDownRight, Cylinder, Diamond, FileUp, Hexagon, Link, Monitor, Presentation, Slash, Smartphone, Spline, Square, SquareRoundCorner, Table2, Triangle, UserRound, X } from 'lucide-react'
+import { NotebookPen, ArrowRight, ChevronLeft, ChevronRight, Circle, Cloud, Cog, CornerDownRight, Cylinder, Diamond, FileUp, Hexagon, LayoutGrid, Link, Monitor, Presentation, Slash, Smartphone, Spline, Square, SquareRoundCorner, Table2, Triangle, UserRound, X } from 'lucide-react'
 import { TEMPLATES, type Template } from '../src/notes.ts'
 import { COLORS, FILLS, type Arrow, type ArrowStyle, type Item, type ShapeKind } from '../src/types.ts'
 import { AddPicture } from './pictures.tsx'
@@ -72,7 +72,7 @@ export function StyleBar({ kinds, look, set, open, setOpen }: { kinds: Set<strin
 }
 
 /** Everything that can be put on a canvas or done to it with the pointer, by name. The rail only keeps what is used most. */
-export function InsertMenu({ onLink, onFiles, onFrame, onShape, onWorker, onTable, onToday, onTemplate, tools }: { onToday: () => void; onTemplate: (t: Template) => void; onTable: () => void; onLink: (url: string) => void; onFiles: () => void; onFrame: (w: number, h: number, t: string) => void; onShape: (k: ShapeKind) => void; onWorker: () => void; tools: { name: string; keys: string; icon: ReactNode; on: boolean; run: () => void }[] }) {
+export function InsertMenu({ onLink, onFiles, onFrame, onShape, onWorker, onTable, onToday, onTemplate, onGallery, tools }: { onToday: () => void; onTemplate: (t: Template) => void; onTable: () => void; onLink: (url: string) => void; onFiles: () => void; onFrame: (w: number, h: number, t: string) => void; onShape: (k: ShapeKind) => void; onWorker: () => void; onGallery: () => void; tools: { name: string; keys: string; icon: ReactNode; on: boolean; run: () => void }[] }) {
   const [bad, setBad] = useState(false)
   return (
     <div className="ui popover insert" role="dialog" aria-label="Add">
@@ -95,6 +95,7 @@ export function InsertMenu({ onLink, onFiles, onFrame, onShape, onWorker, onTabl
         <Link aria-hidden /><input name="url" autoFocus placeholder="Paste a link" aria-label="Link" aria-invalid={bad} onChange={() => setBad(false)} /><button className="solid">Add</button>
       </form>
       <p className={bad ? 'bad' : ''}>{bad ? 'That is not a web address. It should look like youtube.com/watch…' : 'YouTube, X, LinkedIn posts, Figma, Spotify, Google Docs, or any page'}</p>
+      <button aria-label="Gallery" onClick={onGallery}><LayoutGrid />Gallery<span>Drawings that come with Skitter</span></button>
       <button onClick={onFiles}><FileUp />Upload files<span>PDF, Word, slides, images, video</span></button>
       <h3>Empty frames</h3>
       <div className="add-shapes">
@@ -112,22 +113,48 @@ export const nest = (name: string, more: Action[], line?: boolean): Action => ({
 /** The same without the lines in between, for a search. */
 export const flat = (list: Action[]): Action[] => list.flatMap((a) => (a.more ? flat(a.more) : [a]))
 
+/** Lets a panel finish closing before it goes away. Reduced motion closes at once, so a key still feels instant. */
+export function linger(el: HTMLElement | null, close: () => void) {
+  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return close()
+  if (el.dataset.shut != null) return
+  el.dataset.shut = ''
+  let gone = false
+  const go = (e?: Event) => {
+    if (e && e.target !== el) return
+    if (gone) return
+    gone = true
+    el.removeEventListener('animationend', go)
+    close()
+  }
+  el.addEventListener('animationend', go)
+  setTimeout(go, 220)
+}
+
 export function Menu({ at, actions, onClose }: { at: { x: number; y: number }; actions: Action[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
+  const back = useRef<HTMLElement | null>(null)
   const [into, setInto] = useState<Action | null>(null)
+  const shut = () => linger(ref.current, onClose)
   useLayoutEffect(() => {
     const el = ref.current!
+    const was = document.activeElement
+    if (!back.current && was instanceof HTMLElement && was !== document.body) back.current = was
     const [w, h] = [el.offsetWidth, el.offsetHeight] // its size without the small move it comes in with
     el.style.left = `${Math.max(8, Math.min(at.x, innerWidth - w - 8))}px`
     el.style.top = `${Math.max(8, Math.min(at.y, innerHeight - h - 8))}px`
     el.querySelector<HTMLElement>('button:not(:disabled):not(.back)')?.focus({ preventScroll: true })
   }, [into])
+  useEffect(() => () => {
+    const was = back.current
+    if (was?.isConnected && document.activeElement === document.body) was.focus({ preventScroll: true })
+  }, [])
   useEffect(() => {
     const el = ref.current!
-    const away = (e: Event) => !el.contains(e.target as Node) && onClose()
+    const away = (e: Event) => !el.contains(e.target as Node) && shut()
+    const wheel = () => shut()
     addEventListener('pointerdown', away, true)
-    addEventListener('wheel', onClose, { once: true })
-    return () => (removeEventListener('pointerdown', away, true), removeEventListener('wheel', onClose))
+    addEventListener('wheel', wheel, { once: true })
+    return () => (removeEventListener('pointerdown', away, true), removeEventListener('wheel', wheel))
   }, [])
   return (
     <div className="ui menu" role="menu" ref={ref} style={{ left: at.x, top: at.y }} onContextMenu={(e) => e.preventDefault()}
@@ -135,7 +162,7 @@ export function Menu({ at, actions, onClose }: { at: { x: number; y: number }; a
         const all = [...ref.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
         const n = all.indexOf(document.activeElement as HTMLButtonElement)
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') all[(n + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
-        else if (e.key === 'Escape') onClose()
+        else if (e.key === 'Escape') shut()
         else if (e.key === 'ArrowLeft' && into) setInto(null)
         else if (e.key === 'ArrowRight' && !into && actions.find((a) => a.name === (document.activeElement as HTMLElement)?.dataset.name)?.more) (document.activeElement as HTMLElement).click()
         else return
@@ -143,7 +170,7 @@ export function Menu({ at, actions, onClose }: { at: { x: number; y: number }; a
         e.stopPropagation()
       }}>
       {into && <button className="back" role="menuitem" onClick={() => setInto(null)}><ChevronLeft />{into.name}</button>}
-      {(into?.more ?? actions).map((a) => <button key={a.name} data-name={a.name} role="menuitem" aria-haspopup={a.more ? 'menu' : undefined} className={a.line ? 'line' : ''} disabled={a.off} onClick={() => (a.more ? setInto(a) : (onClose(), a.run()))}>{a.name}{a.more ? <ChevronRight /> : a.keys && <kbd>{a.keys}</kbd>}</button>)}
+      {(into?.more ?? actions).map((a) => <button key={a.name} data-name={a.name} role="menuitem" aria-haspopup={a.more ? 'menu' : undefined} className={a.line ? 'line' : ''} disabled={a.off} onClick={() => (a.more ? setInto(a) : (a.run(), shut()))}>{a.name}{a.more ? <ChevronRight /> : a.keys && <kbd>{a.keys}</kbd>}</button>)}
     </div>
   )
 }
@@ -154,6 +181,7 @@ export function Palette({ actions, more, onClose }: { actions: Action[]; more?: 
   const [n, setN] = useState(0)
   const ref = useRef<HTMLDialogElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const shut = () => linger(ref.current, () => (ref.current?.open ? ref.current.close() : onClose()))
   useEffect(() => void ref.current!.showModal(), [])
   const [extra, setExtra] = useState<Action[]>([])
   useEffect(() => {
@@ -164,17 +192,17 @@ export function Palette({ actions, more, onClose }: { actions: Action[]; more?: 
   }, [q])
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   const found = actions.filter((a) => !a.off && words.every((w) => `${a.group ?? ''} ${a.name}`.toLowerCase().includes(w))).slice(0, 40).concat(extra)
-  const pick = (a?: Action) => a && (onClose(), a.run())
+  const pick = (a?: Action) => a && (ref.current?.close(), a.run())
   useEffect(() => void list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }), [n, q])
   return (
-    <dialog className="palette" ref={ref} aria-label="Commands" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
+    <dialog className="palette" ref={ref} aria-label="Commands" onClose={onClose} onCancel={(e) => (e.preventDefault(), shut())} onClick={(e) => e.target === ref.current && shut()}>
       <input autoFocus value={q} placeholder="Find anything: a tool, a canvas, something you drew" aria-label="Search" onChange={(e) => (setQ(e.target.value), setN(0))}
         onKeyDown={(e) => {
           e.stopPropagation()
           if (e.key === 'ArrowDown') e.preventDefault(), setN(Math.min(found.length - 1, n + 1))
           else if (e.key === 'ArrowUp') e.preventDefault(), setN(Math.max(0, n - 1))
           else if (e.key === 'Enter') e.preventDefault(), pick(found[n])
-          else if (e.key === 'Escape') onClose()
+          else if (e.key === 'Escape') e.preventDefault(), shut()
         }} />
       <div role="listbox" ref={list}>
         {found.map((a, i) => <button key={i} role="option" aria-selected={i === n} onPointerMove={() => setN(i)} onClick={() => pick(a)}>{a.name}<span>{a.group}</span>{a.keys && <kbd>{a.keys}</kbd>}</button>)}
@@ -189,14 +217,15 @@ const KEYS: [string, [string, string][]][] = [
   ['Draw', [['Select', 'V'], ['Pan', 'H or Space'], ['Rounded box', 'R'], ['Decision', 'D'], ['Ellipse', 'O'], ['Arrow', 'A'], ['Line', 'L'], ['Pen', 'P'], ['Text', 'T'], ['Note', 'N'], ['Worker', 'W'], ['Section', 'S'], ['Eraser', 'E'], ['Mark for the agent', 'C']]],
   ['Connect', [['Next box, with an arrow', 'Ctrl + arrow key'], ['Arrow to anything', 'Drag a side dot'], ['Edit text', 'Enter or double-click'], ['Link by name', 'Type [['], ['Use a page, video or file', 'Click it'], ['Move it while in use', 'Drag its name']]],
   ['Edit', [['Undo', 'Ctrl Z'], ['Redo', 'Ctrl Shift Z'], ['Copy, paste', 'Ctrl C, Ctrl V'], ['Duplicate', 'Ctrl D'], ['Group', 'Ctrl G'], ['Ungroup', 'Ctrl Shift G'], ['Move without snapping', 'Hold Alt']]],
-  ['Get around', [['Find or go to a place', 'Ctrl F'], ['Next, previous match', 'F3, Shift F3'], ['Next, previous part', 'PgDn, PgUp'], ['Follow a link or arrow', 'F'], ['What links here', 'B'], ['Link map', 'Shift B'], ['Map at the side', 'M'], ['Find anything, anywhere', 'Ctrl K'], ['Back, forward', 'Alt ←, Alt →'], ['Jump to a part', '1 to 9'], ['Everything', '0'], ['Selection', 'Shift 2'], ['Actual size', 'Shift 0'], ['Present', 'Shift P'], ['Next slide, look closer', '→, ↓'], ['All slides, dark screen', 'G, B'], ['Chat', '/']]],
+  ['Get around', [['Move around', 'Arrow keys'], ['Move while something is selected', 'Space, then arrows'], ['All projects', 'Alt H'], ['Find or go to a place', 'Ctrl F'], ['Next, previous match', 'F3, Shift F3'], ['Next, previous part', 'PgDn, PgUp'], ['Follow a link or arrow', 'F'], ['What links here', 'B'], ['Link map', 'Shift B'], ['Map at the side', 'M'], ['Find anything, anywhere', 'Ctrl K'], ['Back, forward', 'Alt ←, Alt →'], ['Jump to a part', '1 to 9'], ['Everything', '0'], ['Selection', 'Shift 2'], ['Actual size', 'Shift 0'], ['Present', 'Shift P'], ['Next slide, look closer', '→, ↓'], ['All slides, dark screen', 'G, B'], ['Chat', '/'], ['Close the chat', 'Esc']]],
 ]
 export function Help({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const shut = () => linger(ref.current, () => (ref.current?.open ? ref.current.close() : onClose()))
   useEffect(() => void ref.current!.showModal(), [])
   return (
-    <dialog className="help" ref={ref} aria-label="Keyboard shortcuts" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
-      <header><h2>Keyboard shortcuts</h2><button className="icon" aria-label="Close" onClick={onClose}><X /></button></header>
+    <dialog className="help" ref={ref} aria-label="Keyboard shortcuts" onClose={onClose} onCancel={(e) => (e.preventDefault(), shut())} onClick={(e) => e.target === ref.current && shut()}>
+      <header><h2>Keyboard shortcuts</h2><button className="icon" aria-label="Close" onClick={shut}><X /></button></header>
       <div>{KEYS.map(([t, rows]) => <section key={t}><h3>{t}</h3><dl>{rows.map(([n, k]) => <div key={n}><dt>{n}</dt><dd><kbd>{k}</kbd></dd></div>)}</dl></section>)}</div>
     </dialog>
   )

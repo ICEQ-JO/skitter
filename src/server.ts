@@ -22,6 +22,7 @@ import { openInside } from './inside.ts'
 import * as crew from './crew.ts'
 import { openObsidian } from './obsidian.ts'
 import { saveText, tagged, today } from './notes-store.ts'
+import { entries, png, stamp } from './gallery.ts'
 import { facts, pack, unpack, wrap } from './send.ts'
 import { takePicture } from './picture.ts'
 import { closeBrowser } from './shot.ts'
@@ -86,8 +87,11 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       const board = store.get(a, b)
       const html = board.snap.html[c]
       if (html === undefined) return json({ error: 'not found' }, 404)
+      // A copy on a stress wall starts with what its original has.
+      const stress = board.snap.doc.items.find((i) => i.id === c)?.stress
+      const from = stress?.of || c
       res.writeHead(200, FRAME_HEAD)
-      return res.end(page(html, { design: store.design(a, b), css: FRAME_CSS, js: FRAME_JS, began: { ...board.lives[c], got: arriving(board.snap.doc, board.lives, c) } }))
+      return res.end(page(html, { design: store.design(a, b), css: FRAME_CSS, js: FRAME_JS, stress: stress?.as, tune: board.snap.doc.items.find((i) => i.id === c)?.tune, began: { ...board.lives[from], got: arriving(board.snap.doc, board.lives, from) } }))
     }
     if (root === 'draft') {
       if (!store.names().some((t) => t.project === a)) return json({ error: 'not found' }, 404)
@@ -147,6 +151,15 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
         const name = `${baseOf(canvas ?? project)}.html`
         res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="canvas.html"; filename*=UTF-8''${encodeURIComponent(name)}` })
         return res.end(wrap(viewer, p))
+      }
+      if (a === 'gallery') {
+        if (q.has('picture')) {
+          const data = png(q.get('id') ?? '')
+          if (!data) return json({ error: 'not found' }, 404)
+          res.writeHead(200, { 'content-type': 'image/png', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' })
+          return res.end(data)
+        }
+        return json(entries())
       }
       if (a === 'picture') {
         const png = await takePicture(store.get(q.get('project')!, q.get('canvas')!), (q.get('ids') ?? '').split(',').filter(Boolean), { dark: q.has('dark'), clear: q.has('clear') }, BASE)
@@ -214,7 +227,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       const did = (text: string) => json({ text: short ? `On ${p}/${name}.\n${text}` : text })
       if (b === 'write') return did(await agent.write(board, d.items ?? [], d.arrows, d.localFiles === true))
       if (b === 'diagram') return did(await agent.diagram(board, String(d.text ?? ''), d))
-      if (b === 'edit') return did(await agent.edit(board, d.changes, d.arrows, d.arrange, d.design, { remember: d.remember, forget: d.forget, talk: d.talk, steps: d.steps, cards: d.cards, ask: d.ask }))
+      if (b === 'edit') return did(await agent.edit(board, d.changes, d.arrows, d.arrange, d.design, { remember: d.remember, forget: d.forget, talk: d.talk, steps: d.steps, cards: d.cards, ask: d.ask, stress: d.stress }))
       if (b === 'see') return json(await agent.see(board, d.ids, BASE))
       if (b === 'changes') {
         const gone = new AbortController()
@@ -278,6 +291,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       case 'work': return json(work.work(board, d, PORT))
       case 'work-stop': work.halt(board, d.id, PORT); return json({ ok: true })
       case 'chat-delete': chat.remove(board, d.chat, PORT); return json({ ok: true })
+      case 'gallery': return json({ ids: stamp(board, String(d.id ?? '')) })
     }
     json({ error: 'not found' }, 404)
   } catch (e) {

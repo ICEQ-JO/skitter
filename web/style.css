@@ -168,6 +168,8 @@ button.update { background: var(--hot); color: #200803; font-weight: 600; } butt
 .results ul { list-style: none; padding: 0; }
 .results li a { display: flex; justify-content: space-between; gap: 20px; padding: 8px 10px; margin: 0 -10px; border-radius: 4px; color: inherit; text-decoration: none; }
 .results li a:hover { background: var(--raise); }
+.results a[aria-current] { background: var(--hot-tint); border-radius: 4px; }
+.results h3 a[aria-current] { padding: 0 6px; }
 .results li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .results small { flex: none; }
 
@@ -179,6 +181,8 @@ button.update { background: var(--hot); color: #200803; font-weight: 600; } butt
 .connect h3 + p { padding: 0 0 8px; }
 .connect .line { display: flex; align-items: flex-start; background: var(--raise); border-radius: 4px; }
 .connect .line code { flex: 1; padding: 10px 12px; overflow-wrap: anywhere; user-select: text; }
+.repomap .line code { max-height: 9.5em; overflow-y: auto; white-space: pre-wrap; }
+.repomap > button { gap: 7px; background: var(--raise); }
 
 /* ---------- canvas ---------- */
 .board { position: relative; height: 100%; }
@@ -189,8 +193,13 @@ button.update { background: var(--hot); color: #200803; font-weight: 600; } butt
 .tool-hand .stage, .stage.panning { cursor: grab; }
 :is(.tool-shape, .tool-note, .tool-section, .tool-arrow, .tool-line, .tool-pen, .tool-eraser) .stage { cursor: crosshair; }
 .tool-text .stage { cursor: text; }
-.world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.pan, .world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
 .world.moving :is(iframe, webview) { pointer-events: none; }
+/* How much to grow what keeps its size on screen. Passed down only to what uses it: a change then leaves the rest of a full canvas alone. Add here what newly reads it. */
+@property --ik { syntax: '*'; inherits: false; initial-value: 1; }
+.over, .over *, .over *::before, .over *::after, .sketches, .sketches > *, .there,
+.item:is(:not(.is-shape, .is-ink, .is-note, .is-text, .is-table), .born, .flash, .target, .inside, .on, .glow, .holds, [data-aim]), .tool-select .item:hover, .item::before, .item::after, .item > :is(.tag, .edge), .holds > .body, .dive-sign, .views, .window, .pane,
+.lines:has(> .on), .lines > .on, .on > .hit, .kin, .kin > path, .labels:has(> .editing), .labels > .editing, .editing > .arrow-label, .editing span { --ik: inherit; }
 
 .item { position: absolute; }
 .body { position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden; background: var(--panel); }
@@ -297,7 +306,7 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .label[contenteditable] { text-wrap: wrap; }
 .label.card { text-align: start; padding: 8px 16px; text-wrap: wrap; }
 .card b { display: block; font-weight: 600; line-height: 1.3; }
-.card span { display: block; font-family: 'Onest Variable', sans-serif; font-size: 0.79em; line-height: 1.38; color: color-mix(in oklab, currentColor 78%, transparent); }
+.card > span { display: block; font-family: 'Onest Variable', sans-serif; font-size: 0.79em; line-height: 1.38; color: color-mix(in oklab, currentColor 78%, transparent); }
 .label.hand { font-weight: 450; }
 .label.mono { font-size: 0.9em; }
 :is(.fill-hatch, .fill-dither) + .words .label:not(:empty) { -webkit-text-stroke: 7px var(--canvas); paint-order: stroke fill; stroke-linejoin: round; }
@@ -366,6 +375,9 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 /* Space between letters pulls joined scripts, such as Arabic, apart. */
 .text:dir(rtl) { letter-spacing: 0; }
 .media { width: 100%; height: 100%; object-fit: contain; display: block; }
+.broken { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px; overflow: hidden; text-align: center; background: var(--panel); color: var(--soft); border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); font-size: 15px; container-type: size; }
+.broken b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+@container (min-height: 200px) { .broken > * { font-size: 22px; } }
 .pdf { height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 12px; background: var(--raise); }
 .quiet { padding: 20px; color: var(--soft); }
 .plain { height: 100%; overflow: auto; padding: 20px; font: 14px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -383,7 +395,14 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 /* ---------- arrows ---------- */
 .lines { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .arrow path { fill: none; stroke: var(--c); stroke-linecap: round; stroke-linejoin: round; }
-.arrow .hit { stroke: transparent; stroke-width: calc(16px * var(--ik)); pointer-events: stroke; }
+.arrow .hit { stroke: transparent; pointer-events: stroke; }
+/* About 16px on screen, in steps of two: following the zoom exactly would restyle every arrow. */
+.world:where([data-grip='-3']) .hit { stroke-width: 2px; } .world:where([data-grip='-2']) .hit { stroke-width: 4px; } .world:where([data-grip='-1']) .hit { stroke-width: 8px; }
+.world:where([data-grip='0']) .hit { stroke-width: 16px; } .world:where([data-grip='1']) .hit { stroke-width: 32px; } .world:where([data-grip='2']) .hit { stroke-width: 64px; }
+.world:where([data-grip='3']) .hit { stroke-width: 128px; } .world:where([data-grip='4']) .hit { stroke-width: 256px; } .world:where([data-grip='5']) .hit { stroke-width: 512px; }
+.world:where([data-grip='6']) .hit { stroke-width: 800px; }
+/* The picture of a canvas inside a box is small already. Wide lines there would take clicks from what is around it. */
+.world .inner-pic .hit { stroke-width: 16px; }
 .arrow .tip { fill: var(--c); }
 .arrow:hover .hit { stroke: color-mix(in oklab, var(--hot) 14%, transparent); }
 .arrow.on .hit { stroke: color-mix(in oklab, var(--hot) 22%, transparent); stroke-width: calc(9px * var(--ik)); }
@@ -564,6 +583,13 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .colors label { display: flex; align-items: center; gap: 8px; min-height: 34px; }
 .colors input { width: 30px; height: 30px; padding: 2px; }
 .link { padding: 0; min-height: 28px; align-self: flex-start; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
+.side-panel.knobs > * { flex: none; }
+.knobs .looks { display: flex; gap: 2px; padding: 2px; background: var(--raise); border-radius: var(--r); }
+.knobs .looks button { flex: 1; justify-content: center; padding: 0 6px; min-height: 32px; }
+.knobs .looks button[aria-pressed='true'] { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.knob span { display: flex; justify-content: space-between; }
+.knob output { color: var(--soft); }
+.knob input { display: block; width: 100%; height: 28px; margin: 0; accent-color: var(--hot); }
 .link:hover:not(:disabled) { background: none; color: var(--ink); }
 
 .menu { position: fixed; z-index: 40; min-width: 216px; max-width: 320px; max-height: calc(100vh - 16px); overflow: auto; padding: 5px; display: flex; flex-direction: column; background: var(--panel); border-radius: var(--r); box-shadow: var(--float); animation: rise 0.14s var(--out); }
@@ -576,7 +602,10 @@ g.born { animation-name: born-line; animation-timing-function: ease-out; }
 .menu .line:first-child { margin-top: 0; } .menu .line:first-child::before { display: none; }
 
 dialog { margin: auto; border: 0; padding: 0; background: var(--panel); color: inherit; border-radius: 10px; box-shadow: var(--float), 0 30px 80px -20px #0006; animation: rise 0.2s var(--out); }
-dialog::backdrop { color: light-dark(#1a202466, #000b); background: var(--half) 0 0 / 4px 4px; }
+dialog::backdrop { color: light-dark(#1a202466, #000b); background: var(--half) 0 0 / 4px 4px; animation: veil 0.16s var(--out); }
+:is(.menu, .popover, dialog)[data-shut] { animation: rise 0.14s var(--out) reverse both; pointer-events: none; }
+dialog[data-shut]::backdrop { animation: veil 0.14s var(--out) reverse both; }
+@keyframes veil { from { opacity: 0; } }
 .palette { width: min(560px, calc(100vw - 24px)); margin-top: 14vh; }
 .palette input { width: 100%; padding: 16px 18px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; outline: none; font-size: 16px; background: none; }
 .palette > div { max-height: 46vh; overflow: auto; padding: 6px; }
@@ -586,7 +615,7 @@ dialog::backdrop { color: light-dark(#1a202466, #000b); background: var(--half) 
 .palette button span { color: var(--soft); font-size: 13px; }
 .palette kbd { margin-left: auto; }
 .palette p { padding: 16px; color: var(--soft); }
-.help { width: min(720px, calc(100vw - 24px)); padding: 18px 22px 24px; }
+.help { width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 48px); overflow: auto; padding: 18px 22px 24px; }
 .help > div { columns: 2; column-gap: 40px; padding-top: 8px; }
 .help section { break-inside: avoid; padding-bottom: 18px; }
 .help h3 { font-size: 14px; padding-bottom: 6px; }
@@ -632,6 +661,7 @@ dialog::backdrop { color: light-dark(#1a202466, #000b); background: var(--half) 
 .minimap { position: absolute; right: 12px; bottom: 66px; width: 172px; height: 112px; overflow: hidden; background: var(--panel); border-radius: var(--r); box-shadow: var(--float); z-index: 4; cursor: pointer; touch-action: none; transition: opacity 0.2s, visibility 0.2s; }
 .minimap.away { opacity: 0; visibility: hidden; }
 .minimap svg { display: block; opacity: 0.75; }
+.minimap text { font: 9px/1 'Onest Variable', sans-serif; fill: var(--ink); pointer-events: none; }
 .minimap i { position: absolute; left: 0; top: 0; border: 1.5px solid var(--hot); box-shadow: 0 0 0 300px color-mix(in oklab, var(--panel) 62%, transparent); }
 
 /* ---------- presenting ---------- */
@@ -813,8 +843,7 @@ dialog::backdrop { color: light-dark(#1a202466, #000b); background: var(--half) 
 
 /* Beside the canvas, with room to read. The canvas makes space instead of being covered. */
 .docked .stage { right: var(--dock); }
-.dock { position: absolute; inset: 0 0 0 auto; background: var(--panel); border-left: 1px solid var(--line); animation: dock 0.18s var(--out); }
-@keyframes dock { from { opacity: 0; translate: 24px 0; } }
+.dock { position: absolute; inset: 0 0 0 auto; background: var(--panel); border-left: 1px solid var(--line); }
 .grip { position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: ew-resize; z-index: 2; touch-action: none; }
 .grip:hover { background: linear-gradient(var(--hot) 0 0) 4px 0 / 2px 100% no-repeat; }
 .dock header { display: flex; align-items: center; gap: 2px; padding: 10px 10px 8px 12px; border-bottom: 1px solid var(--line); }
@@ -823,7 +852,7 @@ dialog::backdrop { color: light-dark(#1a202466, #000b); background: var(--half) 
 .dock .title svg { color: var(--soft); }
 .dock .title:disabled { opacity: 1; }
 .dock .title[aria-expanded='true'] { background: var(--raise); color: var(--ink); }
-.dock > .foot { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; max-height: 70%; }
+.dock > .foot { display: flex; flex-direction: column; gap: 8px; padding: 0 12px max(12px, env(safe-area-inset-bottom)); max-height: 70%; }
 .dock > .foot > .wave { margin: 0 -12px -12px; }
 
 .threads { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px 16px; }
@@ -844,11 +873,11 @@ dialog::backdrop { color: light-dark(#1a202466, #000b); background: var(--half) 
 .row small { max-width: 100%; color: var(--soft); font-size: 13px; }
 .row > .icon { width: 32px; color: var(--soft); opacity: 0; }
 .row > .icon svg { width: 16px; }
-.row:is(:hover, :focus-within) > .icon { opacity: 1; }
+.row:is(:hover, :focus-within) > .icon, .threads .row.on > .icon { opacity: 1; }
 .row > input { flex: 1; margin: 7px 6px; }
 
 .flow { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.msgs { flex: 1; min-height: 0; overflow: auto; padding: 0 20px; user-select: text; outline: none; }
+.msgs { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; padding: 0 20px; user-select: text; outline: none; }
 .inner { min-height: 100%; display: flex; flex-direction: column; gap: 16px; padding: 16px 0 12px; }
 .start { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
 .start h2 { font: 400 34px/0.9 var(--pixel); letter-spacing: 0; margin-bottom: 10px; }
@@ -857,6 +886,7 @@ dialog::backdrop { color: light-dark(#1a202466, #000b); background: var(--half) 
 .start p { color: var(--soft); }
 /* Messages out of sight are not drawn, so a long thread stays quick. */
 .msg { display: flex; flex-direction: column; gap: 8px; margin: -3px; padding: 3px; flex: none; overflow-wrap: anywhere; content-visibility: auto; contain-intrinsic-height: auto 90px; }
+.msg.last { content-visibility: visible; }
 .msg.user { align-items: flex-end; margin-top: 5px; }
 .msg.user > :is(.said, .pics, .chips, .sent) { max-width: 88%; }
 .msg.found { animation: found 1.6s var(--out); }
@@ -1150,6 +1180,14 @@ ol.sent i { color: var(--soft); font-style: normal; }
 .address > svg { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--hot); pointer-events: none; }
 .address input { width: 100%; height: 36px; padding: 0 10px 0 34px; border: 0; background: var(--canvas); outline: none; box-shadow: 0 0 0 2px var(--hot); }
 .where { width: 100%; justify-content: flex-start; gap: 7px; padding: 0 10px; background: var(--canvas); }
+.where.place { display: flex; align-items: center; gap: 0; padding: 0 2px 0 0; }
+.where.place > button { min-width: 0; padding: 0 8px; }
+.where.place > .icon { width: 34px; padding: 0; }
+.where.place .parent { flex: 0 1 auto; max-width: 40%; }
+.where.place .current { flex: 1 1 auto; }
+.where.place :is(span, b) { min-width: 0; }
+.where.place > i { flex: none; color: var(--soft); font-style: normal; }
+.where.place .hint { flex: none; margin-left: auto; padding-right: 8px; color: var(--soft); }
 .where svg { width: 16px; height: 16px; color: var(--soft); }
 .where :is(span, b) { overflow: hidden; text-overflow: ellipsis; }
 .where b { font-weight: 580; }
@@ -1228,6 +1266,9 @@ ol.sent i { color: var(--soft); font-style: normal; }
 .world.far .tag { visibility: hidden; }
 .world.far .labels { display: none; }
 .world.far .lines { opacity: 0.55; }
+.world.coarse .hatch { visibility: hidden; }
+/* The lines of a hatch are too fine to see here and slow to draw. A stronger tint stands for them. */
+.world.coarse .fill-hatch .filled { fill: color-mix(in oklab, var(--c) 15%, var(--canvas)); }
 .world.faint :is(.words, .text) { visibility: hidden; }
 .world.faint .lines { opacity: 0.35; }
 /* Outlines vanish at this size, so shapes become solid blocks of their color. */
@@ -1306,11 +1347,12 @@ ol.sent i { color: var(--soft); font-style: normal; }
   .tool.add { margin: 0; } .tool.add::before { display: none; }
   .tools::before, .zoom::before { display: none; }
   .tools [data-tip]::after { display: none; }
-  .insert { top: auto; bottom: calc(100% + 10px); left: 0; right: auto; translate: 0; animation-name: rise; }
+  .insert { position: fixed; top: 12px; bottom: calc(var(--ask, 48px) + 88px); left: 12px; right: 12px; width: auto; max-height: none; translate: 0; animation-name: rise; }
   .zoom { bottom: calc(var(--ask, 48px) + 74px); }
-  .where kbd { display: none; }
+  .where .hint { display: none; }
   .bar.for-tool { top: 118px; }
   .bar { max-width: calc(100cqw - 16px); }
+  .bar:has(> .media-tool) { flex-wrap: wrap; justify-content: center; }
   .toast { bottom: calc(var(--ask, 48px) + 80px); }
   .versions { top: 116px; max-width: calc(100cqw - 24px); }
   .versions button { min-height: 44px; }
@@ -1320,7 +1362,7 @@ ol.sent i { color: var(--soft); font-style: normal; }
 }
 @media (min-width: 761px) and (max-width: 1100px) { .mapped .bar-chat { min-width: 280px; } }
 @media (max-width: 760px) {
-  .bar-chat, .mapped .bar-chat { left: 50%; width: calc(100vw - 24px); }
+  .bar-chat, .mapped .bar-chat { left: 50%; width: calc(100vw - 24px); bottom: max(12px, env(safe-area-inset-bottom)); }
   .bar-chat .composer > textarea { flex: 1 0 100%; margin-bottom: 0; max-height: 84px; }
   .bar-chat .composer > .compose { flex: 1 0 100%; }
   .bar-chat .compose .gap { flex: 1; }
@@ -1473,7 +1515,9 @@ webview.site { display: flex; }
 .linkmap line.on { stroke: var(--hot); }
 .linkmap .tie.on { stroke: var(--c); }
 @media (max-width: 760px) {
-  .side-panel.links { top: auto; right: 12px; left: 12px; bottom: 132px; width: auto; max-height: 46%; z-index: 8; }
+  .side-panel.links, .side-panel.knobs { top: auto; right: 12px; left: 12px; bottom: 132px; width: auto; max-height: 46%; z-index: 8; }
+  .side-panel.knobs { max-height: 38%; gap: 8px; }
+  .knobs > p:first-of-type { font-size: 12.5px; }
   .linkmap { width: 100vw; height: 100dvh; margin: 0; border-radius: 0; }
   .linkmap header { flex-wrap: wrap; gap: 8px; } .linkmap header p { order: 5; flex-basis: 100%; }
   .linkmap header h2 { flex: 1; }
@@ -1525,6 +1569,16 @@ webview.site { display: flex; }
 .send-out li small { display: block; min-height: 1.4em; color: var(--soft); }
 .send-out .soft { color: var(--soft); font-size: 13px; }
 .send-out footer { margin-top: 16px; min-height: 40px; }
+dialog.gallery { width: min(720px, calc(100vw - 24px)); max-height: min(820px, calc(100dvh - 24px)); padding: 20px; }
+dialog.gallery[open] { display: flex; flex-direction: column; }
+dialog.gallery header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+dialog.gallery h2 { font: 400 30px/1 var(--pixel); letter-spacing: 0; }
+dialog.gallery > p { color: var(--soft); font-size: 14px; }
+dialog.gallery ul { list-style: none; margin: 14px 0 0; padding: 0; overflow: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+dialog.gallery li { display: grid; gap: 8px; align-content: start; }
+dialog.gallery img { width: 100%; height: 120px; object-fit: contain; background: #f7f8f8; border-radius: 6px; }
+dialog.gallery .solid { min-height: 44px; }
+@media (max-width: 640px) { dialog.gallery ul { grid-template-columns: 1fr; } }
 .pair { display: flex; gap: 3px; padding: 4px; margin: 14px 0 10px; background: var(--raise); border-radius: var(--r); }
 .pair button { flex: 1; min-width: 0; justify-content: center; }
 .pair span { overflow: hidden; text-overflow: ellipsis; }
@@ -1579,6 +1633,7 @@ webview.site { display: flex; }
 .inner-pic .item:not(.is-section) > .tag { display: none; }
 .inner-pic .unlit { position: absolute; border-radius: 4px; background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
 .item.full > .body > .inner-pic { display: none; }
+.item:has(.label.card) > .body > .inner-pic { opacity: calc(0.2 + 0.8 * var(--near, 0)); }
 /* The sign has to be above what catches clicks on the box. */
 .item:has(.inner-pic) { isolation: isolate; }
 .item:has(.inner-pic) > .body { isolation: auto; }
@@ -1603,3 +1658,36 @@ button.dive-sign { min-height: 22px; width: 22px; padding: 0; justify-content: c
 @media (max-width: 760px) { .crumbs span:not(:last-child) { display: none; } .crumbs button { max-width: 9ch; } }
 ::view-transition { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+
+/* Where a piece came from, and looking closer at media. */
+.came-from { position: absolute; left: 6px; top: 6px; max-width: calc(100% - 12px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 2px 8px; border-radius: 6px; background: var(--panel); color: var(--soft); font-size: 13px; }
+.bar .pin-at { padding: 0 6px; font-variant-numeric: tabular-nums; color: var(--soft); }
+dialog.cutter, dialog.compare { width: min(1200px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: var(--r); background: var(--panel); color: var(--ink); box-shadow: var(--float); }
+:is(dialog.cutter, dialog.compare)[open] { display: flex; flex-direction: column; }
+:is(.cutter, .compare) :is(header, footer) { display: flex; align-items: center; gap: 10px; padding: 8px 12px; flex-wrap: wrap; }
+:is(.cutter, .compare) h2 { margin: 0; margin-right: auto; font-size: 16px; }
+:is(.cutter, .compare) footer > :is(.soft, input) { flex: 1; min-width: 120px; }
+.cut-area { position: relative; align-self: center; margin: 0 12px; touch-action: none; cursor: crosshair; user-select: none; overflow: hidden; }
+.cut-area img { display: block; max-width: 100%; max-height: calc(100dvh - 160px); }
+.cut-area i { position: absolute; box-sizing: border-box; outline: 9999px solid #0008; border: 2px solid var(--hot); pointer-events: none; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px; touch-action: none; }
+.sides figure { position: relative; margin: 0; height: calc(100dvh - 190px); overflow: hidden; background: var(--raise); border-radius: 6px; }
+.sides :is(img, video) { width: 100%; height: 100%; object-fit: contain; }
+.sides figcaption { position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 2px 8px; border-radius: 6px; background: var(--panel); font-size: 13px; }
+@media (max-width: 760px) { .sides { grid-template-columns: 1fr; } .sides figure { height: calc((100dvh - 200px) / 2); } }
+
+/* Play: screens joined by arrows, clicked through like the real thing. */
+.play { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; background: var(--canvas); color: var(--ink); outline: none; overflow: clip; animation: arrive 0.18s; }
+.play header { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--panel); box-shadow: var(--float); z-index: 1; }
+.play header b { flex: 1; overflow: hidden; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+.play header button { min-height: 36px; min-width: 76px; }
+.play header .icon { display: grid; justify-content: end; }
+.play-stage { position: relative; flex: 1; min-height: 0; margin: 12px; overflow: clip; }
+.play-screen { position: absolute; left: 50%; top: 50%; visibility: hidden; overflow: hidden; background: var(--panel); box-shadow: var(--float); }
+.play-screen.on { visibility: visible; animation: arrive 0.18s; }
+.play-screen > iframe { display: block; width: 100%; height: 100%; border: 0; }
+.play-screen.drawn { background: var(--canvas); cursor: pointer; user-select: none; }
+.play-screen.drawn iframe, .play-screen.drawn video { pointer-events: none; }
+.play > p { position: absolute; left: 50%; bottom: 16px; translate: -50% 0; width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 10px 16px; border-radius: 5px; background: var(--ink); color: var(--panel); }
+.play > p:empty { display: none; }
+@media (max-width: 600px) { .play-stage { margin: 0; } }

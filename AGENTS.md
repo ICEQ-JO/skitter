@@ -27,6 +27,7 @@ Before you start, read [docs/agents/working.md](docs/agents/working.md). Use the
 | `src/store.ts` | Canvases, history, search |
 | `src/agent.ts`, `src/mcp.ts`, `src/guide.ts` | What agents can do, their tools, and what they are told |
 | `src/find.ts`, `src/into.ts`, `src/prompts.ts` | Finding canvases and words, new cards in a section that is there, ready-made asks |
+| `src/repomap.ts`, `web/repomap.tsx` | The asks that map a repo and keep the map up to date |
 | `src/chat.ts`, `src/talk*.ts`, `src/brains.ts` | The chat, keeping an agent open, and finding Claude Code, Codex and OpenCode |
 | `src/table.ts`, `web/table.tsx` | Tables: what they hold, what they send, and typing in them |
 | `src/facts.ts`, `src/mermaid.ts` | Facts on cards and their columns, Mermaid in and out |
@@ -36,6 +37,9 @@ Before you start, read [docs/agents/working.md](docs/agents/working.md). Use the
 | `src/suggest.ts`, `web/suggested.tsx` | Changes of an agent that wait for a yes |
 | `src/window.ts`, `web/window.tsx` | A section of one canvas, live on another |
 | `src/dive.ts`, `src/inside.ts`, `web/dive.tsx` | A canvas inside a box, and zooming in and out of it |
+| `src/stress.ts` | The stress wall: one screen in every shape |
+| `src/tune.ts`, `web/tune.tsx` | Knobs: a screen tuned by hand, or shown as a sketch or wireframe |
+| `src/play.ts`, `web/play.tsx` | Play: screens joined by arrows, clicked through |
 | `src/real.ts`, `src/make.ts` | Make it real: what a sketch is, and the message the agent gets |
 | `web/asks.tsx` | Questions of agents, on the canvas and in the chat |
 | `src/crew.ts`, `web/crew.tsx` | Which agents are here |

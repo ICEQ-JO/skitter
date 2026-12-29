@@ -36,13 +36,22 @@ It came out in July 2026 as tldraw offline. Like Skitter, it is a free desktop a
 
 In one line: there the canvas shows the agents at work, in Skitter it shows what they made.
 
+## Newer ones
+
+Read about on 29 December 2026, not tried. They are not in the table above.
+
+- [Whiteboard](https://github.com/devdotfast/whiteboard) is a free, MIT, desktop app where coding agents draw diagrams so you can review a change before reading its diff. It is about code. Skitter is for any subject.
+- [OpenPaper](https://github.com/arshit09/OpenPaper) is an open source design canvas where agents write HTML over MCP.
+- tldraw has an [MCP server](https://tldraw.dev/blog/building-with-the-tldraw-mcp) for any agent, with a tldraw account.
+- [Excalidraw+](https://plus.excalidraw.com/ai) offers MCP and an API.
+
 ## Tokens
 
 **Connecting.** An agent may load every tool's definition before it does anything.
 
 | | Tools | Definitions |
 |---|---|---|
-| Skitter | 7 | 7,160 characters, and a 3,693 character guide |
+| Skitter | 7 | 7,202 characters, and a 3,693 character guide |
 | Google Stitch | 18 | 53,027 characters, or 404,635 with output schemas |
 
 Some clients load tools only when needed, which shrinks this gap.

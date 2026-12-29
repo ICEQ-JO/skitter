@@ -7,6 +7,25 @@ import { isPicture, put, shrink } from './chat/pics.ts'
 type Pic = { body: Blob; name: string; url: string }
 const MOST = 6
 
+/** The size a dropped picture or video takes, in its own shape. */
+export async function sizeOf(f: File): Promise<{ w: number; h: number } | undefined> {
+  const fit = (w: number, h: number, wide: number, tall: number) => {
+    const k = Math.min(1, wide / w, tall / h)
+    return w && h ? { w: Math.round(w * k), h: Math.round(h * k) } : undefined
+  }
+  if (f.type.startsWith('image/')) {
+    const img = await createImageBitmap(f).catch(() => null)
+    return img ? fit(img.width, img.height, 900, Infinity) : undefined
+  }
+  if (!f.type.startsWith('video/')) return
+  const v = document.createElement('video')
+  const url = URL.createObjectURL(f)
+  // One this browser cannot read is added anyway, at the usual size.
+  await new Promise((done) => ((v.preload = 'metadata'), (v.onloadedmetadata = v.onerror = done), setTimeout(done, 4000), (v.src = url)))
+  URL.revokeObjectURL(url)
+  return fit(v.videoWidth, v.videoHeight, 960, 720)
+}
+
 /** They reach the project only when the message is sent. */
 export function usePictures() {
   const [list, setList] = useState<Pic[]>([])

@@ -74,7 +74,7 @@ server.registerTool(
           file: z.string().optional().describe('path to a local image, PDF, DOCX, PPTX, video...'),
           size: z.union([z.string(), z.array(z.number())]).optional().describe('slide (1280x720), phone, square, desktop, page, card, [w] or [w,h]. Fixed sizes do not scroll'),
           near: z.string().optional().describe('id to place it beside'),
-          html: z.string().optional().describe('body content only: <style>, markup, <script>'),
+          html: z.string().optional().describe('body content only: <style>, markup, <script>. A screen: style html[data-state=empty|loading|error] and prefers-color-scheme'),
           big: z.boolean().optional().describe('text as a canvas heading, not a note'),
           text: z.string().optional().describe('note, Markdown'),
           color: z.enum(COLORS).optional().describe('of a note'),
@@ -93,10 +93,10 @@ server.registerTool(
   {
     title: 'Draw a diagram',
     annotations: make,
-    description: 'Draw a diagram as native shapes the user can move, edit and rewire. Laid out for you. Reuse names of items already on the canvas to link to or restyle them, and of a section to add cards to it.',
+    description: 'Draw a diagram as native shapes the user can move, edit and rewire. Laid out for you. Reuse names of items already on the canvas to link to or restyle them, and of a section to add cards to it. The first line can be sequence, timeline, mind, er, gantt, funnel or 2x2.',
     inputSchema: {
       canvas,
-      text: z.string().describe(`one node, arrow or group per line. Style goes in "(…)". Shapes: ${SHAPES.join(' ')}, or worker: its text is a job that runs on what arrows bring, when the user presses Run. Colors: ${COLORS.join(' ')}. Fills: ${FILLS.join(' ')}. Lines: dashed dotted thick curve straight elbow`),
+      text: z.string().describe(`one node, arrow or group per line. Style goes in "(…)". Shapes: ${SHAPES.join(' ')}, or worker: its text is a job that runs on what arrows bring, when the user presses Run (you cannot), after the workers before it. Colors: ${COLORS.join(' ')}. Fills: ${FILLS.join(' ')}. Lines: dashed dotted thick curve straight elbow. A kind on the first line: sequence (You > App: asks), timeline (Name | what happened), mind (indent children), er (Table | id, name), gantt (Task after Other), funnel (one step a line), 2x2 (Y | X, then Left | Right, then Left | Right)`),
       title: z.string().optional(),
       near: z.string().optional(),
       x: z.number().optional(),
@@ -116,7 +116,7 @@ server.registerTool(
     inputSchema: {
       canvas,
       changes: z
-        .array(z.object({ id: z.union([z.string(), z.array(z.string())]).describe('one, a list, "section/*" for all in it, or "status=todo" for all cards with that fact'), facts: z.record(z.string(), z.string().nullable()).optional(), find: z.string().optional(), replace: z.string().optional(), delete: z.boolean().optional(), title: z.string().optional(), text: z.string().optional(), color: z.enum(COLORS).optional(), fill: z.enum(FILLS).optional(), shape: z.enum(SHAPES).optional(), x: z.number().optional(), y: z.number().optional(), w: z.number().optional(), h: z.number().optional() }))
+        .array(z.object({ id: z.union([z.string(), z.array(z.string())]).describe('one, a list, "section/*" for all in it, or "status=todo" for all cards with that fact'), facts: z.record(z.string(), z.string().nullable()).optional(), find: z.string().optional(), replace: z.string().optional(), delete: z.boolean().optional(), inside: z.boolean().optional().describe('give it a canvas inside'), title: z.string().optional(), text: z.string().optional(), color: z.enum(COLORS).optional(), fill: z.enum(FILLS).optional(), shape: z.enum(SHAPES).optional(), x: z.number().optional(), y: z.number().optional(), w: z.number().optional(), h: z.number().optional() }))
         .optional(),
       arrows,
       arrange: z.object({ ids: z.array(z.string()), as: z.enum(ARRANGE) }).optional(),
@@ -124,6 +124,7 @@ server.registerTool(
       talk: z.array(z.string()).optional().describe('ids to present, in order. The rest is left out. [] goes back to the usual order'),
       steps: z.array(z.string()).optional().describe('stops to present step by step, following the arrows. "flow", or your own order: "flow: a, b c, d". "flow: off" stops it'),
       ask: z.object({ on: z.string().describe('id, or "a > b"'), text: z.string(), picks: z.array(z.string()).optional() }).optional().describe('pin one question to a thing, with up to 3 short picks. Only for a choice that is really the user\'s and changes what you do'),
+      stress: z.string().optional().describe('frame id: put it beside itself as phone, dark, empty and more'),
       remember: z.string().optional().describe('one lasting decision or preference for this project'),
       forget: z.string().optional().describe('words from a remembered line that no longer holds'),
       design: z.string().optional().describe('new design.css, or a preset name. It styles every frame on every canvas of the project, so no sizes or positions'),

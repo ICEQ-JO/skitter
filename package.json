@@ -1,6 +1,6 @@
 {
   "name": "skitter-canvas",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "description": "One canvas for you and your agent. A free, open source infinite canvas that AI agents can read, draw on and remember.",
   "scripts": {
     "start": "vite build --logLevel warn && node src/server.ts",
@@ -55,7 +55,8 @@
   },
   "files": [
     "lib",
-    "dist"
+    "dist",
+    "gallery"
   ],
   "license": "MIT",
   "repository": {

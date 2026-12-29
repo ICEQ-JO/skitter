@@ -5,7 +5,7 @@ import { wide } from './geometry.ts'
 import { idOf } from './names.ts'
 import { COLORS, FILLS, SHAPES, type Arrange, type ArrowStyle, type Doc, type Item } from './types.ts'
 
-export type Node = { id: string; text: string; style: Partial<Item>; explicit: boolean }
+export type Node = { id: string; text: string; style: Partial<Item>; explicit: boolean; x?: number; y?: number; w?: number; h?: number }
 export type Link = { from: string; to: string } & ArrowStyle
 export type Parsed = { nodes: Node[]; links: Link[]; groups: { title: string; ids: string[]; color?: string; id?: string }[]; down: boolean }
 
@@ -34,6 +34,8 @@ function options(s: string, forLink: boolean): { rest: string; style: Record<str
 }
 
 export function parseDiagram(text: string): Parsed {
+  const kind = asKind(text)
+  if (kind) return kind
   const nodes = new Map<string, Node>()
   const out: Parsed = { nodes: [], links: [], groups: [], down: false }
   const node = (raw: string) => {
@@ -241,4 +243,346 @@ export function arrange(doc: Doc, ids: string[], as: Arrange, gap = 80): Map<str
     tall = Math.max(tall, i.h)
   })
   return out
+}
+
+// A kind is only the first line, so "sequence of steps: Start" stays an ordinary node.
+const KINDS = ['sequence', 'timeline', 'mind', 'er', 'gantt', 'funnel', '2x2']
+
+function fail(m: string): never {
+  throw new Error(m)
+}
+
+function bodyLines(text: string) {
+  return text.split(/\r?\n/).map((l) => l.replace(/\t/g, '  ')).filter((l) => {
+    const t = l.trim()
+    return t && !t.startsWith('//') && !t.startsWith('#')
+  })
+}
+
+/** The same name twice is two shapes, so each one can move. */
+function namer() {
+  const seen = new Map<string, number>()
+  return (raw: string) => {
+    const base = idOf(raw) || fail(`"${raw}" is not a usable name. A name needs a letter or a number`)
+    const n = (seen.get(base) ?? 0) + 1
+    seen.set(base, n)
+    return n === 1 ? base : `${base}-${n}`
+  }
+}
+
+function asKind(text: string): Parsed | null {
+  const lines = text.split(/\r?\n/)
+  const i = lines.findIndex((l) => {
+    const t = l.trim()
+    return t && !t.startsWith('//') && !t.startsWith('#')
+  })
+  if (i < 0) return null
+  const raw = lines[i].trim()
+  if (/[:：]/.test(raw)) return null
+  const bits = raw.split(/\s+/)
+  const word = bits[0].toLowerCase()
+  if (!KINDS.includes(word)) return null
+  const tail = bits.slice(1).join(' ')
+  const body = lines.slice(i + 1).join('\n')
+  if (word === 'timeline') {
+    if (tail && tail.toLowerCase() !== 'down') return null
+    return timeline(body, tail.toLowerCase() === 'down')
+  }
+  if (word === 'mind') return mind(body, tail)
+  if (tail) return null
+  if (word === 'sequence') return sequence(body)
+  if (word === 'er') return er(body)
+  if (word === 'gantt') return gantt(body)
+  if (word === 'funnel') return funnel(body)
+  return quad(body)
+}
+
+function sequence(text: string): Parsed {
+  const lines = bodyLines(text).map((l) => l.trim())
+  if (!lines.length) fail('A sequence needs a message, such as "You > App: asks"')
+  const name = namer()
+  const first = new Map<string, Record<string, unknown>>()
+  const rows: { from: string; to: string; fromStyle: Record<string, unknown>; toStyle: Record<string, unknown>; label: string; link: Record<string, unknown> }[] = []
+  for (const line of lines) {
+    const parts = line.split(/\s>\s/)
+    const cut = parts.length === 2 ? parts[1].search(/[:：]/) : -1
+    const head = cut < 0 ? line : `${parts[0]} > ${parts[1].slice(0, cut)}`
+    if (parts.length !== 2 || /\s<>\s/.test(head)) fail('A sequence line is one arrow, such as "You > App: asks"')
+    const right = (cut < 0 ? parts[1] : parts[1].slice(0, cut)).trim()
+    const { rest: label, style: link } = options(cut < 0 ? '' : parts[1].slice(cut + 1), true)
+    const ends = [options(parts[0].trim(), false), options(right, false)]
+    if (ends.some((e) => !e.rest)) fail('A sequence line needs a name on both sides')
+    const styleOf = (e: { rest: string; style: Record<string, unknown> }) => {
+      if (!first.has(e.rest)) first.set(e.rest, { ...e.style })
+      return { ...first.get(e.rest)!, ...e.style }
+    }
+    rows.push({ from: ends[0].rest, to: ends[1].rest, fromStyle: styleOf(ends[0]), toStyle: styleOf(ends[1]), label, link })
+  }
+  const order = [...first.keys()]
+  const fit = (words: string, style: Record<string, unknown>) => sizeFor(words, (style.size as number) || 22, (style.shape as string) || 'round')
+  const colW = Math.max(150, ...rows.flatMap((row) => {
+    const self = row.from === row.to
+    const ends = self ? [[row.from, row.fromStyle] as const] : [[row.from, row.fromStyle] as const, [row.to, row.toStyle] as const]
+    return ends.map(([who, style]) => fit(self && row.label ? `${who}\n${row.label}` : who, style).w)
+  }))
+  const nodes: Node[] = []
+  const links: Link[] = []
+  let y = 0
+  for (const row of rows) {
+    const self = row.from === row.to
+    const ends = self ? [[row.from, { ...row.fromStyle, ...row.toStyle }] as const] : [[row.from, row.fromStyle] as const, [row.to, row.toStyle] as const]
+    const made = ends.map(([who, style]) => {
+      const words = self && row.label ? `${who}\n${row.label}` : who
+      const box = fit(words, style)
+      const id = name(who)
+      const x = order.indexOf(who) * (colW + 64) + (colW - box.w) / 2
+      nodes.push({ id, text: words, explicit: true, x, y, w: box.w, h: box.h, style: { shape: 'round', ...(style.color ? { fill: 'tint' } : {}), ...style } })
+      return { id, h: box.h }
+    })
+    const tall = Math.max(...made.map((m) => m.h))
+    for (const m of made) nodes.find((n) => n.id === m.id)!.y! += (tall - m.h) / 2
+    if (!self) {
+      const left = order.indexOf(row.from) < order.indexOf(row.to)
+      links.push({ from: made[0].id, to: made[1].id, line: 'straight', fromSide: left ? 'right' : 'left', toSide: left ? 'left' : 'right', ...(row.label && { label: row.label }), ...row.link })
+    }
+    y += tall + 28
+  }
+  return { nodes, links, groups: [], down: false }
+}
+
+function timeline(text: string, down: boolean): Parsed {
+  const lines = bodyLines(text).map((l) => l.trim())
+  if (lines.length < 2) fail('A timeline needs two moments, such as "Idea | Write it down"')
+  const name = namer()
+  const nodes: Node[] = []
+  let [x, y] = [0, 0]
+  for (const line of lines) {
+    const bar = line.indexOf(' | ')
+    const { rest, style } = options((bar < 0 ? line : line.slice(bar + 3)).trim(), false)
+    const title = (bar < 0 ? rest : line.slice(0, bar)).trim()
+    if (!title) fail('A timeline moment needs a name')
+    const words = bar < 0 ? title : `${title}\n${rest}`
+    const card = bar >= 0
+    const box = card ? cardSize(words) : sizeFor(words, (style.size as number) || 22, (style.shape as string) || 'round')
+    nodes.push({ id: name(title), text: words, explicit: true, x, y, w: box.w, h: box.h, style: card ? { card: true, fill: 'tint', ...style } : { shape: 'round', ...style } })
+    if (down) y += box.h + 36
+    else x += box.w + 48
+  }
+  const links: Link[] = []
+  for (let i = 1; i < nodes.length; i++) links.push({ from: nodes[i - 1].id, to: nodes[i].id, line: 'straight' })
+  return { nodes, links, groups: [], down }
+}
+
+function mind(text: string, tail: string): Parsed {
+  type Row = { level: number; text: string; style: Record<string, unknown> }
+  const rows: Row[] = []
+  if (tail) {
+    const { rest, style } = options(tail, false)
+    if (!rest) fail('A mind map needs a center')
+    rows.push({ level: 0, text: rest, style })
+  }
+  for (const line of bodyLines(text)) {
+    const spaces = line.match(/^ */)?.[0].length ?? 0
+    if (spaces % 2) fail('Indent mind map lines by two spaces')
+    const { rest, style } = options(line.trim(), false)
+    if (!rest) fail('A mind map line needs a name')
+    rows.push({ level: spaces / 2 + (tail ? 1 : 0), text: rest, style })
+  }
+  if (!rows.length || rows[0].level !== 0) fail('A mind map needs a center')
+  if (rows.some((r, i) => r.level === 0 && i > 0)) fail('A mind map has one center')
+  type Branch = Row & { id: string; children: Branch[]; w: number; h: number; x: number; y: number }
+  const name = namer()
+  const root: Branch = { ...rows[0], id: name(rows[0].text), children: [], w: 0, h: 0, x: 0, y: 0 }
+  const stack = [root]
+  for (const row of rows.slice(1)) {
+    while (stack.length > 1 && stack.at(-1)!.level >= row.level) stack.pop()
+    const parent = stack.at(-1)!
+    if (row.level !== parent.level + 1) fail('A mind map line is indented too far')
+    const node: Branch = { ...row, id: name(row.text), children: [], w: 0, h: 0, x: 0, y: 0 }
+    parent.children.push(node)
+    stack.push(node)
+  }
+  const measure = (n: Branch) => {
+    const box = sizeFor(n.text, (n.style.size as number) || (n.level ? 20 : 26), (n.style.shape as string) || (n.level ? 'round' : 'ellipse'))
+    n.w = box.w
+    n.h = box.h
+    n.children.forEach(measure)
+  }
+  measure(root)
+  const gap = 18
+  const shift = (n: Branch, dy: number) => {
+    n.y += dy
+    n.children.forEach((c) => shift(c, dy))
+  }
+  const bottom = (n: Branch): number => Math.max(n.y + n.h, ...n.children.map(bottom))
+  // A parent taller than its children sits at the top of their slot, and they move down with it.
+  const place = (n: Branch, top: number): number => {
+    if (!n.children.length) return (n.y = top), top + n.h
+    let y = top
+    for (const c of n.children) y = place(c, y) + gap
+    const [first, last] = [n.children[0], n.children.at(-1)!]
+    n.y = Math.round((first.y + last.y + last.h) / 2 - n.h / 2)
+    if (n.y < top) {
+      const dy = top - n.y
+      n.children.forEach((c) => shift(c, dy))
+      n.y = top
+    }
+    return bottom(n)
+  }
+  place(root, 0)
+  const cols: number[] = []
+  const widen = (n: Branch) => {
+    cols[n.level] = Math.max(cols[n.level] ?? 0, n.w)
+    n.children.forEach(widen)
+  }
+  widen(root)
+  const setX = (n: Branch) => {
+    n.x = cols.slice(0, n.level).reduce((a, w) => a + w + 56, 0) + (cols[n.level] - n.w) / 2
+    n.children.forEach(setX)
+  }
+  setX(root)
+  const nodes: Node[] = []
+  const links: Link[] = []
+  const flat = (n: Branch) => {
+    nodes.push({ id: n.id, text: n.text, explicit: true, x: n.x, y: n.y, w: n.w, h: n.h, style: n.level ? { shape: 'round', fill: 'none', ...n.style } : { shape: 'ellipse', fill: 'tint', color: 'blue', ...n.style } })
+    for (const c of n.children) links.push({ from: n.id, to: c.id, line: 'elbow' }), flat(c)
+  }
+  flat(root)
+  return { nodes, links, groups: [], down: false }
+}
+
+function er(text: string): Parsed {
+  const lines = bodyLines(text).map((l) => l.trim())
+  if (!lines.length) fail('An er diagram needs a table, such as "Note | title, words"')
+  const name = namer()
+  const nodes: Node[] = []
+  const ids = new Map<string, string>()
+  const pending: { from: string; to: string; label: string; style: Record<string, unknown> }[] = []
+  for (const line of lines) {
+    if (/\s>\s|\s<>\s/.test(line)) {
+      const parts = line.split(/\s>\s/)
+      if (parts.length !== 2 || line.includes('<>')) fail('An er arrow is "Note > Tag: has"')
+      const cut = parts[1].search(/[:：]/)
+      const { rest: label, style } = options(cut < 0 ? '' : parts[1].slice(cut + 1), true)
+      const [from, to] = [options(parts[0], false).rest, options((cut < 0 ? parts[1] : parts[1].slice(0, cut)).trim(), false).rest]
+      if (!from || !to) fail('An er arrow needs a table on both sides')
+      pending.push({ from, to, label, style })
+      continue
+    }
+    const bar = line.indexOf(' | ')
+    const colon = line.search(/[:：]/)
+    if (bar < 0 && colon < 0) fail('A table is "Note | title, words"')
+    const title = (bar >= 0 ? line.slice(0, bar) : line.slice(0, colon)).trim()
+    const { rest, style } = options((bar >= 0 ? line.slice(bar + 3) : line.slice(colon + 1)).trim(), false)
+    const fields = rest.split(/[,،、，]/).map((s) => s.trim()).filter(Boolean)
+    const key = idOf(title) || fail(`"${title}" is not a usable name. A name needs a letter or a number`)
+    if (ids.has(key)) fail(`"${title}" is already a table`)
+    const words = [title, ...fields].join('\n')
+    const box = cardSize(words)
+    const id = name(title)
+    ids.set(key, id)
+    nodes.push({ id, text: words, explicit: true, w: box.w, h: box.h, style: { card: true, shape: 'rect', font: 'mono', fill: 'tint', ...style } })
+  }
+  const links: Link[] = pending.map((p) => {
+    const [from, to] = [ids.get(idOf(p.from) || ''), ids.get(idOf(p.to) || '')]
+    if (!from) fail(`No table called ${p.from}`)
+    if (!to) fail(`No table called ${p.to}`)
+    return { from, to, ...(p.label && { label: p.label }), ...p.style }
+  })
+  return { nodes, links, groups: [], down: false }
+}
+
+function gantt(text: string): Parsed {
+  const lines = bodyLines(text).map((l) => l.trim())
+  if (!lines.length) fail('A gantt chart needs a task')
+  const name = namer()
+  type Task = { id: string; text: string; deps: string[]; style: Record<string, unknown>; w: number; h: number; x: number; y: number }
+  const tasks: Task[] = []
+  const known = new Map<string, Task>()
+  for (const line of lines) {
+    const waited = line.match(/^(.*?)\s+after\s+(.+)$/i)
+    const { rest, style } = options((waited ? waited[1] : line).trim(), false)
+    const key = idOf(rest) || fail(`"${rest || line}" is not a usable name. A name needs a letter or a number`)
+    if (known.has(key)) fail(`"${rest}" is already a task`)
+    const box = sizeFor(rest, (style.size as number) || 22, 'rect')
+    const task: Task = { id: name(rest), text: rest, deps: waited ? waited[2].split(/[,،、，]/).map((s) => s.trim()).filter(Boolean) : [], style, w: 200, h: Math.max(64, box.h), x: 0, y: 0 }
+    tasks.push(task)
+    known.set(key, task)
+  }
+  const startOf = new Map<string, number>()
+  const begin = (task: Task, stack: string[]): number => {
+    const got = startOf.get(task.id)
+    if (got !== undefined) return got
+    if (stack.includes(task.id)) fail('These tasks wait for each other')
+    let start = 0
+    for (const word of task.deps) {
+      const dep = known.get(idOf(word) || '')
+      if (!dep) fail(`No task called ${word}`)
+      start = Math.max(start, begin(dep, [...stack, task.id]) + 1)
+    }
+    startOf.set(task.id, start)
+    return start
+  }
+  const nodes: Node[] = []
+  const links: Link[] = []
+  let y = 0
+  for (const task of tasks) {
+    task.x = begin(task, []) * (200 + 36)
+    task.y = y
+    y += task.h + 22
+    nodes.push({ id: task.id, text: task.text, explicit: true, x: task.x, y: task.y, w: task.w, h: task.h, style: { shape: 'rect', fill: 'tint', color: 'blue', ...task.style } })
+    for (const word of task.deps) links.push({ from: known.get(idOf(word) || '')!.id, to: task.id, line: 'elbow', fromSide: 'bottom', toSide: 'left' })
+  }
+  return { nodes, links, groups: [], down: false }
+}
+
+function funnel(text: string): Parsed {
+  const lines = bodyLines(text).map((l) => l.trim())
+  if (lines.length < 2) fail('A funnel needs two steps')
+  const name = namer()
+  const step = ['blue', 'teal', 'green', 'yellow', 'orange']
+  const nodes: Node[] = []
+  const links: Link[] = []
+  let y = 0
+  lines.forEach((line, i) => {
+    const { rest, style } = options(line, false)
+    if (!rest) fail('A funnel step needs a name')
+    const want = Math.round(380 - ((380 - 150) * i) / (lines.length - 1))
+    const w = Math.max(140, want)
+    const natural = sizeFor(rest, (style.size as number) || 22, 'rect')
+    const h = Math.max(68, 28 + Math.ceil(natural.w / w) * 26)
+    const id = name(rest)
+    nodes.push({ id, text: rest, explicit: true, x: (380 - w) / 2, y, w, h, style: { shape: 'rect', fill: 'tint', color: step[i % step.length], ...style } })
+    if (i) links.push({ from: nodes[i - 1].id, to: id, line: 'straight', fromSide: 'bottom', toSide: 'top' })
+    y += h + 16
+  })
+  return { nodes, links, groups: [], down: true }
+}
+
+function quad(text: string): Parsed {
+  const lines = bodyLines(text).map((l) => l.trim())
+  if (lines.length !== 2 && lines.length !== 3) fail('A 2x2 is two rows, or "Y | X" and then two rows')
+  const pair = (line: string) => {
+    const bar = line.indexOf(' | ')
+    if (bar < 0) fail('A 2x2 row is "Left | Right"')
+    const [left, right] = [options(line.slice(0, bar), false), options(line.slice(bar + 3), false)]
+    if (!left.rest || !right.rest) fail('A 2x2 row needs a name on both sides')
+    return [left, right] as const
+  }
+  const header = lines.length === 3 ? pair(lines[0]) : null
+  const rows = (header ? lines.slice(1) : lines).map(pair)
+  const name = namer()
+  const gap = 28
+  const nodes: Node[] = []
+  if (header) {
+    const label = `${header[0].rest} | ${header[1].rest}`
+    nodes.push({ id: name(label), text: label, explicit: true, x: 0, y: 0, w: CARD * 2 + gap, h: 44, style: { shape: 'rect', fill: 'none', color: 'gray', size: 16 } })
+  }
+  let y = header ? 60 : 0
+  for (const row of rows) {
+    const cells = row.map((cell) => ({ ...cell, ...cardSize(cell.rest) }))
+    cells.forEach((cell, c) => nodes.push({ id: name(cell.rest), text: cell.rest, explicit: true, x: c * (CARD + gap), y, w: cell.w, h: cell.h, style: { shape: 'round', fill: 'tint', ...cell.style } }))
+    y += Math.max(...cells.map((c) => c.h)) + gap
+  }
+  return { nodes, links: [], groups: [], down: false }
 }

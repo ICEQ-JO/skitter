@@ -4,6 +4,8 @@ import path from 'node:path'
 import { isBeats } from './beats.ts'
 import { goodFacts } from './facts.ts'
 import { keep, MIME } from './files.ts'
+import { STRESS } from './stress.ts'
+import { isTune } from './tune.ts'
 import { validCols } from './table.ts'
 import { looksAt, view, type View } from './window.ts'
 import type { Lives } from './live.ts'
@@ -76,7 +78,7 @@ const from = (least: number, most: number) => (v: unknown) => typeof v === 'numb
 const of = (...list: readonly unknown[]) => (v: unknown) => list.includes(v)
 const FAR = from(-1e7, 1e7)
 const LINE = { color: of(...COLORS), dash: of('solid', 'dashed', 'dotted'), weight: of(1, 2, 3), clean: yes }
-const ITEM = { ...LINE, id: word, type: of(...TYPES), title: word, text: word, cols: validCols, src: word, group: word, x: FAR, y: FAR, w: from(1, 1e6), h: from(1, 1e6), auto: yes, shape: of(...SHAPES), fill: of(...FILLS), font: of('hand', 'clean', 'mono', 'pixel'), size: from(1, 1e5), pts: (v: unknown) => Array.isArray(v) && v.every(Number.isFinite), card: yes, view: yes, turn: FAR, skip: yes, beats: isBeats, facts: (v: unknown) => goodFacts(v) && Object.values(v).every(word), paint: word, column: (v: unknown) => ['board', 'by', 'is'].every((k) => word((v as Record<string, unknown> | null)?.[k])) }
+const ITEM = { ...LINE, id: word, type: of(...TYPES), title: word, text: word, cols: validCols, src: word, group: word, x: FAR, y: FAR, w: from(1, 1e6), h: from(1, 1e6), auto: yes, shape: of(...SHAPES), fill: of(...FILLS), font: of('hand', 'clean', 'mono', 'pixel'), size: from(1, 1e5), pts: (v: unknown) => Array.isArray(v) && v.every(Number.isFinite), card: yes, view: yes, turn: FAR, skip: yes, beats: isBeats, tune: isTune, stress: (v: unknown) => { const s = v as Item['stress']; return word(s?.of) && Object.hasOwn(STRESS, String(s?.as)) }, facts: (v: unknown) => goodFacts(v) && Object.values(v).every(word), paint: word, column: (v: unknown) => ['board', 'by', 'is'].every((k) => word((v as Record<string, unknown> | null)?.[k])) }
 const META = { title: word, description: word, image: word, site: word, snap: word, frameable: yes, live: yes, page: yes }
 const SIDE = of('top', 'right', 'bottom', 'left')
 const TIP = of('none', 'arrow', 'dot')
@@ -101,8 +103,8 @@ export function safe(i: Item, files: Map<string, string>): Item | null {
   return { ...rest, ...more, src } as Item
 }
 
-/** Opens a sent file as a project of its own. Nothing that is here is touched. */
-export function unpack(store: Store, text: string): { project: string; canvas: string } {
+/** The canvas inside a sent file, before it is opened. */
+export function readPack(text: string): Pack {
   const at = text.indexOf(OPEN)
   let p: Pack
   try {
@@ -111,7 +113,12 @@ export function unpack(store: Store, text: string): { project: string; canvas: s
     throw new Oops('That is not a canvas sent from Skitter.')
   }
   if (at < 0 || p?.skitter !== 1 || !Array.isArray(p.sheets) || !p.sheets.length) throw new Oops('That is not a canvas sent from Skitter.')
-  return settle(store, p)
+  return p
+}
+
+/** Opens a sent file as a project of its own. Nothing that is here is touched. */
+export function unpack(store: Store, text: string): { project: string; canvas: string } {
+  return settle(store, readPack(text))
 }
 
 /** What came in a file, as a new project. All of it is checked on the way. */
@@ -153,6 +160,8 @@ function lay(store: Store, project: string, p: Pack) {
     // An id can come out different, such as a long one that ends in a number.
     const ids = new Map(order.map((i, n) => [i.id, got[n]]))
     b.apply(order.flatMap((i): Op[] => (i.beats ? [{ op: 'set', id: ids.get(i.id)!, props: { beats: i.beats.map((l) => l.flatMap((id) => ids.get(id) ?? [])) } }] : [])), 'user')
+    // A copy on a stress wall follows its screen by the screen's new id.
+    b.apply(order.flatMap((i): Op[] => (i.stress && ids.has(i.stress.of) ? [{ op: 'set', id: ids.get(i.id)!, props: { stress: { of: ids.get(i.stress.of)!, as: i.stress.as } } }] : [])), 'user')
     const end = (e: Arrow['from']) => (typeof e === 'string' ? ids.get(e) : e)
     b.apply(s.arrows.map((a) => only(a, ARROW)).flatMap((a): Op[] => { const [from, to] = [end(a.from), end(a.to)]; return from && to && from !== to ? [{ op: 'arrow', arrow: { ...a, from, to } }] : [] }), 'user')
     if (s.lives) b.hearLive(Object.fromEntries(Object.entries(s.lives).flatMap(([id, v]) => (ids.has(id) ? [[ids.get(id)!, v]] : []))), 'file')

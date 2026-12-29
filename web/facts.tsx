@@ -20,7 +20,7 @@ export function OnlyPill({ only, n, onClose }: { only: NonNullable<Only>; n: num
 }
 export function Facts({ of }: { of: Record<string, string> }) {
   const now = today()
-  return <div className="facts">{Object.entries(of).map(([k, v]) => <span key={k} dir="auto" className={late(of, k, now) ? 'late' : undefined} title={`${k}: ${v}${late(of, k, now) ? ', gone by' : ''}`}>{bare(v) && <i>{k} </i>}{said(v)}</span>)}</div>
+  return <div className="facts">{Object.entries(of).map(([k, v]) => <span key={k} dir="auto" className={late(of, k, now) || k === 'change' ? 'late' : undefined} title={`${k}: ${v}${late(of, k, now) ? ', gone by' : ''}`}>{bare(v) && <i>{k} </i>}{said(v)}</span>)}</div>
 }
 
 const USUAL = { status: 'todo', owner: 'Sam', priority: 'high', due: '2027-01-31' }

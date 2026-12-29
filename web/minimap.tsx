@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { nameOf } from '../src/areas.ts'
 import type { Item } from '../src/types.ts'
 import { bounds, type Camera, type Rect } from './camera.ts'
 
@@ -22,9 +23,17 @@ export function Minimap({ items, cam, refresh }: { items: Item[]; cam: Camera; r
   refresh.current = place
   useLayoutEffect(place)
   useEffect(() => () => void (refresh.current = () => {}), [refresh])
-  const picture = useMemo(() => b && items.map((i) => {
+  const picture = useMemo(() => b && items.flatMap((i) => {
     const r = at(i)
-    return <rect key={i.id} x={r.x} y={r.y} width={Math.max(1.5, r.w)} height={Math.max(1.5, r.h)} fill={i.type === 'section' ? 'none' : i.type === 'html' ? 'var(--ink)' : `var(--c-${i.color || (i.type === 'note' ? 'yellow' : 'gray')})`} stroke={i.type === 'section' ? 'var(--soft)' : undefined} />
+    const words = (i.type === 'section' || (i.type === 'text' && (i.size ?? 0) >= 36)) && r.h >= 11 ? nameOf(i).replace(/\s+/g, ' ').trim() : ''
+    const room = Math.floor((r.w - 4) / 5.2)
+    const cut = words && room >= 4 ? words.slice(0, Math.min(16, room)) : ''
+    const sp = cut && cut.length < words.length ? cut.lastIndexOf(' ') : -1
+    const label = sp > 2 ? cut.slice(0, sp) : cut
+    return [
+      <rect key={i.id} x={r.x} y={r.y} width={Math.max(1.5, r.w)} height={Math.max(1.5, r.h)} fill={i.type === 'section' ? 'none' : i.type === 'html' ? 'var(--ink)' : `var(--c-${i.color || (i.type === 'note' ? 'yellow' : 'gray')})`} stroke={i.type === 'section' ? 'var(--soft)' : undefined} />,
+      label ? <text key={`${i.id}-n`} x={r.x + 2} y={r.y + 10}>{label}</text> : null,
+    ]
   }), [items, b, k])
   if (!b) return null
   const go = (e: React.PointerEvent) => {
