@@ -114,6 +114,7 @@ describe('the chat', () => {
     await click('[aria-label="Open chat"]')
     await write('hello')
     await says(reply, 'ok: hello')
+    await idle()
     const [send, box] = await page.evaluate(() => ['.dock .send', '.dock .composer'].map((s) => document.querySelector(s)!.getBoundingClientRect().right))
     assert.ok(send <= box, `the button to send is cut off: ${send} of ${box}`)
     await write('<img src=x onerror="window.ran=1">')
