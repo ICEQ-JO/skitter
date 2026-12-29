@@ -106,6 +106,42 @@ app > hit
 hit > db: no (dashed red)
 ```
 
+The first line can name the kind. Each line under it is one step. `timeline down` stacks the moments. `mind Canvas` puts the center on the first line.
+
+```
+sequence
+You (person) > App: asks
+App > You: shows
+
+timeline
+Idea | Write it down
+Share | Send one file
+
+mind
+Canvas
+  Shapes
+  Frames
+
+er
+Note | title, words
+Tag | name
+Note > Tag: has
+
+gantt
+Write
+Review after Write
+
+funnel
+See it
+Try it
+Keep it
+
+2x2
+Value | Effort
+Do now | Plan it
+Let it go | Think again
+```
+
 Paste a Mermaid flowchart on the canvas and it becomes shapes and arrows too. To take one out, select shapes and choose **Copy as Mermaid** in their menu; colors and places are not kept.
 
 ## Cards that know their facts
