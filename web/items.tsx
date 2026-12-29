@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ExternalLink, FileText, Play } from 'lucide-react'
+import { ExternalLink, FileText, Maximize2, Play } from 'lucide-react'
 import type { Item } from '../src/types.ts'
 import { FACTS } from '../src/diagram.ts'
 import { measure, post, type Where } from './api.ts'
@@ -211,7 +211,8 @@ function Words({ item, where, got, editing, onDone }: { item: Item; where: Where
   )
   const facts = item.facts && <Facts of={item.facts} />
   const list = editing && <Suggest field={ref} keys={suggest} where={where} id={item.id} />
-  return shape ? <><Shape i={item} /><div className={`words in-${item.shape ?? 'round'} ${item.fill === 'solid' ? 'on-solid' : ''} ${facts ? 'has-facts' : ''}`}>{box}{facts}</div>{list}</> : <>{box}{facts}{list}</>
+  const page = note && !editing && !shown && !PACK && <button type="button" className="open-page" data-open tabIndex={-1} aria-label="Open as a page" title="Open as a page (Shift Enter)"><Maximize2 aria-hidden /></button>
+  return shape ? <><Shape i={item} /><div className={`words in-${item.shape ?? 'round'} ${item.fill === 'solid' ? 'on-solid' : ''} ${facts ? 'has-facts' : ''}`}>{box}{facts}</div>{list}</> : <>{box}{facts}{page}{list}</>
 }
 
 const nothing = () => {}

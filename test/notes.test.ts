@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { test } from 'node:test'
 import { asMarkdown, editKey, hasTag, merge, plainLooking, tagsIn, toggleTask, titleIn, type Key } from '../src/notes.ts'
+import { saveText, tagged, today } from '../src/notes-store.ts'
+import { Store } from '../src/store.ts'
+import { linkName } from '../src/wiki.ts'
 
 /** | is the caret, or both ends of a selection. */
 const press = (was: string, key: Key) => {
@@ -79,4 +85,51 @@ test('a title is the first big heading, and copying says it', () => {
   assert.equal(titleIn('## Not this'), undefined)
   assert.equal(asMarkdown({ title: 'T', text: 'words' }), '# T\n\nwords')
   assert.equal(asMarkdown({ title: 'T', text: '# Own\nwords' }), '# Own\nwords')
+})
+
+const open = () => new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'skitter-notes-')))
+
+test('saving over an older version keeps both, and one sitting is one step to undo', () => {
+  const store = open()
+  const b = store.get('demo', 'main', true)
+  b.apply([{ op: 'add', item: { id: 'n', type: 'note', text: 'one' } }], 'user')
+  saveText(b, 'n', 'one two', 'one')
+  saveText(b, 'n', 'one two three', 'one two')
+  assert.equal(b.snap.doc.items[0].md, true)
+  b.undo()
+  assert.equal(b.snap.doc.items[0].text, 'one')
+  b.apply([{ op: 'set', id: 'n', props: { text: 'one\nfrom an agent' } }], 'user')
+  assert.equal(saveText(b, 'n', 'mine first: one', 'one').text, 'mine first: one\nfrom an agent')
+})
+
+test('a note from before keeps its words as they are when it is saved', () => {
+  const b = open().get('demo', 'main', true)
+  b.apply([{ op: 'add', item: { id: 'n', type: 'note', text: '- old **words**' } }], 'user')
+  saveText(b, 'n', '- old **words** more', '- old **words**')
+  assert.equal(b.snap.doc.items[0].md, undefined)
+  assert.equal(linkName(b.snap.doc.items[0]), '- old words more')
+  assert.equal(linkName({ ...b.snap.doc.items[0], md: true, text: '- [ ] ==buy== milk' }), 'buy milk')
+})
+
+test("today's note is made once, in a column for its weekday and a row for its week", () => {
+  const store = open()
+  const first = today(store, 'demo', '2026-12-29')
+  assert.deepEqual([first.canvas, first.id, first.made], ['daily-notes', 'day-2026-12-29', true])
+  assert.equal(today(store, 'demo', '2026-12-29').made, false)
+  today(store, 'demo', '2026-12-31')
+  today(store, 'demo', '2027-01-04')
+  const [tue, thu, mon] = store.get('demo', 'daily-notes').snap.doc.items
+  assert.equal(tue.text!.split('\n')[0], '# Tuesday 29 December')
+  assert.deepEqual([tue.x, thu.x, mon.x], [400, 1200, 0])
+  assert.equal(thu.y, tue.y)
+  assert.ok(mon.y > tue.y + tue.h)
+  assert.equal(store.resolve('demo', 'main', '2026-12-29')?.id, 'day-2026-12-29')
+  assert.throws(() => today(store, 'demo', 'tomorrow'))
+})
+
+test('a tag finds everything that has it, on every canvas', () => {
+  const store = open()
+  store.get('demo', 'a', true).apply([{ op: 'add', item: { id: 'one', type: 'note', text: 'One #work' } }], 'user')
+  store.get('demo', 'b', true).apply([{ op: 'add', item: { id: 'two', type: 'note', text: 'Two #Work/meetings' } }, { op: 'add', item: { id: 'no', type: 'note', text: '#workshop' } }], 'user')
+  assert.deepEqual(tagged(store.all(), 'work', 'demo').map((f) => f.id), ['one', 'two'])
 })

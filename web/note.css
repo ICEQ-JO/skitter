@@ -40,3 +40,49 @@
 .note.md-note { white-space: normal; text-align: start; }
 /* On the canvas a code block is only read, so it needs no copy button. */
 .item .nt .code button { display: none; }
+
+/* A note as a page: the canvas stays behind it, out of focus. */
+.note-page { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: center; padding: clamp(0px, 3vh, 32px) 16px; background: color-mix(in oklab, var(--canvas) 62%, transparent); backdrop-filter: blur(5px); animation: note-in 0.18s var(--out); }
+@keyframes note-in { from { opacity: 0; } }
+.note-sheet { position: relative; display: flex; flex-direction: column; width: min(780px, 100%); min-height: 0; background: var(--panel); border-radius: 10px; box-shadow: var(--float), 0 24px 60px -30px #0007; overflow: hidden; outline: none; }
+.note-sheet::before { content: ''; flex: none; height: 4px; background: var(--c); }
+.note-sheet header { display: flex; align-items: center; gap: 6px; padding: 8px 10px; }
+.note-sheet header .from { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
+.note-sheet header .saved { flex: 1; text-align: end; color: var(--c-red); font-size: 12.5px; }
+.note-scroll { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 18px clamp(20px, 8%, 76px) 80px; }
+.note-sheet article { min-height: 55%; font: 400 17px/1.65 'Onest Variable', sans-serif; overflow-wrap: anywhere; cursor: text; user-select: text; }
+.note-title { width: 100%; margin-bottom: 14px; padding: 0; border: 0; border-radius: 0; background: none; font: 650 30px/1.25 'Onest Variable', sans-serif; letter-spacing: -0.025em; }
+.note-title:focus-visible { outline: none; }
+.note-write { min-height: 8em; outline: none; white-space: pre-wrap; tab-size: 2; padding-bottom: 2em; }
+.note-write[data-empty]::after { content: 'Write here. # makes a heading, - [ ] a box, [[ a link.'; color: var(--soft); pointer-events: none; }
+.note-read { min-height: 8em; padding-bottom: 2em; }
+.note-read .plain-words { white-space: pre-wrap; }
+.note-read .nt h1 { font-size: 1.75em; margin-bottom: 0.1em; }
+.note-read .nt .code button { display: inline-flex; }
+.note-start { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; cursor: default; }
+.note-start span { color: var(--soft); margin-inline-end: 4px; }
+.note-start button { background: var(--raise); }
+.note-start button:hover { background: var(--line); }
+.note-back { margin-top: 36px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.note-back h3 { font-size: 13px; font-weight: 550; color: var(--soft); }
+.note-back button { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 8px 10px; margin-inline: -10px; white-space: normal; text-align: start; }
+.note-back b { display: flex; align-items: center; gap: 8px; font-weight: 580; }
+.note-back b span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-back small { font-weight: 450; color: var(--soft); }
+.note-back q { quotes: none; color: var(--soft); font-size: 13.5px; }
+.note-back mark { background: none; color: var(--hot-text); }
+.note-missing { position: absolute; inset: auto 12px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; background: var(--panel); border-radius: var(--r); box-shadow: var(--float); }
+.note-missing p { flex: 1; min-width: 12em; }
+@media (max-width: 640px) {
+  .note-page { padding: 0; }
+  .note-sheet { border-radius: 0; }
+  .note-scroll { padding: 12px 20px 90px; }
+  .note-title { font-size: 26px; }
+}
+
+/* The small way into the page, on the note itself. */
+.open-page { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; min-height: 0; padding: 0; justify-content: center; opacity: 0; pointer-events: none; color: var(--ink); background: color-mix(in oklab, var(--panel) 82%, transparent); }
+.open-page svg { width: 14px; height: 14px; }
+.item:is(.on, :hover) .open-page { opacity: 0.85; pointer-events: auto; }
+.item .body:dir(rtl) .open-page { right: auto; left: 4px; }
+.shot .open-page { display: none; }

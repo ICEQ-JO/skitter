@@ -385,6 +385,11 @@ export class Board {
     this.future = []
   }
 
+  /** The change just made and the one before it are undone in one step. */
+  fold() {
+    this.past.pop()
+  }
+
   close() {
     this.dead = true
     clearTimeout(this.again)

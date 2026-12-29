@@ -132,13 +132,15 @@ function three(base: string[], mine: string[], theirs: string[], clash: (o: stri
   const out: string[] = []
   let at = 0
   for (let i = 0, j = 0; i < a.length || j < b.length; ) {
-    const first = !b[j] || (a[i] && a[i].from <= b[j].from) ? a[i] : b[j]
+    // The one that starts first, and words put in before words changed at the same place.
+    const first = !b[j] || (a[i] && (a[i].from - b[j].from || a[i].to - b[j].to) <= 0) ? a[i] : b[j]
     let [from, to, i2, j2] = [first.from, first.to, i, j]
-    // Changes that touch or cross are settled together.
+    // Changes to the same parts are settled together. Ones that only lie side by side both happen.
+    const meets = (h?: Hunk) => !!h && (h === first || h.from < to || (h.from === from && from === to && h.from === h.to))
     for (let more = true; more; ) {
       more = false
-      for (; a[i2] && a[i2].from <= to; i2++) (to = Math.max(to, a[i2].to)), (more = true)
-      for (; b[j2] && b[j2].from <= to; j2++) (to = Math.max(to, b[j2].to)), (more = true)
+      for (; meets(a[i2]); i2++) (to = Math.max(to, a[i2].to)), (more = true)
+      for (; meets(b[j2]); j2++) (to = Math.max(to, b[j2].to)), (more = true)
     }
     const side = (list: Hunk[]) => {
       const got: string[] = []

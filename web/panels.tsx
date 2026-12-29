@@ -179,6 +179,7 @@ export function Palette({ actions, more, onClose }: { actions: Action[]; more?: 
 }
 
 const KEYS: [string, [string, string][]][] = [
+  ['Notes', [['Open a note as a page', 'Shift Enter'], ['Read or write, on a page', 'Ctrl E'], ['Bold, italic', 'Ctrl B, Ctrl I'], ['Move a list line in or out', 'Tab, Shift Tab']]],
   ['Draw', [['Select', 'V'], ['Pan', 'H or Space'], ['Rounded box', 'R'], ['Decision', 'D'], ['Ellipse', 'O'], ['Arrow', 'A'], ['Line', 'L'], ['Pen', 'P'], ['Text', 'T'], ['Note', 'N'], ['Section', 'S'], ['Eraser', 'E'], ['Mark for the agent', 'C']]],
   ['Connect', [['Next box, with an arrow', 'Ctrl + arrow key'], ['Arrow to anything', 'Drag a side dot'], ['Edit text', 'Enter or double-click'], ['Link by name', 'Type [['], ['Use a page, video or file', 'Click it'], ['Move it while in use', 'Drag its name']]],
   ['Edit', [['Undo', 'Ctrl Z'], ['Redo', 'Ctrl Shift Z'], ['Copy, paste', 'Ctrl C, Ctrl V'], ['Duplicate', 'Ctrl D'], ['Group', 'Ctrl G'], ['Ungroup', 'Ctrl Shift G'], ['Move without snapping', 'Hold Alt']]],
