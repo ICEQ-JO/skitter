@@ -7,11 +7,11 @@
 
 <p align="center"><b>A free, open source infinite canvas that AI agents can read, draw on and remember.</b></p>
 
-<p align="center"><a href="https://skitter-canvas.vercel.app">Website</a> · <a href="#get-the-app">Get the app</a> · <a href="#work-with-your-agent">Connect an agent</a> · <a href="site/public/film.mp4">Watch the film</a> · <a href="docs/guide.md">Guide</a> · <a href="docs/compare.md">Compare</a></p>
+<p align="center"><a href="https://skitter-canvas.vercel.app">Website</a> · <a href="#get-the-app">Get the app</a> · <a href="#work-with-your-agent">Connect an agent</a> · <a href="https://youtu.be/SZ11BlQ8k4M">Watch the film</a> · <a href="docs/guide.md">Guide</a> · <a href="docs/compare.md">Compare</a></p>
 
 <p align="center">If Skitter is useful to you, a star helps other people find it.</p>
 
-<p align="center"><a href="site/public/film.mp4"><img src="docs/brand/film.webp" alt="Six agents drawing on one canvas, then a drawing race. Opens the film." width="800"></a></p>
+<p align="center"><a href="https://youtu.be/SZ11BlQ8k4M"><img src="docs/brand/film.webp" alt="Six agents drawing on one canvas, then a drawing race. Opens the film on YouTube." width="800"></a></p>
 
 Draw it, drop it in, or ask for it. Diagrams, slides, small live pages, films, posts, PDFs and photos sit side by side, and arrows connect any of them. Your agent works on the same canvas. It sees what you change and remembers what you decide.
 
