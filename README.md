@@ -43,7 +43,13 @@ Your canvases are in the `Skitter` folder in your home folder. **Keep Canvases S
 
 **In the app.** Pick Claude Code, Codex or OpenCode next to the message box, and say what you want. Skitter runs the program you already have and never sees your account. One button undoes everything a reply did.
 
-**From anywhere else.** Press **Connect an agent** on the home page, and your agent can open, read and draw on your canvases from any project. For Gemini CLI, Cursor, VS Code and others, [connect.md](connect.md) has the exact step.
+**From anywhere else.** With Node 22.18 or newer, one line adds it to Claude Code:
+
+```sh
+claude mcp add --scope user skitter -- npx -y skitter-canvas mcp
+```
+
+With the app, press **Connect an agent** on the home page, and your agent can open, read and draw on your canvases from any project. For Gemini CLI, Cursor, VS Code and others, [connect.md](connect.md) has the exact step.
 
 An agent writes a few lines like these, and Skitter draws shapes you can move:
 
@@ -85,7 +91,7 @@ npm start        # http://localhost:4747
 
 To start with something on screen, copy the examples: `mkdir -p projects && cp -r examples/* projects/`.
 
-Your canvases are in `projects/`, which git ignores, or in `~/Skitter` when it is installed as a package. `npm pack` makes that package. It adds a `skitter-canvas` command that starts the app, and `skitter-canvas mcp` for agents.
+Your canvases are in `projects/`, which git ignores, or in `~/Skitter` when it is installed as a package, `skitter-canvas`. The package adds a `skitter-canvas` command that starts the app, and `skitter-canvas mcp` for agents.
 
 On the home page, say what you want and press Make it, or start with a blank canvas. Every canvas is below, with a tab for each project. Search looks inside all of them.
 

@@ -35,6 +35,6 @@ const alsoSent = (): Plugin => ({
 export default defineConfig({
   root: 'web',
   plugins: [react(), alsoSent()],
-  build: { outDir: '../dist', emptyOutDir: true, chunkSizeWarningLimit: 1500, rollupOptions: { input: { main: 'web/index.html', viewer: 'web/viewer.html' } } },
+  build: { outDir: '../dist', emptyOutDir: true, license: { fileName: 'licenses.md' }, chunkSizeWarningLimit: 1500, rollupOptions: { input: { main: 'web/index.html', viewer: 'web/viewer.html' } } },
   server: { proxy: { '/api': api, '/frame': api, '/files': api } },
 })
