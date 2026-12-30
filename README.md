@@ -72,6 +72,12 @@ hit > db: no (dashed red)
 - [Security](SECURITY.md): what agents can and cannot reach
 - [Getting help](SUPPORT.md)
 
+## On Glama
+
+[Skitter on Glama](https://glama.ai/mcp/servers/ICEQ-JO/skitter), a directory of MCP servers, shows its scores for license, quality and maintenance.
+
+[![Skitter MCP server](https://glama.ai/mcp/servers/ICEQ-JO/skitter/badges/score.svg)](https://glama.ai/mcp/servers/ICEQ-JO/skitter)
+
 ## Run it from the code
 
 Needs Node 22.18 or newer.
