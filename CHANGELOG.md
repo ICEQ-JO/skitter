@@ -2,6 +2,11 @@
 
 What people will notice in each version. The newest is first.
 
+## Next
+
+- **One line connects an agent.** `npx -y skitter-canvas mcp` runs Skitter for Claude Code, Codex and others, without a copy of the code.
+- **The licenses of the fonts and libraries inside** now come with the app, in `licenses.md`.
+
 ## 0.11.0, 30 December 2026
 
 - **What a worker makes stays with it.** It used to land past all the workers after it. Now it goes under its worker when the next one stands beside it.
