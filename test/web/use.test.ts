@@ -305,9 +305,23 @@ describe('a person', { concurrency: 4 }, () => {
     await look('Finished')
     await is('button', 'background-color', 'rgb(31, 94, 255)')
     await is('.card', 'border-image-source', 'none')
-    // Loaded again, it opens as it was left.
+    await soon(() => assert.equal(tune()?.look, undefined))
+    // Two presses in a row, while the first is still being saved: the last one counts.
     await look('Sketch')
     await soon(() => assert.equal(tune()?.look, 'sketch'))
+    await page.waitForFunction(() => document.querySelector('.knobs .looks [aria-pressed=true]')?.textContent === 'Sketch')
+    const held: (() => void)[] = []
+    let open = false
+    await page.setRequestInterception(true)
+    page.on('request', (r) => void (!open && r.url().endsWith('/api/ops') ? held.push(() => void r.continue()) : r.continue()))
+    await look('Finished')
+    await soon(() => assert.equal(held.length, 1))
+    await look('Sketch')
+    open = true
+    held.forEach((go) => go())
+    await new Promise((r) => setTimeout(r, 500))
+    assert.equal(tune()?.look, 'sketch')
+    // Loaded again, it opens as it was left.
     await page.reload()
     await is('h1', 'font-family', /^sk-hand/)
     await is('main', 'padding-top', '40px')

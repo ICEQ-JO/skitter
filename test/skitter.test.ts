@@ -1261,6 +1261,19 @@ test('a canvas that cannot be read does not stop the others', () => {
   assert.ok(fs.existsSync(path.join(dir, 'p/bad/.local.json.broken')))
 })
 
+test('a file another program holds for a moment is saved all the same', (t) => {
+  const b = board()
+  const real = fs.renameSync
+  let held = 3
+  t.mock.method(fs, 'renameSync', (from: string, to: string) => {
+    if (held-- > 0) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
+    real(from, to)
+  })
+  b.apply([{ op: 'add', item: { type: 'shape', id: 'kept', text: 'Kept' } }], 'user')
+  assert.ok(held < 0)
+  assert.equal(b.unsaved, '')
+})
+
 test('what could not be saved is saved the next time', () => {
   const dir = fresh()
   const b = new Store(dir).get('p', 'c', true)

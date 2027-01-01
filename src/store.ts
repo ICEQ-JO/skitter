@@ -152,7 +152,14 @@ function tether(old: Doc, doc: Doc, stretch = true) {
 const writeSafe = (file: string, data: string) => {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file + '.tmp', data)
-  fs.renameSync(file + '.tmp', file)
+  // Windows refuses while another program reads the old file, such as a virus scanner. That is over in a moment.
+  for (let wait = 5; ; wait *= 2)
+    try {
+      return fs.renameSync(file + '.tmp', file)
+    } catch (e) {
+      if (wait > 80 || !/^(EPERM|EACCES|EBUSY)$/.test((e as NodeJS.ErrnoException).code ?? '')) throw e
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait)
+    }
 }
 
 /** Change the nth piece of visible text, never markup or code. */
