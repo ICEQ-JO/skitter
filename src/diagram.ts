@@ -13,7 +13,7 @@ const has = <T extends string>(l: readonly T[], w: string): w is T => (l as read
 const LINES = ['curve', 'straight', 'elbow'] as const
 
 /** Trailing "(cylinder, blue)" is style, but only if every word is one we know. */
-function options(s: string, forLink: boolean): { rest: string; style: Record<string, unknown> } {
+export function options(s: string, forLink: boolean): { rest: string; style: Record<string, unknown> } {
   const m = s.match(/^(.*?)\s*\(([^()]*)\)\s*$/)
   if (!m) return { rest: s.trim(), style: {} }
   const style: Record<string, unknown> = {}

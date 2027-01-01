@@ -44,6 +44,7 @@ export type Item = {
   facts?: Record<string, string>
   paint?: string
   column?: { board: string; by: string; is: string }
+  sketch?: string // drawn for something that was made real: the id of what came of it
   plan?: string // stands for a part that is not made yet: the message whose plan it belongs to
   // A card with a job, which an agent does when a person presses Run. made: what came out of it. fed: stands for what it worked from.
   job?: { made?: string[]; fed?: string }
@@ -84,8 +85,9 @@ export type Entry = { rev: number; by: By; who?: string; id: string; text: strin
 export type Tokens = { fresh: number; cached: number; out: number }
 /** ids: what it was about on the canvas, so people can go there. */
 export type Step = { name: string; detail: string; ids?: string[] }
-/** What a person sends. pics are files in the canvas's .chat folder. plan: show a plan first. go: make the plan of that message. re: the question of the agent that this answers. real: make a sketch into a screen, with an arrow to it. careful: changes to existing things wait for a yes. */
-export type Said = { text: string; about?: string[]; marks?: { id: string; text: string; on?: string }[]; pics?: string[]; pick?: string; plan?: boolean; go?: string; re?: string; careful?: boolean; real?: boolean }
+/** What a person sends. pics are files in the canvas's .chat folder. plan: show a plan first. go: make the plan of that message. re: the question of the agent that this answers. real: make a sketch into a screen, with an arrow to it, or into shapes. careful: changes to existing things wait for a yes. */
+export type Said = { text: string; about?: string[]; marks?: { id: string; text: string; on?: string }[]; pics?: string[]; pick?: string; plan?: boolean; go?: string; re?: string; careful?: boolean; real?: Real }
+export type Real = true | 'shapes'
 /** One of several agents that each drew their own answer. ids: what it drew, name: how it differs, in its own words. */
 export type Way = { chat: string; name?: string; busy?: boolean; status?: string; error?: string; ids: string[] }
 export type Msg = Said & {

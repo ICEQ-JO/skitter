@@ -6,6 +6,7 @@ import { heading } from './areas.ts'
 import { builds, deck, holds, inStop } from './deck.ts'
 import { beatsOf, pieces } from './beats.ts'
 import { PRESETS } from './design.ts'
+import { freehandOps, isFreehand } from './freehand.ts'
 import { cardSize, workerSize, headSize, layoutBoard, layoutFlow, parseDiagram, sizeFor, type Parsed } from './diagram.ts'
 import { factful } from './facts.ts'
 import { openInside } from './inside.ts'
@@ -182,7 +183,7 @@ function arrows(list: string[] = []): Op[] {
     return links.map((arrow): Op => ({ op: 'arrow', arrow }))
   })
 }
-const parsed = <T extends Parsed = Parsed>(text: string, read = parseDiagram as (text: string) => T): T => {
+const parsed = <T = Parsed>(text: string, read = parseDiagram as (text: string) => T): T => {
   try {
     return read(text)
   } catch (e) {
@@ -230,6 +231,11 @@ export function paste(b: Board, text: string, mid: P) {
 }
 
 export function drawing(b: Board, text: string | Parsed, o: Drawing = {}, join = false): Op[] {
+  if (typeof text === 'string' && isFreehand(text)) {
+    const taken = new Set([...b.snap.doc.items, ...b.snap.doc.arrows].map((i) => i.id))
+    const fixed = !b.partOf(o.near) && Number.isFinite(o.x) && Number.isFinite(o.y)
+    return parsed(text, (t) => freehandOps(t, o.title, taken, (size) => (fixed ? { x: o.x!, y: o.y! } : b.place(size, o.near))))
+  }
   const d = typeof text === 'string' ? parsed(text) : text
   if (!d.nodes.length) throw new Oops('The diagram is empty. Give text with one thing on a line, such as "a: Start" and "a > b: then"')
   const have = new Map(b.snap.doc.items.map((i) => [i.id, i]))

@@ -242,7 +242,12 @@ Press `F` to follow a link. `#project/canvas/item` in the address bar leads stra
 
 Draw a screen roughly: boxes, pen strokes, notes or a picture. Select it and press **Make it real**. It shows for pen strokes, or two or more shapes.
 
-A picture of the sketch and a short message go to the chat, where you can go on talking. The agent makes a working screen beside the sketch, with an arrow to it. Notes and marks next to the sketch are read as instructions. To change that screen, select it with your new notes or strokes and press **Make it real** again. It needs Claude Code, Codex or OpenCode on this computer.
+A picture of the sketch and a short message go to the chat, where you can go on talking. Choose what it becomes:
+
+- **A working screen**: a frame beside the sketch, with an arrow to it. Buttons and fields work.
+- **A drawing you can edit**: the same thing drawn cleanly with shapes, lines, curves and words. You can move, recolor and delete each piece. Good for a chart, a diagram or an idea.
+
+Notes and marks next to the sketch are read as instructions. To change that screen, select it with your new notes or strokes and press **Make it real** again. When you like the screen, press **Remove the sketch** under the reply, or in the menu of the screen. Your drawing goes, the screen and the notes beside it stay, and undo brings it back. It needs Claude Code, Codex or OpenCode on this computer.
 
 ## Knobs
 

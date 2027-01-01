@@ -37,7 +37,7 @@ const tall = (el: HTMLElement | null) => {
 const hushed = new Set<string>() // replies that were read and put away
 
 type Props = Asking & {
-  where: Where; state: State; say: Say; onVersion: (canvas: string, chat: string) => void; onSee: (ids: string[]) => void; chats: Chat[]; ready: boolean; blank: boolean
+  where: Where; state: State; say: Say; onVersion: (canvas: string, chat: string) => void; onSee: (ids: string[]) => void; onUnsketch: (screens: string[]) => Promise<unknown>; chats: Chat[]; ready: boolean; blank: boolean
   docked: boolean; setDocked: (on: boolean) => void; width: number; setWidth: (w: number) => void; open: string | null; setOpen: (id: string | null) => void
   onGo: (id: string) => void; goName: (name: string) => (() => void) | undefined; onConnect: () => void
 }
@@ -123,6 +123,7 @@ export function ChatPanel(p: Props) {
     editing: (id) => setEditing(id),
     keep: (way) => post('chat-keep', { ...latest.current.p.where, chat: latest.current.chat!.id, way }),
     back: (m) => post('chat-back', { ...latest.current.p.where, chat: latest.current.chat!.id, msg: m.id }),
+    unsketch: (screens) => latest.current.p.onUnsketch(screens),
     see: (ids) => latest.current.p.onSee(ids),
   }))
   /** Arrow up goes back to what you said last: what still waits, or what was sent. */

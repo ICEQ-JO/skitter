@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AGAIN, fromOf, MAKE, sketchOf, sketchy } from '../src/real.ts'
+import { AGAIN, drawnOf, fromOf, MAKE, SHAPED, sketchOf, sketchy } from '../src/real.ts'
 import type { Item } from '../src/types.ts'
 
 const item = (id: string, type: Item['type'], x = 0, y = 0, more: Partial<Item> = {}) => ({ id, type, title: '', x, y, w: 100, h: 60, ...more }) as Item
@@ -22,5 +22,11 @@ test('notes and marks beside the sketch come along', () => {
 })
 
 test('what the agent is asked is short enough for any of them', () => {
-  for (const p of [MAKE, AGAIN]) assert.ok(p.length < 700, String(p.length))
+  for (const p of [MAKE, AGAIN, SHAPED]) assert.ok(p.length < 700, String(p.length))
+})
+
+test('the sketch that can go is what was drawn, not the words beside it or the screen', () => {
+  const word = item('word', 'text', 10, 110)
+  assert.deepEqual(drawnOf([...items, word], ['a', 'b', 'note', 'word', 'screen', 'area']), ['a', 'b', 'word'])
+  assert.deepEqual(drawnOf(items, ['screen', 'note']), [])
 })
