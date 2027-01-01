@@ -68,7 +68,7 @@ import { Edges, Navigator, step as stepHunt, type Hunt, type Stop } from './nav.
 import { setWheelZooms, wheelTo, wheelZooms } from './wheel.ts'
 import { Crumbs, useDive } from './dive.tsx'
 import { canHold } from '../src/dive.ts'
-import { sketchy } from '../src/real.ts'
+import { screened, sketchy } from '../src/real.ts'
 import { called, cameFrom, flipTheme, isDark, keys, PICTURE, pretty, SHOT, type Say } from './util.ts'
 import { wall } from '../src/stress.ts'
 
@@ -1080,6 +1080,12 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     const r = await run({ op: 'del', ids })
     if (r && lost) say(`Deleted. ${lost === 1 ? '1 link leads' : `${lost} links lead`} nowhere now.`, { name: 'Undo', run: () => void post('undo', { ...where, rev: r.rev }) })
   }
+  /** What was drawn for these screens goes, and the screens stay. */
+  const unsketch = async (screens: string[]) => {
+    const ids = all.filter((i) => i.sketch && screens.includes(i.sketch)).map((i) => i.id)
+    const r = ids.length ? await run({ op: 'del', ids }) : null
+    if (r) say('Sketch removed.', { name: 'Undo', run: () => void post('undo', { ...where, rev: r.rev }) })
+  }
   const group = () => run(...sel.filter(find).map((id): Op => ({ op: 'set', id, props: { group: `g${Date.now().toString(36)}` } })))
   const ungroup = () => run(...all.filter((i) => sel.includes(i.id) && i.group).map((i): Op => ({ op: 'set', id: i.id, props: { group: null as unknown as undefined } })))
   const linked = () => doc!.arrows.some((a) => sel.includes(a.from as string) && sel.includes(a.to as string))
@@ -1467,15 +1473,18 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   }
   const sketched = !PACK && sketchy(all, sel)
   /** A picture of the sketch and a ready message go to the chat, where you can go on talking. */
-  const makeReal = async () => {
+  const makeReal = async (as: 'screen' | 'shapes' = 'screen') => {
     if (!info.chat) return say('No agent on this computer can make it. Install Claude Code, Codex or OpenCode and sign in.', { name: 'Connect', run: () => setDialog('connect') })
     const now = state?.chats.find((c) => c.id === chat)
     if (innerWidth > 900) setDock(true)
     setBusy('Taking a picture of your sketch…')
-    const r = await post<{ chat: string }>('real', { ...where, ids: sel, chat: now?.busy ? undefined : (chat ?? undefined), ...brainNow(now?.busy ? undefined : now) })
+    const r = await post<{ chat: string }>('real', { ...where, ids: sel, as, chat: now?.busy ? undefined : (chat ?? undefined), ...brainNow(now?.busy ? undefined : now) })
     setBusy('')
     if (r) setChat(r.chat)
   }
+  const reals: Action[] = [{ name: 'A working screen', run: () => void makeReal() }, { name: 'A drawing you can edit', run: () => void makeReal('shapes') }]
+  // A screen made before is changed, so there is nothing to choose.
+  const again = sketched && screened(all, sel)
   /** The screen beside itself in every shape it has to live through. Asked again, it goes to the wall that is there. */
   const stressWall = async (of: Item) => {
     const there = all.filter((i) => i.stress?.of === of.id)
@@ -1496,7 +1505,8 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
   const selection: Action[] = [
     ...(play ? [{ name: 'Play', run: play }] : []),
     ...(one?.type === 'note' && !PACK ? [{ name: 'Open as a page', keys: 'Shift Enter', run: () => openNote(one.id) }] : []),
-    ...(sketched ? [{ name: 'Make it real', run: () => void makeReal() }] : []),
+    ...(sketched ? [again ? { name: 'Make it real', run: () => void makeReal() } : nest('Make it real', reals)] : []),
+    ...(one && all.some((i) => i.sketch === one.id) ? [{ name: 'Remove the sketch', run: () => void unsketch([one.id]) }] : []),
     ...(one && canHold(one) && !PACK ? [{ name: 'Open inside', run: () => void dive.open(one) }] : []),
     ...(one?.type === 'html' && !one.stress?.of && !PACK ? [{ name: 'Stress wall', run: () => void stressWall(one) }, { name: 'Knobs', run: () => setPop('knobs') }] : []),
     { name: 'Edit text', keys: one?.type === 'html' ? undefined : 'Enter', off: !one || !EDITS.has(one.type) || !!one.stress?.of, run: () => one && enter(one, 'edit') },
@@ -1955,7 +1965,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
                   <><span>Click any text to change it</span><button onClick={leave}>Done</button></>
                 ) : (
                   <>
-                    {!!chosen.length && <><button onClick={ask}><MessageSquare />Ask</button>{sketched && <button onClick={() => void makeReal()} title={info.chat ? 'An agent makes a working screen from this sketch' : 'No agent on this computer'}><Wand2 />Make it real</button>}<hr /></>}
+                    {!!chosen.length && <><button onClick={ask}><MessageSquare />Ask</button>{sketched && <button aria-haspopup={again || !info.chat ? undefined : 'menu'} onClick={(e) => { if (again || !info.chat) return void makeReal(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ at: { x: r.left, y: r.bottom + 6 }, actions: reals }) }} title={info.chat ? 'An agent makes this sketch into a working screen or a clean drawing' : 'No agent on this computer'}><Wand2 />Make it real{!again && info.chat && <ChevronDown />}</button>}<hr /></>}
                     {!!kinds.size && <><StyleBar kinds={kinds} look={lookOf(chosen.filter((i) => KNOWS[i.type]), lines)} set={setLook} open={part} setOpen={setPart} /><hr /></>}
                     {play && <button title="Click through the screens its arrows lead to" onClick={play}><CirclePlay />Play</button>}
                     {one?.type === 'table' && <button title="A chart beside it that follows the table" onClick={() => void makeChart(one)}><ChartColumn />Chart</button>}
@@ -2057,7 +2067,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
       </div>
       <input ref={fileInput} type="file" multiple hidden onChange={(e) => (addFiles([...e.target.files!]), (e.target.value = ''))} />
       {!bare && (
-        <ChatPanel where={where} state={state} say={say} onVersion={(canvas, id) => goVersion(where, canvas, cam, id)} onSee={(ids) => fit(ids)} chats={state.chats} ready={info.chat} docked={chatOn} setDocked={setDock} width={dockW} setWidth={(w) => { const n = dockWidth(w); setDockW(n); localStorage.setItem('skitter-dock-w', String(n)) }} goName={goName} onConnect={() => setDialog('connect')} marks={marks.map((m) => m.id)} blank={!all.length && !sketches.some((d) => d.items.length)} about={chosen.map((i) => ({ id: i.id, title: linkName(i) === i.id ? kindOf(i.type) : linkName(i).slice(0, 40), image: i.type === 'image' }))} pick={pick} open={chat} setOpen={setChat} onFiles={(files) => addFiles(files)}
+        <ChatPanel where={where} state={state} say={say} onVersion={(canvas, id) => goVersion(where, canvas, cam, id)} onSee={(ids) => fit(ids)} onUnsketch={unsketch} chats={state.chats} ready={info.chat} docked={chatOn} setDocked={setDock} width={dockW} setWidth={(w) => { const n = dockWidth(w); setDockW(n); localStorage.setItem('skitter-dock-w', String(n)) }} goName={goName} onConnect={() => setDialog('connect')} marks={marks.map((m) => m.id)} blank={!all.length && !sketches.some((d) => d.items.length)} about={chosen.map((i) => ({ id: i.id, title: linkName(i) === i.id ? kindOf(i.type) : linkName(i).slice(0, 40), image: i.type === 'image' }))} pick={pick} open={chat} setOpen={setChat} onFiles={(files) => addFiles(files)}
           onDrop={(id) => (leave(), setSel(id ? sel.filter((s) => s !== id) : []))} onClearPick={() => setPick(null)} onGo={(id) => { const a = parts.find((x) => x.id === id) ?? find(id); if (a) visit(a) }} />
       )}
       {!SHOT && <PeekCard where={where} off={!!inside || moving || step !== null} />}

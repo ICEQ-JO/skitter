@@ -2,6 +2,12 @@
 
 What people will notice in each version. The newest is first.
 
+## Next
+
+- **Delete works on boxes together with their arrows.** With both selected, Delete, Backspace and Cut said "nothing called arrow" and did nothing.
+- **Make it real, as a drawing.** The button now asks what you want: a working screen, or a clean drawing of shapes, lines and curves that you can move and edit piece by piece.
+- **Remove the sketch.** After **Make it real**, a button under the reply takes your drawing away and leaves the result. It is in the menu of the result too.
+
 ## 0.11.0, 30 December 2026
 
 - **What a worker makes stays with it.** It used to land past all the workers after it. Now it goes under its worker when the next one stands beside it.

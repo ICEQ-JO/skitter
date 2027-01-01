@@ -11,18 +11,19 @@ import { agentOf, Oops, type Board, type Snap } from './store.ts'
 import { open, type Heard, type Say, type Start, type Talk } from './talk.ts'
 import { madeBy, mouths, shapeOf } from './job.ts'
 import { baseOf } from './names.ts'
-import { EFFORTS, type Brain, type Chat, type Effort, type Item, type Msg, type Op, type Said } from './types.ts'
+import { EFFORTS, type Brain, type Chat, type Effort, type Item, type Msg, type Op, type Real, type Said } from './types.ts'
 import { carryFiles, moment, nameFor, snapAt } from './versions.ts'
 import { bounds, hits, type Rect } from './geometry.ts'
 import { begun, build, openPlan, PLAN, planned, waits } from './plan.ts'
-import { fromOf } from './real.ts'
+import { FREEHAND } from './freehand.ts'
+import { drawnOf, fromOf } from './real.ts'
 
 export const available = () => brains().some((b) => b.here)
 
 const WORDS: Record<string, string> = { list: 'Looking around', read: 'Reading the canvas', write: 'Designing', diagram: 'Drawing a diagram', edit: 'Editing', see: 'Checking how it looks', changes: 'Checking your changes', WebSearch: 'Searching the web', WebFetch: 'Reading a page' }
 
 type Pick = { brain?: string; model?: string; effort?: string }
-export type Ask = Pick & { chat?: string; text?: string; about?: string[]; pick?: string; marks?: string[]; pics?: string[]; now?: boolean; ways?: number; plan?: boolean; go?: string; re?: string; careful?: boolean; feed?: string; real?: boolean }
+export type Ask = Pick & { chat?: string; text?: string; about?: string[]; pick?: string; marks?: string[]; pics?: string[]; now?: boolean; ways?: number; plan?: boolean; go?: string; re?: string; careful?: boolean; feed?: string; real?: Real }
 /** feed: what a worker is told instead of the canvas. It is not kept with the thread. */
 type Waiting = Said & { id: string; feed?: string }
 
@@ -99,7 +100,7 @@ function hear(b: Board, a: Ask): Waiting {
   const text = String(a.text ?? '').trim() || (marks.length === 1 ? marks[0].text ?? '' : marks.length ? `Do my ${marks.length} marks` : pics.length ? 'Look at this' : '')
   if (!text) throw new Oops('Write a message first.')
   const about = (a.about ?? []).filter((id) => b.snap.doc.items.some((i) => i.id === id))
-  return { id: randomUUID(), text, ...(about.length && { about }), ...(pics.length && { pics }), ...(a.pick && { pick: String(a.pick).slice(0, 400) }), ...(marks.length && { marks: marks.map((m) => ({ id: m.id, text: m.text ?? '', on: m.quote || m.el || m.on })) }), ...(a.feed && { feed: a.feed }), ...(a.re && { re: a.re }), ...(a.careful && { careful: true }), ...(a.real && { real: true }), ...(a.go ? { go: String(a.go) } : a.plan && { plan: true }) }
+  return { id: randomUUID(), text, ...(about.length && { about }), ...(pics.length && { pics }), ...(a.pick && { pick: String(a.pick).slice(0, 400) }), ...(marks.length && { marks: marks.map((m) => ({ id: m.id, text: m.text ?? '', on: m.quote || m.el || m.on })) }), ...(a.feed && { feed: a.feed }), ...(a.re && { re: a.re }), ...(a.careful && { careful: true }), ...(a.real && { real: a.real === 'shapes' ? 'shapes' as const : true as const }), ...(a.go ? { go: String(a.go) } : a.plan && { plan: true }) }
 }
 
 export function begin(b: Board, title: string) {
@@ -129,6 +130,7 @@ function words(b: Board, chat: Chat, said: Waiting, first: boolean) {
     said.pick && `Pointing at: ${said.pick}`,
     said.re && answers(said.re),
     said.careful && !chat.way && CAREFUL,
+    said.real === 'shapes' && asShapes(b, said),
     chat.fork && !chat.way && 'This conversation is a copy that goes its own way from here, on its own copy of the canvas. The name above is for your tools only, the user just sees a copy. It is now:',
     unpicked(b, chat),
     first ? `${memory(b)}\n\n${b.outline()}\n\ndesign.css:\n${b.store.design(b.project, b.canvas)}` : chat.fork ? b.outline() : agentOf.run(chat.id, () => b.news()),
@@ -140,6 +142,15 @@ function words(b: Board, chat: Chat, said: Waiting, first: boolean) {
   ].filter(Boolean)
   if (known) agentOf.run(chat.id, () => b.news()) // the outline already covers it
   return `<context>\n${context.join('\n')}\n</context>\n\n${said.text}`
+}
+
+/** How to draw it, and how big the sketch is, so the agent can keep to its measures. */
+function asShapes(b: Board, said: Said) {
+  const mine = b.snap.doc.items.filter((i) => said.about?.includes(i.id) && i.type !== 'section')
+  const r = bounds(mine)
+  if (!r) return FREEHAND
+  const last = mine.reduce((x, y) => (y.x + y.w > x.x + x.w ? y : x))
+  return `${FREEHAND}\nnear: ${last.id}. The sketch is ${Math.round(r.w)} wide and ${Math.round(r.h)} high. Use about the same.`
 }
 
 /** How the workers here stand, so an agent can help with them. Nothing when there are none. */
@@ -310,7 +321,7 @@ function finish(t: Turn, port: number) {
   clearTimeout(later.get(chat.id))
   later.delete(chat.id)
   placed(t)
-  if (said.real) tie(t)
+  if (said.real === true) tie(t)
   // People know a version by its tab, not by what the tools call it.
   if (b.base !== b.canvas) reply.text = reply.text.replace(/`?([\w\p{L}-]+\/[\w\p{L}-]+~\d+)`?/gu, (all, name) => (name === b.name ? 'this canvas' : all))
   chat.busy = false
@@ -328,6 +339,13 @@ function finish(t: Turn, port: number) {
   const pool = fresh.length ? fresh : things
   const named = [...new Set([...pool.filter(heading), ...pool.filter((i) => i.type === 'section'), ...pool.filter((i) => !['text', 'section', 'shape', 'ink'].includes(i.type))])]
   const big = named.length ? named : pool.filter((i) => i.type === 'shape')
+  if (said.real) {
+    const kind = said.real === 'shapes' ? 'section' : 'html'
+    const came = fresh.find((i) => i.type === kind) ?? (kind === 'html' ? things.find((i) => i.type === kind) : undefined) ?? (fresh.length ? big[0] : undefined)
+    const drawn = came ? drawnOf(b.snap.doc.items, said.about ?? []) : []
+    if (drawn.length) b.fill(drawn, { sketch: came!.id })
+    if (came) big.sort((x, y) => Number(y === came) - Number(x === came)) // the button for the sketch looks for it
+  }
   if (big.length) reply.made = big.slice(0, 5).map((i) => ({ id: i.id, name: nameOf(i).slice(0, 48) }))
   if (mine.length) reply.undo = true
   b.plans.delete(chat.id)
@@ -503,7 +521,7 @@ export function fork(b: Board, d: Ask & { chat: string; msg: string }, port: num
   const m = old.msgs[at]
   const keep = old.msgs.slice(0, m.role === 'agent' ? at + 1 : at)
   if (old.busy && keep.some((x) => x === turns.get(old.id)?.reply || x.ways?.some((w) => w.busy))) throw new Oops('Wait until the agent is done with this reply, or stop it first.')
-  const said = d.text !== undefined ? hear(b, { ...d, about: d.about ?? m.about, pics: d.pics ?? m.pics, plan: m.plan, go: m.go, careful: d.careful ?? m.careful }) : undefined
+  const said = d.text !== undefined ? hear(b, { ...d, about: d.about ?? m.about, pics: d.pics ?? m.pics, plan: m.plan, go: m.go, real: m.real, careful: d.careful ?? m.careful }) : undefined
   // Nothing came of it, so there is nothing to keep: it is said again in the same place.
   const rest = old.msgs.slice(at)
   if (said && !old.busy && m.role === 'user' && rest.every((x) => x === m || (x.role === 'agent' && x.error && !x.undo && !x.made?.length))) {

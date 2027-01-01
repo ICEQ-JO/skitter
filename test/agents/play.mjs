@@ -80,7 +80,10 @@ export async function play(t) {
   if (/^Make (this|the screen) real/.test(q)) {
     const agent = async (action, input) => (await (await fetch(`http://127.0.0.1:${t.mcp.SKITTER_PORT}/api/agent/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skitter': '1', 'x-agent': t.mcp.SKITTER_AGENT ?? 'fake' }, body: JSON.stringify(input) })).json())
     const about = t.text.match(/^Selected by the user: (.+)$/m)?.[1].split(', ') ?? []
-    if (/again/.test(q)) {
+    if (/clean drawing/.test(q)) {
+      if (!/start the text with the line "freehand"/.test(t.text)) return void (await say('Nobody told me how to draw.'))
+      await diagram({ canvas, title: 'Clean', near: about.at(-1), text: 'freehand\nline 40,40 40,300 400,300\ncurve 40,300 150,220 210,240 380,60 (red)\narrow 200,200 120,90\nrect 250,120 120x60 Go (blue)\ntext 60,40 Cost (big)' })
+    } else if (/again/.test(q)) {
       const input = { canvas, changes: [{ id: about.find((id) => id.startsWith('screen')), find: 'Made', replace: 'Made again' }] }
       await t.tool('edit', input, async () => (await agent('edit', input)).text)
     } else {
