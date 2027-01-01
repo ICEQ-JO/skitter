@@ -106,6 +106,8 @@ export function Flow({ chat, state, say, where, act, editing, sent, empty }: Pro
     : before ? <p className="split"><span>This took the place of the original.</span><button type="button" onClick={() => void useVersion(where, before.canvas, say, undefined, true)}><Undo2 />Go back to the original</button></p> : null
   const forked = chat?.from && msgs.some((m) => m.id === chat.from!.msg) ? chat.from.msg : ''
 
+  const sketched = new Set(state.doc.items.map((i) => i.sketch))
+
   return (
     <div className="flow">
       <div className="msgs" ref={box} onScroll={scrolled} tabIndex={-1}
@@ -116,7 +118,7 @@ export function Flow({ chat, state, say, where, act, editing, sent, empty }: Pro
           {!chat ? empty : !forked && split}
           {msgs.map((m, i) => (
             <Fragment key={m.id ?? i}>
-              <Message m={m} state={m.ways ? state : undefined} where={where} act={act} working={m === writing ? chat : undefined} last={i === msgs.length - 1} editing={editing === m.id} />
+              <Message m={m} state={m.ways ? state : undefined} where={where} act={act} working={m === writing ? chat : undefined} last={i === msgs.length - 1} editing={editing === m.id} sketch={!!m.made?.some((x) => sketched.has(x.id))} />
               {forked === m.id && split}
             </Fragment>
           ))}

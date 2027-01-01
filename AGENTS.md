@@ -40,7 +40,7 @@ Before you start, read [docs/agents/working.md](docs/agents/working.md). Use the
 | `src/stress.ts` | The stress wall: one screen in every shape |
 | `src/tune.ts`, `web/tune.tsx` | Knobs: a screen tuned by hand, or shown as a sketch or wireframe |
 | `src/play.ts`, `web/play.tsx` | Play: screens joined by arrows, clicked through |
-| `src/real.ts`, `src/make.ts` | Make it real: what a sketch is, and the message the agent gets |
+| `src/real.ts`, `src/make.ts`, `src/freehand.ts` | Make it real: what a sketch is, the message the agent gets, and drawings with lines and curves |
 | `web/asks.tsx` | Questions of agents, on the canvas and in the chat |
 | `src/crew.ts`, `web/crew.tsx` | Which agents are here |
 | `src/cursors.ts`, `web/cursors.tsx` | Where agents are working, and their cursors |

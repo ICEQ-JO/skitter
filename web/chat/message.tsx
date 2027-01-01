@@ -1,6 +1,6 @@
 // One message: what was asked, or what the agent did and said.
 import { memo, useEffect, useRef, useState } from 'react'
-import { Check, ChevronRight, Copy, GitFork, Pencil, RotateCcw, Undo2 } from 'lucide-react'
+import { Check, ChevronRight, Copy, Eraser, GitFork, Pencil, RotateCcw, Undo2 } from 'lucide-react'
 import type { Brain, Chat, Effort, Msg, State } from '../../src/types.ts'
 import type { Where } from '../api.ts'
 import { brainsHere, byline } from '../brain.tsx'
@@ -16,9 +16,9 @@ export type Act = {
   go: (id: string) => void; goName: (name: string) => (() => void) | undefined
   fork: (m: Msg) => Promise<unknown>; edit: (m: Msg, text: string) => Promise<unknown>; again: (reply: Msg, how?: Again) => Promise<unknown>; undo: (m: Msg) => Promise<unknown>
   editing: (id: string | null) => void
-  keep: (way: string) => Promise<unknown>; back: (m: Msg) => Promise<unknown>; see: (ids: string[]) => void
+  keep: (way: string) => Promise<unknown>; back: (m: Msg) => Promise<unknown>; see: (ids: string[]) => void; unsketch: (screens: string[]) => Promise<unknown>
 }
-type Props = { m: Msg; state?: State; where: Where; act: Act; working?: Chat; last: boolean; editing: boolean }
+type Props = { m: Msg; state?: State; where: Where; act: Act; working?: Chat; last: boolean; editing: boolean; sketch?: boolean }
 
 const k = (n: number) => (n < 1000 ? String(n) : `${n < 10_000 ? (n / 1000).toFixed(1) : Math.round(n / 1000)}k`)
 
@@ -114,7 +114,7 @@ function Actions({ m, act, last }: { m: Msg; act: Act; last: boolean }) {
   )
 }
 
-export const Message = memo(function Message({ m, state, where, act, working, last, editing }: Props) {
+export const Message = memo(function Message({ m, state, where, act, working, last, editing, sketch }: Props) {
   const mine = m.role === 'user'
   const said = m.stopped ? m.text.replace(/\n*Stopped\.$/, '') : m.text
   return (
@@ -131,11 +131,12 @@ export const Message = memo(function Message({ m, state, where, act, working, la
       {m.steered && <p className="aside">Said while working</p>}
       {m.ways && state && <Ways m={m} act={act} state={state} />}
       {!!m.made?.length && !working && (!m.ways || m.kept) && <div className="made">{m.made.map((x) => <button type="button" key={x.id} title="Show on the canvas" onClick={() => act.go(x.id)}>{x.name}</button>)}</div>}
+      {sketch && !working && <button type="button" className="other" title="Takes your drawing away and leaves what came of it. Undo brings it back." onClick={() => act.unsketch(m.made!.map((x) => x.id))}><Eraser />Remove the sketch</button>}
       {!working && !editing && <Actions m={m} act={act} last={last} />}
       {!mine && last && !working && !m.error && (!m.ways || m.kept) && <button type="button" className="other" title="Opens a copy of the canvas. This one stays as it is." onClick={() => act.fork(m)}><GitFork />Try something else from here</button>}
     </div>
   )
-}, (a, b) => a.act === b.act && a.last === b.last && a.editing === b.editing && !a.working && !b.working && a.state?.doc === b.state?.doc && shape(a.m) === shape(b.m))
+}, (a, b) => a.act === b.act && a.last === b.last && a.editing === b.editing && a.sketch === b.sketch && !a.working && !b.working && a.state?.doc === b.state?.doc && shape(a.m) === shape(b.m))
 
 /** Everything that can change about a message. Each push brings new objects for the same ones. */
 const shape = (m: Msg) => `${m.id}|${m.text}|${m.steps?.length}|${m.made?.length}|${m.secs}|${m.error}|${m.stopped}|${m.undo}|${m.steered}|${m.tokens?.out}|${m.kept}|${m.back}|${m.ways && JSON.stringify(m.ways)}`

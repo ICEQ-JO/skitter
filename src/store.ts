@@ -646,6 +646,7 @@ export class Board {
     let design: string | undefined
     const batch: Item[] = []
     const reborn: string[] = []
+    const along = new Set<string>() // arrows that went with what they were tied to
 
     for (const o of ops) {
       switch (o.op) {
@@ -657,6 +658,8 @@ export class Board {
           const given = Object.fromEntries(Object.entries(o.item).filter(([, v]) => v !== undefined)) as Partial<Item>
           // A copy of a worker has made nothing yet.
           if (given.job) given.job = {}
+          // Nor was a screen made from a copy of a sketch.
+          delete given.sketch
           const item = { title: '', x: 0, y: 0, ...size, ...(o.item.type === 'table' && { auto: true, ...tables.sizeOf(tables.read(given)) }), ...given, id: fresh(o.item.id || o.item.title || o.item.type) } as Item
           if (given.x === undefined || given.y === undefined) Object.assign(item, this.spot(doc, item, o.near, batch, o.html && LIVE.test(o.html) ? WIRED : GAP))
           else if (o.free) Object.assign(item, clear(doc, item))
@@ -680,6 +683,7 @@ export class Board {
             const box = bounds(doc.items.filter((i) => mine.includes(i.id)))!
             for (const [id, to] of makeRoom(doc.items.filter((i) => i.plan === part.plan), part.was, box, GAP)) Object.assign(this.need(doc, id), to), aside.add(id)
           }
+          if (item.type === 'html') for (const i of doc.items) if (i.sketch === item.id) delete i.sketch // an old name, a new screen
           if (item.type === 'html') (html[item.id] = o.html ?? ''), reborn.push(item.id)
           log.push({ id: item.id, text: item.type === 'mark' ? `+ ${markLine(doc, item)}` : `+ ${item.id} (${item.shape ?? item.type}${item.title || item.text ? ` ${JSON.stringify((item.title || item.text)!.slice(0, 80))}` : ''}) at ${item.x},${item.y} ${item.w}x${item.h}${item.type === 'ink' ? over(doc, item) : ''}` })
           break
@@ -734,9 +738,11 @@ export class Board {
         }
         case 'del':
           for (const id of o.ids) {
+            if (along.has(id) && !taken().has(id)) continue
             if (!taken().has(id) || id === 'design') this.fail(`nothing called "${id}"`)
             const arrow = doc.arrows.find((a) => a.id === id)
             doc.items = doc.items.filter((i) => i.id !== id)
+            for (const a of doc.arrows) if (a.from === id || a.to === id) along.add(a.id)
             doc.arrows = doc.arrows.filter((a) => a.id !== id && a.from !== id && a.to !== id)
             delete html[id]
             used.clear()
@@ -921,13 +927,14 @@ export class Board {
   }
 
   /** Details that arrive late, like a link's title. Not a change worth undoing. */
-  fill(id: string, props: Partial<Item>) {
+  fill(id: string | string[], props: Partial<Item>) {
+    const ids = [id].flat()
     if (this.dead) return
     this.refresh()
-    if (!Object.keys(props).length || !this.snap.doc.items.some((i) => i.id === id)) return
+    if (!Object.keys(props).length || !this.snap.doc.items.some((i) => ids.includes(i.id))) return
     const before = this.snap
     const doc = structuredClone(before.doc)
-    Object.assign(doc.items.find((i) => i.id === id)!, props)
+    for (const i of doc.items) if (ids.includes(i.id)) Object.assign(i, props)
     this.snap = { ...before, doc }
     this.shade(before)
     this.save()

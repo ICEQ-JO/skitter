@@ -141,6 +141,28 @@ test('diagram text becomes shapes, arrows and groups', async () => {
   assert.equal(b.snap.doc.arrows.length, 3)
 })
 
+test('things and the arrows between them are deleted together, in any order', () => {
+  for (const ids of [['a', 'b', 'line'], ['line', 'a', 'b'], ['a', 'line']]) {
+    const b = board()
+    b.apply([...['a', 'b'].map((id): Op => ({ op: 'add', item: { id, type: 'shape', text: id } })), { op: 'arrow', arrow: { id: 'line', from: 'a', to: 'b' } }], 'user')
+    b.apply([{ op: 'del', ids }], 'user')
+    assert.deepEqual([b.snap.doc.items.length, b.snap.doc.arrows.length], [ids.includes('b') ? 0 : 1, 0])
+    b.undo()
+    assert.deepEqual([b.snap.doc.items.length, b.snap.doc.arrows.length], [2, 1])
+    assert.throws(() => b.apply([{ op: 'del', ids: ['a', 'nope'] }], 'user'), /nothing called "nope"/)
+  }
+})
+
+test('a copy of a sketch, or a new screen with an old name, is not tied to the screen made before', () => {
+  const b = board()
+  b.apply([{ op: 'add', item: { id: 's', type: 'html' }, html: 'x' }, { op: 'add', item: { id: 'a', type: 'ink' } }], 'user')
+  b.fill(['a'], { sketch: 's' })
+  b.apply([{ op: 'add', item: { ...b.snap.doc.items[1], id: 'copy' } }], 'user')
+  assert.deepEqual(b.snap.doc.items.map((i) => i.sketch), [undefined, 's', undefined])
+  b.apply([{ op: 'del', ids: ['s'] }, { op: 'add', item: { id: 's', type: 'html' }, html: 'y' }], 'user')
+  assert.ok(b.snap.doc.items.every((i) => !i.sketch))
+})
+
 test('arrows meet the outline of what they touch', () => {
   const box = (id: string, x: number, y: number, shape = 'rect') => ({ id, type: 'shape', title: '', shape, x, y, w: 100, h: 100 }) as Item
   const all = [box('a', 0, 0), box('b', 300, 0, 'ellipse'), box('c', 0, 400)]
