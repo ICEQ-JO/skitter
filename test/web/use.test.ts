@@ -95,6 +95,7 @@ async function visit(canvas: string, { width = 1280, height = 800, motion = fals
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String((e as Error).stack ?? e)))
+  if (+(process.env.SKITTER_THROTTLE ?? 1) > 1) await page.emulateCPUThrottling(+process.env.SKITTER_THROTTLE!)
   page.setDefaultTimeout(8000 * slow)
   await page.setViewport({ width, height, hasTouch: touch })
   // Several pages are open at the same time, and each has to believe it is the one in front.
@@ -1584,6 +1585,31 @@ describe('a person', { concurrency: 4 }, () => {
     await click('[data-id=deck-pdf]', 200, 200)
     await click('.ui.bar button[title="A note that leads back to this page"]')
     await soon(() => assert.equal(saved('quote').items.filter((i) => i.type === 'note').length, 2))
+  })
+
+  use('plays both videos also when one of them loads late', 'late', [], async ({ page, see, click, press }) => {
+    await put('late', 'clip.webm', clip(), 0, 0, 480, 270)
+    await put('late', 'clip.webm', clip(), 560, 0, 480, 270)
+    await see('[data-id=clip-webm-2]')
+    await press('Control a')
+    // The first video in the dialog waits until both were told to play.
+    let go = () => {}
+    let held = false
+    await page.setCacheEnabled(false)
+    await page.setRequestInterception(true)
+    page.on('request', (r) => {
+      if (held || !r.url().includes('clip.webm')) return void r.continue()
+      held = true
+      go = () => void r.continue()
+    })
+    await click('.ui.bar button[title="Side by side, moving together"]')
+    await page.waitForFunction(() => { const [a, b] = document.querySelectorAll<HTMLVideoElement>('.compare video'); return [a, b].filter((v) => v?.readyState > 0).length === 1 })
+    await click('.compare footer button[aria-label="Play both"]')
+    go()
+    await soon(async () => {
+      const at = await page.$$eval('.compare video', (all) => all.map((v) => (v as HTMLVideoElement).currentTime))
+      assert.ok(at[0] > 0.5 && Math.abs(at[0] - at[1]) < 0.3, String(at))
+    })
   })
 
   use('looks at two videos together, and says when a picture cannot be loaded', 'together', [

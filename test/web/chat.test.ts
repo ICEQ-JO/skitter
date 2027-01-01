@@ -40,6 +40,7 @@ const texts = () => saved().items.map((i) => i.text)
 async function visit(width = 1280, height = 800, touch = false) {
   const p = await (await browser.createBrowserContext()).newPage()
   p.on('pageerror', (e) => errors.push(String((e as Error).stack ?? e)))
+  if (+(process.env.SKITTER_THROTTLE ?? 1) > 1) await p.emulateCPUThrottling(+process.env.SKITTER_THROTTLE!)
   p.setDefaultTimeout(8000 * slow)
   await p.setViewport({ width, height, hasTouch: touch, isMobile: touch })
   await p.emulateFocusedPage(true)

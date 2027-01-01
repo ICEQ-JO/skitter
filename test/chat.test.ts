@@ -260,6 +260,34 @@ test('stopping stops every way', async () => {
   assert.equal(thread(b, id).msgs[1].ways, undefined)
 })
 
+test('Send pressed while it is still stopping is not lost', async () => {
+  for (const press of [(b: Board, id: string) => chat.goOn(b, id, port), (b: Board, id: string) => chat.waiting(b, { chat: id, id: thread(b, id).queue![0].id, now: true }, port)]) {
+    const b = canvas()
+    const { chat: id } = chat.ask(b, { text: 'slow' }, port)
+    await until(() => thread(b, id).msgs.at(-1)?.text, 'the first word')
+    chat.ask(b, { text: 'next', chat: id }, port)
+    chat.stop(b, id, port)
+    assert.ok(thread(b, id).busy && thread(b, id).held)
+    press(b, id)
+    await idle(b, id)
+    assert.ok(thread(b, id).msgs[1].stopped)
+    assert.equal(lines(b, id).at(-1), 'ok: next')
+  }
+})
+
+test('stopping once more holds it again', async () => {
+  const b = canvas()
+  const { chat: id } = chat.ask(b, { text: 'slow' }, port)
+  await until(() => thread(b, id).msgs.at(-1)?.text, 'the first word')
+  chat.ask(b, { text: 'next', chat: id }, port)
+  chat.stop(b, id, port)
+  chat.goOn(b, id, port)
+  chat.stop(b, id, port)
+  await until(() => !thread(b, id).busy, 'it stopped')
+  assert.ok(thread(b, id).held)
+  assert.equal(thread(b, id).queue!.length, 1)
+})
+
 test('an agent that dies says so, holds what waits, and goes on after', async () => {
   const b = canvas()
   const { chat: id } = chat.ask(b, { text: 'crash' }, port)

@@ -28,7 +28,7 @@ export type Ask = Pick & { chat?: string; text?: string; about?: string[]; pick?
 type Waiting = Said & { id: string; feed?: string }
 
 /** One turn: from what was said until the agent is done. */
-type Turn = { board: Board; chat: Chat; said: Waiting; reply: Msg; had: Set<string>; rev: number; seen: number; t0: number; tool: string; written: string; sketched: number; stopped: boolean; end(): void }
+type Turn = { board: Board; chat: Chat; said: Waiting; reply: Msg; had: Set<string>; rev: number; seen: number; t0: number; tool: string; written: string; sketched: number; stopped: boolean; go?: boolean; end(): void } // go: Send was pressed while it was still stopping
 /** An agent that is open. It stays so for a while after a turn, because starting it again takes time. */
 type Live = { talk: Talk; how: string; at: number; idle?: NodeJS.Timeout; steering: Map<string, Waiting> }
 
@@ -354,7 +354,7 @@ function finish(t: Turn, port: number) {
   if (chat.job) delivered(b, chat, fresh.map((i) => i.id), !!said.feed && !reply.error && !reply.stopped)
   b.settle(reply.id, mine.length > 0, UNDOS)
   const l = live.get(chat.id)
-  if (chat.queue?.length && (t.stopped || reply.error)) chat.held = true
+  if (chat.queue?.length && (t.stopped || reply.error) && !t.go) chat.held = true
   if (l) rest(chat.id, l)
   show(b, chat)
   b.pushDraft({ chat: chat.id, items: [], arrows: [], html: {} })
@@ -482,6 +482,11 @@ export function waiting(b: Board, d: { chat: string; id: string; text?: string; 
   if (d.gone) drop(chat, d.id)
   else if (typeof d.text === 'string' && d.text.trim()) said.text = d.text.trim()
   if (d.now && !d.gone) {
+    const t = turns.get(chat.id)
+    if (t?.stopped) {
+      chat.queue = [said, ...chat.queue!.filter((q) => q !== said)]
+      return goOn(b, chat.id, port)
+    }
     if (chat.busy) return steer(b, chat, said, port)
     drop(chat, d.id)
     return run(b, chat, said, port)
@@ -491,6 +496,8 @@ export function waiting(b: Board, d: { chat: string; id: string; text?: string; 
 
 export function goOn(b: Board, id: string, port: number) {
   const chat = find(b, id)
+  const t = turns.get(id)
+  if (t?.stopped) t.go = true
   delete chat.held
   show(b, chat)
   next(b, chat, port)
@@ -500,10 +507,13 @@ export function stop(b: Board, id: string, port: number) {
   const chat = b.side.chats.find((c) => c.id === id)
   for (const w of chat ? waysOf(b, id) : []) stop(b, w.id, port)
   const t = chat && turns.get(id)
-  if (!t || t.stopped) return
+  if (!t || (t.stopped && !t.go)) return
+  const again = t.stopped
   t.stopped = true
+  t.go = false
   chat.status = 'Stopping'
   if (chat.queue?.length) chat.held = true
+  if (again) return b.pushChat(chat)
   const l = live.get(id)
   l?.talk.stop()
   b.pushChat(chat)
