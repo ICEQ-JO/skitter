@@ -2,7 +2,7 @@
 
 What people will notice in each version. The newest is first.
 
-## Next
+## 0.12.1, 2 January 2027
 
 - **Send works right after Stop.** Pressed while the agent was still stopping, it did nothing and your waiting message stayed on hold.
 - **Play both** in the side by side view starts both videos, also when one of them is still loading.
