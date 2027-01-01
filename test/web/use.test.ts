@@ -95,6 +95,7 @@ async function visit(canvas: string, { width = 1280, height = 800, motion = fals
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String((e as Error).stack ?? e)))
+  if (+(process.env.SKITTER_THROTTLE ?? 1) > 1) await page.emulateCPUThrottling(+process.env.SKITTER_THROTTLE!)
   page.setDefaultTimeout(8000 * slow)
   await page.setViewport({ width, height, hasTouch: touch })
   // Several pages are open at the same time, and each has to believe it is the one in front.
@@ -304,9 +305,25 @@ describe('a person', { concurrency: 4 }, () => {
     await look('Finished')
     await is('button', 'background-color', 'rgb(31, 94, 255)')
     await is('.card', 'border-image-source', 'none')
-    // Loaded again, it opens as it was left.
+    await soon(() => assert.equal(tune()?.look, undefined))
+    // Two presses in a row, while the first is still being saved: the last one counts.
     await look('Sketch')
     await soon(() => assert.equal(tune()?.look, 'sketch'))
+    await page.waitForFunction(() => document.querySelector('.knobs .looks [aria-pressed=true]')?.textContent === 'Sketch')
+    const held: (() => void)[] = []
+    let open = false
+    let saves = 0
+    page.on('response', (r) => void (r.url().endsWith('/api/ops') && saves++))
+    await page.setRequestInterception(true)
+    page.on('request', (r) => void (!open && r.url().endsWith('/api/ops') ? held.push(() => void r.continue()) : r.continue()))
+    await look('Finished')
+    await soon(() => assert.equal(held.length, 1))
+    await look('Sketch')
+    open = true
+    held.forEach((go) => go())
+    await soon(() => assert.equal(saves, 2))
+    await soon(() => assert.equal(tune()?.look, 'sketch'))
+    // Loaded again, it opens as it was left.
     await page.reload()
     await is('h1', 'font-family', /^sk-hand/)
     await is('main', 'padding-top', '40px')
@@ -1573,6 +1590,13 @@ describe('a person', { concurrency: 4 }, () => {
     const a = await at('.textLayer span', 0)
     const wide = await page.$eval('.textLayer span', (e) => e.getBoundingClientRect().width)
     await drag({ x: a.x + 1, y: a.y }, { x: a.x + wide - 1, y: a.y })
+    await see('.ui.bar button[title="A note with these words"]')
+    // The toolbar got wider and makes room at once, or the next click lands on another button.
+    const end = await page.evaluate(async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      return innerWidth - document.querySelector('.ui.bar')!.getBoundingClientRect().right
+    })
+    assert.ok(end >= 7, `the toolbar ends ${end} from the edge`)
     await click('.ui.bar button[title="A note with these words"]')
     await see('.item.is-note [contenteditable]')
     await press('Escape')
@@ -1584,6 +1608,28 @@ describe('a person', { concurrency: 4 }, () => {
     await click('[data-id=deck-pdf]', 200, 200)
     await click('.ui.bar button[title="A note that leads back to this page"]')
     await soon(() => assert.equal(saved('quote').items.filter((i) => i.type === 'note').length, 2))
+  })
+
+  use('plays both videos also when one of them loads late', 'late', [], async ({ page, see, click, press }) => {
+    await put('late', 'first.webm', clip(), 0, 0, 480, 270)
+    await put('late', 'second.webm', clip(), 560, 0, 480, 270)
+    await see('[data-id=second-webm]')
+    await press('Control a')
+    // The first video waits until both were told to play.
+    const held: (() => void)[] = []
+    let open = false
+    await page.setCacheEnabled(false)
+    await page.setRequestInterception(true)
+    page.on('request', (r) => void (!open && r.url().includes('first.webm') ? held.push(() => void r.continue()) : r.continue()))
+    await click('.ui.bar button[title="Side by side, moving together"]')
+    await page.waitForFunction(() => { const [a, b] = document.querySelectorAll<HTMLVideoElement>('.compare video'); return a?.readyState === 0 && b?.readyState > 0 })
+    await click('.compare footer button[aria-label="Play both"]')
+    open = true
+    held.forEach((go) => go())
+    await soon(async () => {
+      const at = await page.$$eval('.compare video', (all) => all.map((v) => (v as HTMLVideoElement).currentTime))
+      assert.ok(at[0] > 0.5 && Math.abs(at[0] - at[1]) < 0.3, String(at))
+    })
   })
 
   use('looks at two videos together, and says when a picture cannot be loaded', 'together', [

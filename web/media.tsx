@@ -224,7 +224,7 @@ function Videos({ items, where }: { items: Item[]; where: Where }) {
     const long = lead()
     if (!long.paused) return stop()
     if (long.ended) seek(0)
-    all().forEach((v) => (v === long || v.currentTime < (v.duration || 0)) && void v.play().catch(() => {}))
+    all().forEach((v) => (v === long || !v.duration || v.currentTime < v.duration) && void v.play().catch(() => {}))
   }
   const follow = () => {
     const long = lead()

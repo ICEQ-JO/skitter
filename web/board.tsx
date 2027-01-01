@@ -468,6 +468,13 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
     el.dataset.open = above ? (y > 330 ? 'up' : 'down') : bottom - y > 380 ? 'down' : 'up'
     el.style.transform = `translate(${Math.round(left)}px, ${Math.round(y)}px)`
   }, [cam])
+  /** Its buttons can change without the canvas being drawn again. It moves at once, not under the next click. */
+  const barRef = useCallback((el: HTMLDivElement) => {
+    bar.current = el
+    const ro = new ResizeObserver(() => placeBar())
+    ro.observe(el)
+    return () => (ro.disconnect(), void (bar.current = null))
+  }, [placeBar])
   const ready = !!state
   useLayoutEffect(() => {
     if (!ready) return
@@ -1960,7 +1967,7 @@ export function Board({ where, info, open, refresh, say }: { where: Where; info:
               </div>
             )}
             {!!sel.length && !moving && !wire && !box && (
-              <div className="ui bar" ref={bar} role="toolbar" aria-label="Selection">
+              <div className="ui bar" ref={barRef} role="toolbar" aria-label="Selection">
                 {typing && one && !drawn ? (
                   <><span>Click any text to change it</span><button onClick={leave}>Done</button></>
                 ) : (
