@@ -312,6 +312,8 @@ describe('a person', { concurrency: 4 }, () => {
     await page.waitForFunction(() => document.querySelector('.knobs .looks [aria-pressed=true]')?.textContent === 'Sketch')
     const held: (() => void)[] = []
     let open = false
+    let saves = 0
+    page.on('response', (r) => void (r.url().endsWith('/api/ops') && saves++))
     await page.setRequestInterception(true)
     page.on('request', (r) => void (!open && r.url().endsWith('/api/ops') ? held.push(() => void r.continue()) : r.continue()))
     await look('Finished')
@@ -319,8 +321,8 @@ describe('a person', { concurrency: 4 }, () => {
     await look('Sketch')
     open = true
     held.forEach((go) => go())
-    await new Promise((r) => setTimeout(r, 500))
-    assert.equal(tune()?.look, 'sketch')
+    await soon(() => assert.equal(saves, 2))
+    await soon(() => assert.equal(tune()?.look, 'sketch'))
     // Loaded again, it opens as it was left.
     await page.reload()
     await is('h1', 'font-family', /^sk-hand/)
