@@ -1,7 +1,19 @@
 {
   "name": "skitter-canvas",
   "version": "0.11.0",
+  "mcpName": "io.github.ICEQ-JO/skitter",
   "description": "One canvas for you and your agent. A free, open source infinite canvas that AI agents can read, draw on and remember.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "infinite-canvas",
+    "whiteboard",
+    "diagrams",
+    "local-first"
+  ],
   "scripts": {
     "start": "vite build --logLevel warn && node src/server.ts",
     "serve": "node src/server.ts",
@@ -45,7 +57,6 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.5"
   },
-  "private": true,
   "type": "module",
   "engines": {
     "node": ">=22.18"
@@ -62,5 +73,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ICEQ-JO/skitter.git"
-  }
+  },
+  "homepage": "https://github.com/ICEQ-JO/skitter#readme",
+  "bugs": "https://github.com/ICEQ-JO/skitter/issues"
 }

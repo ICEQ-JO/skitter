@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ICEQ-JO/skitter",
+  "title": "Skitter",
+  "description": "A canvas on your computer that you and your agents draw on. Diagrams, screens, notes and slides.",
+  "repository": {
+    "url": "https://github.com/ICEQ-JO/skitter",
+    "source": "github"
+  },
+  "version": "0.11.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "skitter-canvas",
+      "version": "0.11.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}

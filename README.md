@@ -7,11 +7,11 @@
 
 <p align="center"><b>A free, open source infinite canvas that AI agents can read, draw on and remember.</b></p>
 
-<p align="center"><a href="https://skitter-canvas.vercel.app">Website</a> · <a href="#get-the-app">Get the app</a> · <a href="#work-with-your-agent">Connect an agent</a> · <a href="site/public/film.mp4">Watch the film</a> · <a href="docs/guide.md">Guide</a> · <a href="docs/compare.md">Compare</a></p>
+<p align="center"><a href="https://skitter-canvas.vercel.app">Website</a> · <a href="#get-the-app">Get the app</a> · <a href="#work-with-your-agent">Connect an agent</a> · <a href="https://youtu.be/SZ11BlQ8k4M">Watch the film</a> · <a href="docs/guide.md">Guide</a> · <a href="docs/compare.md">Compare</a></p>
 
 <p align="center">If Skitter is useful to you, a star helps other people find it.</p>
 
-<p align="center"><a href="site/public/film.mp4"><img src="docs/brand/film.webp" alt="Six agents drawing on one canvas, then a drawing race. Opens the film." width="800"></a></p>
+<p align="center"><a href="https://youtu.be/SZ11BlQ8k4M"><img src="docs/brand/film.webp" alt="Six agents drawing on one canvas, then a drawing race. Opens the film on YouTube." width="800"></a></p>
 
 Draw it, drop it in, or ask for it. Diagrams, slides, small live pages, films, posts, PDFs and photos sit side by side, and arrows connect any of them. Your agent works on the same canvas. It sees what you change and remembers what you decide.
 
@@ -43,7 +43,13 @@ Your canvases are in the `Skitter` folder in your home folder. **Keep Canvases S
 
 **In the app.** Pick Claude Code, Codex or OpenCode next to the message box, and say what you want. Skitter runs the program you already have and never sees your account. One button undoes everything a reply did.
 
-**From anywhere else.** Press **Connect an agent** on the home page, and your agent can open, read and draw on your canvases from any project. For Gemini CLI, Cursor, VS Code and others, [connect.md](connect.md) has the exact step.
+**From anywhere else.** With Node 22.18 or newer, one line adds it to Claude Code:
+
+```sh
+claude mcp add --scope user skitter -- npx -y skitter-canvas mcp
+```
+
+With the app, press **Connect an agent** on the home page, and your agent can open, read and draw on your canvases from any project. For Gemini CLI, Cursor, VS Code and others, [connect.md](connect.md) has the exact step.
 
 An agent writes a few lines like these, and Skitter draws shapes you can move:
 
@@ -72,6 +78,12 @@ hit > db: no (dashed red)
 - [Security](SECURITY.md): what agents can and cannot reach
 - [Getting help](SUPPORT.md)
 
+## On Glama
+
+[Skitter on Glama](https://glama.ai/mcp/servers/ICEQ-JO/skitter), a directory of MCP servers, shows its scores for license, quality and maintenance.
+
+[![Skitter MCP server](https://glama.ai/mcp/servers/ICEQ-JO/skitter/badges/score.svg)](https://glama.ai/mcp/servers/ICEQ-JO/skitter)
+
 ## Run it from the code
 
 Needs Node 22.18 or newer.
@@ -85,7 +97,7 @@ npm start        # http://localhost:4747
 
 To start with something on screen, copy the examples: `mkdir -p projects && cp -r examples/* projects/`.
 
-Your canvases are in `projects/`, which git ignores, or in `~/Skitter` when it is installed as a package. `npm pack` makes that package. It adds a `skitter-canvas` command that starts the app, and `skitter-canvas mcp` for agents.
+Your canvases are in `projects/`, which git ignores, or in `~/Skitter` when it is installed as a package, `skitter-canvas`. The package adds a `skitter-canvas` command that starts the app, and `skitter-canvas mcp` for agents.
 
 On the home page, say what you want and press Make it, or start with a blank canvas. Every canvas is below, with a tab for each project. Search looks inside all of them.
 

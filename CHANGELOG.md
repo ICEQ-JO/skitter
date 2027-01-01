@@ -2,11 +2,13 @@
 
 What people will notice in each version. The newest is first.
 
-## Next
+## 0.12.0, 1 January 2027
 
 - **Delete works on boxes together with their arrows.** With both selected, Delete, Backspace and Cut said "nothing called arrow" and did nothing.
 - **Make it real, as a drawing.** The button now asks what you want: a working screen, or a clean drawing of shapes, lines and curves that you can move and edit piece by piece.
 - **Remove the sketch.** After **Make it real**, a button under the reply takes your drawing away and leaves the result. It is in the menu of the result too.
+- **One line connects an agent.** `npx -y skitter-canvas mcp` runs Skitter for Claude Code, Codex and others, without a copy of the code.
+- **The licenses of the fonts and libraries inside** now come with the app, in `licenses.md`.
 
 ## 0.11.0, 30 December 2026
 
