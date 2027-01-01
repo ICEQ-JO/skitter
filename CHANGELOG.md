@@ -2,6 +2,12 @@
 
 What people will notice in each version. The newest is first.
 
+## Next
+
+- **Send works right after Stop.** Pressed while the agent was still stopping, it did nothing and your waiting message stayed on hold.
+- **Play both** in the side by side view starts both videos, also when one of them is still loading.
+- The toolbar of a selection stays on the screen when a button joins it, such as **Quote** in a PDF.
+
 ## 0.12.0, 1 January 2027
 
 - **Delete works on boxes together with their arrows.** With both selected, Delete, Backspace and Cut said "nothing called arrow" and did nothing.

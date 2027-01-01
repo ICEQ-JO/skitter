@@ -1574,6 +1574,13 @@ describe('a person', { concurrency: 4 }, () => {
     const a = await at('.textLayer span', 0)
     const wide = await page.$eval('.textLayer span', (e) => e.getBoundingClientRect().width)
     await drag({ x: a.x + 1, y: a.y }, { x: a.x + wide - 1, y: a.y })
+    await see('.ui.bar button[title="A note with these words"]')
+    // The toolbar got wider and makes room at once, or the next click lands on another button.
+    const end = await page.evaluate(async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      return innerWidth - document.querySelector('.ui.bar')!.getBoundingClientRect().right
+    })
+    assert.ok(end >= 7, `the toolbar ends ${end} from the edge`)
     await click('.ui.bar button[title="A note with these words"]')
     await see('.item.is-note [contenteditable]')
     await press('Escape')
