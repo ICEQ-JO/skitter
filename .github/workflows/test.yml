@@ -20,5 +20,9 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run test:web
+        env: { TMPDIR: '${{ runner.temp }}', TEMP: '${{ runner.temp }}' } # pictures of what went wrong go where the last step finds them
       - run: npm run speed
         if: runner.os == 'Linux'
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: 'pictures-${{ matrix.os }}', path: '${{ runner.temp }}/skitter-web-tests', if-no-files-found: ignore }

@@ -65,14 +65,24 @@ export function TunePanel({ item, design, onSave, onUndo, onClose }: Props) {
     setDraft(next)
     tell(item.id, tidy(next))
   }
+  const now = useRef(item.tune)
+  now.current = item.tune
+  const last = useRef<string>(undefined) // what was sent last. The screen hears of it a moment later
+  const saving = useRef(false)
   const save = useRef(async () => {})
   save.current = async () => {
-    const next = unsaved.current
-    if (!next) return
-    unsaved.current = undefined
-    const out = tidy(next)
-    if (JSON.stringify(out) !== JSON.stringify(item.tune ?? null)) await onSave(out)
-    if (!unsaved.current) setDraft(undefined)
+    if (saving.current) return // the one on its way goes on with what is new
+    saving.current = true
+    while (unsaved.current) {
+      const out = tidy(unsaved.current)
+      const say = JSON.stringify(out)
+      unsaved.current = undefined
+      if (say === JSON.stringify(now.current ?? null) && (last.current ?? say) === say) continue
+      last.current = say
+      await onSave(out).catch(() => {})
+    }
+    saving.current = false
+    setDraft(undefined)
   }
   // The browser's own change comes when a slider is let go. React's comes on every move.
   useEffect(() => {

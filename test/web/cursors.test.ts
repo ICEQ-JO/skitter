@@ -77,6 +77,8 @@ it('shows an agent at work, the same size at every zoom', async () => {
     const [c, i] = [await box('.mate svg'), await box('.item[data-id="login"]')]
     assert.ok(c.x > i.x && c.x < i.x + i.w + 8 && c.y > i.y && c.y < i.y + i.h + 8, 'the cursor is not on what is read')
   })
+  // The view goes to what is new one picture after it is there.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   const was = await box('.mate svg')
   const item = await box('.item[data-id="login"]')
   await page.locator('[aria-label="Zoom out"]').click()
