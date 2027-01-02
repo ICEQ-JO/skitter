@@ -158,6 +158,7 @@ async function lively(canvas: string) {
   const p = await browser.newPage()
   p.on('pageerror', (e) => errors.push(String((e as Error).stack ?? e)))
   await p.setViewport({ width: 1200, height: 800 })
+  await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]) // the computers that test may ask for less
   await p.evaluateOnNewDocument(() => {
     const w = window as any
     w.asked = 0
@@ -199,11 +200,12 @@ it('what an agent makes comes up where its cursor is, and then nothing moves any
   assert.ok(first.d.at - first.a.at < 1500 * slow, 'the last one waited too long')
   // In widths of a box. They stand more than one apart, and a busy computer skips a few pictures.
   for (const id of ['a', 'b', 'c', 'd']) assert.ok(first[id].away < 1.5 * slow, `${id} came up ${first[id].away} boxes away from the cursor`)
-  await soon(async () => {
+  const rests = () => soon(async () => {
     const before = await p.evaluate(() => (window as any).asked)
     await new Promise((r) => setTimeout(r, 300))
     assert.equal(await p.evaluate(() => (window as any).asked), before, 'something is still being drawn')
   })
+  await rests()
   assert.deepEqual(errors, [])
 
   // Changed again right after: it stays in sight.
@@ -220,6 +222,7 @@ it('what an agent makes comes up where its cursor is, and then nothing moves any
   assert.equal(await p.evaluate(() => (window as any).lost), false, 'it went away when it was changed')
 
   // Moved: the cursor brings it along, and it ends where it belongs.
+  await rests() // the view was still on its way to the new box
   const was = await rect(p, '.item[data-id="d"]')
   const { items } = JSON.parse(fs.readFileSync(path.join(dir, 'web/made/canvas.json'), 'utf8'))
   const d = items.find((i: { id: string }) => i.id === 'd')

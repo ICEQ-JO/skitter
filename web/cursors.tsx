@@ -31,7 +31,7 @@ let chasing = false
 let pull = { x: 0, y: 0 } // how fast the view follows
 let frame = 0
 let then = 0
-let walked: { m: Mate; plan: { r: Rect; at: number }[]; from: number } | null = null // what the next change of the canvas belongs to
+let walked: { m: Mate; plan: { r: Rect; at: number }[]; from: number; goal?: Point } | null = null // what the next change of the canvas belongs to
 const heard = new Set<() => void>()
 const emit = () => (version++, heard.forEach((f) => f()))
 const wake = () => void (frame ||= requestAnimationFrame(tick))
@@ -82,7 +82,7 @@ function go(m: Mate, to: Rect[], made: boolean, now: number) {
   send(m, walk(plan, tip, now, reading))
   m.over = to.length > 1 ? bounds(to)! : undefined
   m.taps = made
-  if (made) walked = { m, plan, from: now }
+  if (made) walked = { m, plan, from: now, goal: m.goal }
 }
 /** New places to go, from wherever it is now. What it was on the way to is dropped. */
 function send(m: Mate, path: Stop[], straight = false) {
@@ -118,11 +118,11 @@ export function arrivals(was: Doc | undefined, doc: Doc, touched: string[]): { c
 }
 
 /** On a busy computer it can take long until what is new starts to show. The cursor waits for that at the first thing, and does not run ahead. */
-function together({ m, plan, from }: NonNullable<typeof walked>, doc: Doc, touched: string[]) {
+function together({ m, plan, from, goal }: NonNullable<typeof walked>, doc: Doc, touched: string[]) {
   const els = [...document.querySelectorAll('.world > .item')].filter((e) => touched.includes((e as HTMLElement).dataset.id!))
   const shows = els.flatMap((e) => e.getAnimations({ subtree: true })).find((a) => a.pending)
-  if (!shows || calm()) return
-  const goal = m.goal
+  // It may be at something else already.
+  if (!shows || calm() || m.goal !== goal) return
   m.path = m.path.filter((s) => s.at <= from + plan[0].at + 1)
   const on = () => {
     if (!cam || !m.at || m.goal !== goal || mates.get(m.id) !== m) return
