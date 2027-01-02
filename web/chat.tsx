@@ -1,5 +1,6 @@
 /** One chat in two places: a line in the middle of the canvas, and a panel beside it. The box you write in travels between them. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronDown, Map, MousePointerClick, PanelBottom, Plus, Presentation, Undo2, Workflow } from 'lucide-react'
 import type { Chat, Msg, State } from '../src/types.ts'
 import { post, type Where } from './api.ts'
@@ -87,9 +88,12 @@ export function ChatPanel(p: Props) {
   }, [chat?.id, busy])
 
   const show = () => {
-    if (!chat && chats.length) setOpen(chats[0].id)
-    setDocked(!docked)
-    requestAnimationFrame(() => document.getElementById('ask')?.focus({ preventScroll: true }))
+    // At once: a moment later the person may be somewhere else already, and the cursor would be taken from there.
+    flushSync(() => {
+      if (!chat && chats.length) setOpen(chats[0].id)
+      setDocked(!docked)
+    })
+    document.getElementById('ask')?.focus({ preventScroll: true })
   }
   // On a phone the tools stand on top of the bar, so they need to know how high it is right now.
   useLayoutEffect(() => {

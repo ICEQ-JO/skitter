@@ -113,7 +113,23 @@ export function arrivals(was: Doc | undefined, doc: Doc, touched: string[]): { c
   }
   const things = touched.flatMap((id) => items.get(id) ?? [])
   const moved = things.filter((i) => before.has(i.id) && Math.hypot(i.x - before.get(i.id)!.x, i.y - before.get(i.id)!.y) * cam!.k > 6)
-  return { color: w.m.color, at, ...(moved.length && moved.length === things.length && moved.length <= MANY && { go: () => carry(w.m, moved, before, doc) }) }
+  const carries = moved.length && moved.length === things.length && moved.length <= MANY
+  return { color: w.m.color, at, go: () => (carries ? carry(w.m, moved, before, doc) : together(w, doc, touched)) }
+}
+
+/** On a busy computer it can take long until what is new starts to show. The cursor waits for that at the first thing, and does not run ahead. */
+function together({ m, plan, from }: NonNullable<typeof walked>, doc: Doc, touched: string[]) {
+  const els = [...document.querySelectorAll('.world > .item')].filter((e) => touched.includes((e as HTMLElement).dataset.id!))
+  const shows = els.flatMap((e) => e.getAnimations({ subtree: true })).find((a) => a.pending)
+  if (!shows || calm()) return
+  const goal = m.goal
+  m.path = m.path.filter((s) => s.at <= from + plan[0].at + 1)
+  const on = () => {
+    if (!cam || !m.at || m.goal !== goal || mates.get(m.id) !== m) return
+    send(m, walk(plan, tip, Number(shows.startTime ?? performance.now())))
+    refit(doc.items)
+  }
+  shows.ready.then(on, on)
 }
 
 /** It takes the things from where they were to where they are. They are there already: only the picture comes along with the cursor. */
