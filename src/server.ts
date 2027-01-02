@@ -16,6 +16,7 @@ import { keep, MIME, pictureType } from './files.ts'
 import { find, list, locate } from './find.ts'
 import { arriving } from './live.ts'
 import { baseOf } from './names.ts'
+import { look } from './links.ts'
 import { FRAME_CSP, page } from './page.ts'
 import { view, whole } from './window.ts'
 import { openInside } from './inside.ts'
@@ -40,6 +41,17 @@ const FRAME_JS = fs.readFileSync(path.join(import.meta.dirname, 'frame.js'), 'ut
 const FRAME_CSS = fs.readFileSync(path.join(import.meta.dirname, 'frame.css'), 'utf8')
 const VIEWER = path.join(DIST, 'sent.html')
 // Only this app may put a frame inside a page.
+// Says where the last thing written so far stands, so the cursor of the agent can be there.
+const PEN = `const pen = () => {
+  const all = document.createTreeWalker(document.body, 5, (n) => (/^(STYLE|TITLE)$/.test(n.nodeName) ? 2 : n.nodeType === 1 || n.data.trim() ? 1 : 3))
+  let last
+  while (all.nextNode()) last = all.currentNode
+  if (!last) return
+  const range = document.createRange()
+  range.selectNodeContents(last)
+  const r = last.nodeType === 3 ? [...range.getClientRects()].at(-1) : last.getBoundingClientRect()
+  if (r && (r.width || r.height)) parent.postMessage({ sk: 'pen', x: r.right, y: r.bottom }, '*')
+}`
 const FRAME_HEAD = { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `sandbox allow-scripts; ${FRAME_CSP}; frame-ancestors 'self'`, 'x-frame-options': 'SAMEORIGIN', 'cache-control': 'no-store' }
 /** What to type to connect an agent to this copy of Skitter. */
 const MCP = LINK ? [LINK.command, ...LINK.args] : ['node', path.join(import.meta.dirname, INSTALLED ? 'mcp.js' : 'mcp.ts')]
@@ -97,7 +109,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       if (!store.names().some((t) => t.project === a)) return json({ error: 'not found' }, 404)
       // A frame that is still being written. The same walls, and its script tags do not run yet.
       res.writeHead(200, FRAME_HEAD)
-      return res.end(page(`<script>addEventListener('message', (e) => { if (e.source === parent && typeof e.data?.draft === 'string') document.body.innerHTML = e.data.draft }); parent.postMessage({ sk: 'draft' }, '*')</script>`, { design: store.design(a, b), css: FRAME_CSS, js: FRAME_JS }))
+      return res.end(page(`<script>addEventListener('message', (e) => { if (e.source === parent && typeof e.data?.draft === 'string') { document.body.innerHTML = e.data.draft; pen() } }); ${PEN}; parent.postMessage({ sk: 'draft' }, '*')</script>`, { design: store.design(a, b), css: FRAME_CSS, js: FRAME_JS }))
     }
     if (root === 'files') return file(path.join(store.assets(a), path.basename(b)), req, res, true)
     if (root === 'pics') return file(chat.picture(store.get(a, b), c), req, res, true)
@@ -243,6 +255,7 @@ const server = http.createServer({ maxHeaderSize: 512 * 1024 }, async (req, res)
       return json({ joined: joined(MINE) })
     }
     if (a === 'today') return json(today(store, String(d.project), String(d.day)))
+    if (a === 'look') return json(await look(String(d.url ?? '').slice(0, 4000)))
     if (a === 'rename') return store.rename(d.project, d.canvas, d.to), json({ ok: true })
     if (a === 'order') return store.setOrder(String(d.project), d.order), json({ ok: true })
     if (a === 'restore') return store.restore(String(d.token), d.project, d.canvas), json({ ok: true })

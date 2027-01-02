@@ -6,8 +6,9 @@ import { LINK } from './desktop.ts'
 import { brains, pickBrain } from './brains.ts'
 import * as cursors from './cursors.ts'
 import { heading, nameOf } from './areas.ts'
+import { cardOf, pieces } from './linkcard.ts'
 import { draft } from './draft.ts'
-import { agentOf, Oops, type Board, type Snap } from './store.ts'
+import { agentOf, arrowName, Oops, type Board, type Snap } from './store.ts'
 import { open, type Heard, type Say, type Start, type Talk } from './talk.ts'
 import { madeBy, mouths, shapeOf } from './job.ts'
 import { baseOf } from './names.ts'
@@ -64,13 +65,13 @@ export function ask(b: Board, a: Ask, port: number) {
   const chat = a.chat ? b.side.chats.find((c) => c.id === a.chat) ?? begin(b, title) : begin(b, title)
   if (chat.busy) {
     a.now ? steer(b, chat, said, port) : ((chat.queue ??= []).push(said), show(b, chat))
-    return { chat: chat.id }
+    return { chat: chat.id, said: said.id }
   }
   choose(chat, a)
   if (chat.unnamed) named(b, chat, said.text)
   const ways = Math.min(3, Math.floor(Number(a.ways) || 1))
   ways > 1 && !a.plan && !a.go ? split(b, chat, said, ways, port) : run(b, chat, said, port)
-  return { chat: chat.id }
+  return { chat: chat.id, said: said.id }
 }
 
 const answers = (question: string) => `This answers your question: ${JSON.stringify(question)}`
@@ -83,15 +84,18 @@ export function answer(b: Board, a: { id?: unknown; text?: unknown; careful?: bo
   if (chat && !available()) throw new Oops('The agent that asked is not on this computer anymore.')
   b.apply([{ op: 'answer', id: q.id, text }], 'user')
   // The brain stays the one that asked.
-  return chat ? ask(b, { chat: chat.id, text: text || 'You decide', re: q.text, brain: chat.brain, model: chat.model, effort: chat.effort, careful: a.careful }, port) : {}
+  return chat ? { chat: ask(b, { chat: chat.id, text: text || 'You decide', re: q.text, brain: chat.brain, model: chat.model, effort: chat.effort, careful: a.careful }, port).chat } : {}
 }
 
 /** A copy is called after the first thing that is different in it. */
 function named(b: Board, chat: Chat, text: string) {
   delete chat.unnamed
-  chat.title = text.slice(0, 48)
+  chat.title = titled(text)
   if (b.side.try) (b.side.try.name = nameFor(text)), b.store.tell(b)
 }
+
+/** Agents know an arrow by its two ends. */
+const chosen = (b: Board, ids: string[]) => ids.map((id) => { const a = b.snap.doc.arrows.find((x) => x.id === id); return a ? arrowName(a) : id }).join(', ')
 
 function hear(b: Board, a: Ask): Waiting {
   const marks = b.snap.doc.items.filter((i) => i.type === 'mark' && !i.asks && a.marks?.includes(i.id))
@@ -99,12 +103,15 @@ function hear(b: Board, a: Ask): Waiting {
   // Marks and pictures can speak for themselves.
   const text = String(a.text ?? '').trim() || (marks.length === 1 ? marks[0].text ?? '' : marks.length ? `Do my ${marks.length} marks` : pics.length ? 'Look at this' : '')
   if (!text) throw new Oops('Write a message first.')
-  const about = (a.about ?? []).filter((id) => b.snap.doc.items.some((i) => i.id === id))
+  const about = (a.about ?? []).filter((id) => [...b.snap.doc.items, ...b.snap.doc.arrows].some((i) => i.id === id))
   return { id: randomUUID(), text, ...(about.length && { about }), ...(pics.length && { pics }), ...(a.pick && { pick: String(a.pick).slice(0, 400) }), ...(marks.length && { marks: marks.map((m) => ({ id: m.id, text: m.text ?? '', on: m.quote || m.el || m.on })) }), ...(a.feed && { feed: a.feed }), ...(a.re && { re: a.re }), ...(a.careful && { careful: true }), ...(a.real && { real: a.real === 'shapes' ? 'shapes' as const : true as const }), ...(a.go ? { go: String(a.go) } : a.plan && { plan: true }) }
 }
 
+/** What a thread is called after: its first words, with the names of links instead of their addresses. */
+const titled = (text: string) => pieces(text).map((p) => (p.link ? cardOf(p.text).name : p.text)).join('').slice(0, 48)
+
 export function begin(b: Board, title: string) {
-  const chat: Chat = { id: randomUUID(), title: title.slice(0, 48), msgs: [], at: Date.now() }
+  const chat: Chat = { id: randomUUID(), title: titled(title), msgs: [], at: Date.now() }
   b.side.chats.unshift(chat)
   return chat
 }
@@ -125,7 +132,7 @@ function words(b: Board, chat: Chat, said: Waiting, first: boolean) {
   const known = first || chat.fork
   const context = [
     `Canvas: ${b.name}`,
-    said.about?.length && `Selected by the user: ${said.about.join(', ')}`,
+    said.about?.length && `Selected by the user: ${chosen(b, said.about)}`,
     said.pics?.length && `Pictures with this message: ${said.pics.map((p) => `"${p}"`).join(', ')}. When one is there for its style, take its colors, type, spacing, shapes and mood, not its words or subject. They are not on the canvas. To put one there: write with file.`,
     said.pick && `Pointing at: ${said.pick}`,
     said.re && answers(said.re),
@@ -437,7 +444,7 @@ function steer(b: Board, chat: Chat, said: Waiting, port: number) {
   const l = live.get(chat.id)
   if (!l || !turns.has(chat.id) || said.pics?.length && said.pics.length > 8) return
   l.steering.set(said.id, said)
-  const text = [said.about?.length && `Selected by the user: ${said.about.join(', ')}`, said.pick && `Pointing at: ${said.pick}`, said.re && answers(said.re), said.marks?.length && b.marks(said.marks.map((m) => m.id))].filter(Boolean).join('\n')
+  const text = [said.about?.length && `Selected by the user: ${chosen(b, said.about)}`, said.pick && `Pointing at: ${said.pick}`, said.re && answers(said.re), said.marks?.length && b.marks(said.marks.map((m) => m.id))].filter(Boolean).join('\n')
   const say: Say = { id: said.id, text: `${text && `<context>\n${text}\n</context>\n\n`}${said.text}`, ...(said.pics && { pics: said.pics.map((n) => ({ mime: MIME[path.extname(n)], data: fs.readFileSync(picture(b, n)).toString('base64') })) }) }
   l.talk.steer(say).catch(() => false).then((heard) => {
     const t = turns.get(chat.id)

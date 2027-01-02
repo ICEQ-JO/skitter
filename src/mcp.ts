@@ -51,13 +51,13 @@ async function call(name: string, data: object = {}) {
 const server = new McpServer({ name: 'skitter', version: about.version }, { instructions: guide(BASE) })
 const canvas = z.string().describe('"project/canvas"')
 const ids = z.array(z.string()).optional()
-// What a client may do without asking. Nothing here reaches further than the canvases, but for links and their pictures.
+// What a client may do without asking. Nothing here reaches further than the canvases, but for links, their pictures and the words of videos.
 const look = { readOnlyHint: true, idempotentHint: true, openWorldHint: false }
 const make = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 const arrows = z.array(z.string()).optional().describe('"from > to" or "from > to: label (dashed red)", by id')
 
 server.registerTool('list', { title: 'List or search canvases', description: 'List all canvases. With find, search what is written on all of them: use it instead of reading them one by one.', inputSchema: { find: z.string().optional().describe('key words, and other words for them. Places with the most come first') }, annotations: look }, (a) => call('list', a))
-server.registerTool('read', { title: 'Read a canvas', description: 'Without ids: a short outline, or a map if the canvas is big. With ids: what is in a section, the full HTML of a frame, or the text of a PDF or document. id "design" is the project design.css.', inputSchema: { canvas, ids }, annotations: look }, (a) => call('read', a))
+server.registerTool('read', { title: 'Read a canvas', description: 'Without ids: a short outline, or a map if the canvas is big. With ids: what is in a section, the full HTML of a frame, the text of a PDF or document, or what is said in a video (Vimeo, also by its link, or with a subtitle file). id "design" is the project design.css.', inputSchema: { canvas, ids }, annotations: { ...look, openWorldHint: true } }, (a) => call('read', a))
 server.registerTool(
   'write',
   {

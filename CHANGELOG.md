@@ -2,6 +2,31 @@
 
 What people will notice in each version. The newest is first.
 
+## 0.13.0, 2 January 2027
+
+- **The chat is one box now, in two places.** Open it beside the canvas and the box you write in moves there, with your words and the cursor still in it. Esc brings it back.
+- **The bar at the bottom stays small.** It is one line, and at most one more above it for what needs you first. It no longer piles up over the thing you are asking about.
+- **A reply starts with what the agent did**: a small picture of it, to go there or to undo it. While it works you see its last steps.
+- **One menu says how you want the answer**: one answer, 2 or 3 ways, or a plan first. **Ask before changing my things** is in there too.
+- **Try again with another agent**, also after an error. It is in one menu with **Try something else from here**.
+- Long replies further up are cut, with **Show all**. The name of the model is no longer cut.
+- On a phone the chat is a sheet you can pull down, and it makes room when you go to something on the canvas.
+- **Ask right where you are.** Select something and press **Ask** or `/`: a small field opens beside it, in place of the toolbar. The answer shows there too, with Stop, Undo and a way to the whole thread. The chat at the side stays closed until you open it. **Make it real** and **Split up** answer there as well.
+- **Ask about an arrow.** An arrow selected on its own now goes along with your message.
+- The toolbar of a selection keeps clear of the tools at the left, the tabs of versions and, on a phone, the address bar.
+- **Agents can read what is said in a video.** Put a Vimeo video on the canvas, or paste its link in the chat, and ask for a map, a summary or notes. It works from the captions, with times. For your own video or sound, drop an `.srt` or `.vtt` file with the same name on the canvas. YouTube does not allow this. There, press **Show transcript**, copy the words and paste them.
+- **A new small map.** Sections have their color and name, pictures show as themselves, and the box of what you see never runs out of it. Drag the box, scroll over the map to zoom, or click a part to go there. It shows where agents work and what they just changed. Make it larger or put it away, and it stays that way. `M` now shows the same map above the list of places, also on a phone.
+- **Links in the chat look like what they lead to**: a video with its picture and title, a GitHub repo, a post, a document, a canvas. Paste one on its own and it becomes a card, so the box stays free for your words.
+- **Screenshots in the chat** are shown whole instead of cut. Click one to see it large, before or after you send it.
+- On a phone, **Send** no longer hangs out of the chat bar while you type.
+- **Getting around is new.** The mouse wheel zooms where you point, and holding the right button moves the canvas. A right click still opens the menu. A touchpad moves with two fingers and zooms with a pinch, as before. Prefer the old way? Press Ctrl K and search for "scrolling".
+- **Pens and drawing tablets**: the side button moves the canvas, the other end rubs out, Ctrl + Space and drag zooms. On a screen you draw on, fingers move the canvas and your resting hand no longer zooms.
+- Moving stops sooner after you let go, and zooming no longer jumps when the browser itself is zoomed. Zooming over a page in use zooms the canvas, not the whole app.
+- **The middle mouse button only moves the canvas.** On Linux it also pasted the words you had marked last, as a new note.
+- **Rename a canvas by clicking its name** at the top left. Type, then press Enter or click elsewhere. Esc leaves it as it was.
+- **The cursors of agents move like a hand.** They speed up, slow down and pass from one thing to the next without jumping. What an agent makes shows up as its cursor gets there, and what it moves comes along with it. In a frame that is being written, the cursor is at the last words.
+- **You see at a glance what an agent does.** A full name means it changes something, a light one that it only reads or thinks. Names keep clear of each other and of the edge.
+
 ## 0.12.1, 2 January 2027
 
 - **Send works right after Stop.** Pressed while the agent was still stopping, it did nothing and your waiting message stayed on hold.

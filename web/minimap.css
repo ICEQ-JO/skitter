@@ -1,0 +1,68 @@
+.minimap { position: absolute; right: 12px; bottom: 66px; z-index: 4; transition: opacity 0.24s, visibility 0.24s; }
+.minimap.resting { opacity: 0.9; }
+.minimap:is(:hover, :has(:focus-visible), .dragging) { opacity: 1; }
+/* All of the canvas is in view, so there is nothing to find. It stays while it is in use. */
+.minimap.away:not(:hover, :has(:focus-visible), .dragging) { opacity: 0; visibility: hidden; }
+.minimap-back { position: absolute; right: 64px; bottom: 12px; width: 44px !important; height: 44px; background: var(--panel); box-shadow: var(--float); border-radius: var(--r); color: var(--soft); z-index: 5; }
+.minimap-back::after { left: auto !important; right: 0; translate: 0 !important; }
+
+.mm-pad { position: relative; overflow: hidden; border-radius: var(--r); background: var(--panel); box-shadow: var(--float); cursor: pointer; touch-action: none; user-select: none; contain: strict; }
+.dragging .mm-pad { cursor: grabbing; }
+.mm-world, .mm-life { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
+.mm-life { pointer-events: none; }
+.mm-world svg { display: block; overflow: visible; }
+.easing :is(.mm-world, .mm-life, .mm-view) { transition: transform 0.24s var(--out), width 0.24s var(--out), height 0.24s var(--out); }
+
+/* ---------- the strip that comes up with the pointer ---------- */
+.mm-head { position: absolute; left: 0; right: 0; bottom: 100%; display: flex; align-items: center; height: 30px; padding-left: 9px; background: var(--panel); border-radius: var(--r) var(--r) 0 0; box-shadow: var(--float); clip-path: inset(-8px -8px 0); font-size: 12px; color: var(--soft); opacity: 0; visibility: hidden; transition: opacity 0.16s, visibility 0.16s; }
+.minimap:is(:hover, :has(:focus-visible)) .mm-head { opacity: 1; visibility: visible; }
+.minimap:is(:hover, :has(:focus-visible)):not(.aside) .mm-pad { border-radius: 0 0 var(--r) var(--r); }
+.mm-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-head .icon { width: 28px; min-height: 28px; }
+.mm-head svg { width: 14px; height: 14px; }
+@media (hover: none) and (pointer: coarse) {
+  .minimap:not(.away) .mm-head { opacity: 1; visibility: visible; height: 44px; }
+  .mm-head .icon { width: 44px; min-height: 44px; }
+}
+
+/* ---------- things ---------- */
+.mm-section { fill: color-mix(in oklab, var(--c) 13%, var(--panel)); stroke: color-mix(in oklab, var(--c) 62%, var(--panel)); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.mm-box { fill: color-mix(in oklab, var(--c) 10%, var(--panel)); stroke: color-mix(in oklab, var(--c) 58%, var(--panel)); stroke-width: 0.8; vector-effect: non-scaling-stroke; }
+.mm-tiny { fill: color-mix(in oklab, var(--c) 32%, var(--panel)); stroke: none; }
+.mm-full { fill: color-mix(in oklab, var(--c) 62%, var(--panel)); stroke: none; }
+.mm-note { fill: color-mix(in oklab, var(--c) 58%, var(--panel)); }
+.mm-sheet, .mm-page { fill: color-mix(in oklab, var(--ink) 9%, var(--panel)); stroke: color-mix(in oklab, var(--ink) 32%, var(--panel)); stroke-width: 0.75; vector-effect: non-scaling-stroke; }
+.mm-picture { fill: color-mix(in oklab, var(--c-teal) 45%, var(--panel)); }
+.mm-play { fill: #fff; stroke: #0008; stroke-width: 0.6; }
+.mm-text { fill: color-mix(in oklab, var(--c) 52%, var(--panel)); }
+.mm-ink { fill: none; stroke: var(--c); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.mm-lines { fill: none; stroke: color-mix(in oklab, var(--soft) 60%, var(--panel)); stroke-width: 0.8; vector-effect: non-scaling-stroke; }
+.mm-bar { position: absolute; height: 2px; border-radius: 1px; background: color-mix(in oklab, var(--ink) 70%, var(--panel)); }
+.mm-name { position: absolute; height: 13px; font: 500 10px/13px 'Onest Variable', sans-serif; white-space: nowrap; color: var(--ink); pointer-events: none; text-shadow: 0 0 2px var(--panel), 0 0 2px var(--panel), 0 0 3px var(--panel); }
+.mm-big { font-weight: 650; font-size: 11px; }
+
+/* ---------- you, the agents, and what is new ---------- */
+.mm-view { position: absolute; left: 0; top: 0; border: 1.5px solid var(--hot); border-radius: 3px; cursor: grab; will-change: transform; box-shadow: 0 0 0 600px color-mix(in oklab, var(--panel) 24%, transparent); }
+.dragging .mm-view { cursor: grabbing; }
+.mm-life > i { position: absolute; border-radius: 2px; }
+.mm-on { box-shadow: 0 0 0 1.5px var(--hot); }
+.mm-hit { background: color-mix(in oklab, var(--hot) 55%, transparent); box-shadow: 0 0 0 1px var(--hot); }
+.mm-point { box-shadow: 0 0 0 1.5px var(--ink); background: color-mix(in oklab, var(--ink) 10%, transparent); }
+.mm-new { background: color-mix(in oklab, var(--c-green) 50%, transparent); box-shadow: 0 0 0 1px var(--c-green); animation: mm-new 12s ease-in both; }
+@keyframes mm-new { 60% { opacity: 1; } to { opacity: 0; } }
+.mm-mate { position: absolute; width: 0; height: 0; transition: left 0.3s var(--out), top 0.3s var(--out); }
+.mm-mate::before { content: ''; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px var(--panel); }
+.mm-mate b { position: absolute; left: 6px; top: -7px; padding: 0 4px; border-radius: 3px; background: var(--c); color: light-dark(#fff, #111); font: 600 9.5px/14px 'Onest Variable', sans-serif; white-space: nowrap; }
+.mm-flip b { left: auto; right: 6px; }
+.mm-busy::after { content: ''; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--c); animation: mm-busy 2.4s var(--out) infinite; }
+@keyframes mm-busy { to { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .mm-new, .mm-busy::after { animation: none; }
+  .minimap, .mm-head, .mm-mate, .easing :is(.mm-world, .mm-life, .mm-view) { transition: none; }
+}
+
+/* ---------- above the list of places ---------- */
+.minimap.aside { position: relative; inset: auto; flex: none; overflow: visible; padding: 0; margin: 4px 8px 6px; opacity: 1; z-index: auto; }
+.aside .mm-pad { background: var(--canvas); --panel: var(--canvas); box-shadow: 0 0 0 1px var(--line); }
+.mm-said { position: absolute; left: 4px; bottom: 4px; max-width: calc(100% - 8px); padding: 1px 6px; border-radius: 3px; background: var(--ink); color: var(--canvas); font-size: 11.5px; line-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.map .dye { flex: none; width: 9px; height: 9px; border-radius: 2px; border: 1px solid var(--c); background: color-mix(in oklab, var(--c) 35%, transparent); }

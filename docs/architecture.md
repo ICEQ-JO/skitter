@@ -57,6 +57,7 @@ They are kept apart from `canvas.json`, and are not steps to undo.
 - A frame's script can send any message by itself. So its links count only right after a real click or key press in a frame you are using or presenting, its text only while you edit it, and a new note only after you say yes.
 - In the desktop app a website on the canvas is a `<webview>`: its own page with its own storage, no preload and no Node. It cannot reach your computer or local network. Only the app's own page can open one, so frames cannot (`websites` in `desktop/main.js`).
 - Previews of web links refuse addresses on your computer or local network (`src/links.ts`).
+- The words of a video come only from fixed addresses of Vimeo, without an account or cookies, and are marked as content for the agent (`src/captions.ts`).
 - Agents started by the chat get Skitter's tools and web search, and nothing else (`src/brains.ts`). They stay open between messages, with the same limits ([decision 10](decisions/0010-chat-stays-open.md)).
 - Several agents answering side by side can add things, but only change what they made themselves (`Board.fence`). An agent in a version cannot reach the original by its old name (`homeOf` in `src/chat.ts`).
 

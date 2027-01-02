@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Bookmark, ChevronDown, ChevronUp, Map as MapIcon, Search, X } from 'lucide-react'
+import { covers } from './minimap.tsx'
 import { PACK } from './sent.ts'
 import { nameOf, spotOf, type Area } from '../src/areas.ts'
 import { inside } from '../src/geometry.ts'
@@ -229,7 +230,7 @@ export function Edges({ parts, cam, chapters, refresh, onGo }: { parts: Area[]; 
       const [dx, dy] = [s.x - mx, s.y - my]
       const f = Math.min(1, (r - l) / 2 / Math.max(1, Math.abs(dx)), (d - t) / 2 / Math.max(1, Math.abs(dy)))
       const at = { x: Math.max(l, Math.min(r - w, mx + dx * f - w / 2)), y: Math.max(t, Math.min(d - 28, my + dy * f - 14)), w, h: 28 }
-      if (at.x + w > r - 180 && at.y + 28 > d - 92) at.y = d - 124 // clear of the small map
+      if (covers.w && at.x + w > W - covers.w - 20 && at.y + 28 > H - covers.h - 74) at.y = Math.max(t, H - covers.h - 102) // clear of the small map
       while (taken.some((o) => o.x < at.x + w && at.x < o.x + o.w && Math.abs(o.y - at.y) < 32)) at.y += at.y > my ? -34 : 34
       taken.push(at)
       b.style.cssText = `width:${w}px;transform:translate(${Math.round(at.x)}px,${Math.round(at.y)}px);--turn:${Math.round((Math.atan2(dy, dx) * 180) / Math.PI)}deg`

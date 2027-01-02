@@ -1,5 +1,5 @@
 import { inside, type Rect } from './geometry.ts'
-import { loose, type Item, type Mini } from './types.ts'
+import { loose, type Arrow, type Item, type Mini } from './types.ts'
 import { WIKI, linkName } from './wiki.ts'
 
 /** A named part of a canvas: a big heading and everything gathered under it, or a slide and what stands beside it. */
@@ -14,6 +14,8 @@ const split = (list: Item[]) => ({ sections: list.filter((i) => i.type === 'sect
 // A link drawn as a card is a thing on the canvas, not the name of a part.
 export const heading = (i: Item) => i.type === 'text' && !i.card && (i.size ?? 52) >= 36 && !!i.text?.trim()
 export const nameOf = (i: Item) => (i.md ? linkName(i) : i.title || (i.type === 'table' ? undefined : i.text)?.split('\n')[0].replace(WIKI, (_, t, l) => l ?? t) || i.id).trim()
+/** An arrow by its two ends, for people. */
+export const endsOf = (a: Arrow, items: Item[]) => [a.from, a.to].map((e) => { const i = typeof e === 'string' && items.find((i) => i.id === e); return i ? nameOf(i).slice(0, 24).trim() : 'a spot' }).join(' > ')
 
 /** Enough of an item to draw it small. */
 export const mini = (i: Item): Mini => ({ t: i.type, x: i.x, y: i.y, w: i.w, h: i.h, ...(i.color && { c: i.color }), ...(i.fill && { f: i.fill }), ...(i.type === 'html' && { id: i.id }), ...(i.type === 'youtube' && i.src && { v: i.src.match(/embed\/([\w-]{6,20})/)?.[1] }), ...((i.type === 'image' || i.type === 'video') && i.src && { src: i.src }), ...(i.type === 'web' && (i.meta?.snap || /^https:/.test(i.meta?.image ?? '')) && { p: i.meta!.snap ?? i.meta!.image }), ...(i.type !== 'ink' && i.type !== 'html' && { s: nameOf(i).slice(0, 60) }) })

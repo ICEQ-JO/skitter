@@ -239,6 +239,8 @@ svg{filter:grayscale(1)}`
   // What someone plays with, or can hear, is left alone.
   let beat = 0
   for (const type of ['pointerdown', 'keydown', 'input', 'wheel']) addEventListener(type, (e) => e.isTrusted && Date.now() - beat > 5000 && ((beat = Date.now()), send('used')), { capture: true, passive: true })
+  // Zooming belongs to the canvas, unless the frame wants it itself.
+  addEventListener('wheel', (e) => { if ((e.ctrlKey || e.metaKey) && !e.defaultPrevented) e.preventDefault(), send('roll', { y: e.deltaY, w: e.wheelDeltaY, mode: e.deltaMode, px: e.clientX, py: e.clientY }) }, { passive: false })
   const sound = () => send('loud', { on: [...document.querySelectorAll('video, audio')].some((m) => !m.paused && !m.muted) })
   for (const type of ['play', 'pause', 'ended', 'volumechange']) addEventListener(type, sound, true)
   for (const k of ['AudioContext', 'webkitAudioContext']) if (window[k]) window[k] = class extends window[k] { constructor(...a) { super(...a), send('loud', { on: true }) } }

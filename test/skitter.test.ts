@@ -20,7 +20,8 @@ import { idOf, SLUG, slug } from '../src/names.ts'
 import { cropped, room, sharp } from '../src/crop.ts'
 import { inside, route, spread, wide } from '../src/geometry.ts'
 import type { Item, ItemType, Op } from '../src/types.ts'
-import { article, fetchPublic, recognise } from '../src/links.ts'
+import { cardOf, lone as loneLink, pieces } from '../src/linkcard.ts'
+import { article, fetchPublic, look, recognise } from '../src/links.ts'
 import { arriving, carried, clean, fill, targets, tellValues } from '../src/live.ts'
 import { agentOf, arrowName, Oops, replaceText, Store } from '../src/store.ts'
 import { linksIn, lone } from '../src/wiki.ts'
@@ -32,6 +33,24 @@ import { guide } from '../src/guide.ts'
 
 const board = () => new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'skitter-test-'))).get('demo', 'main', true)
 
+test('says what a link leads to from its address alone', () => {
+  const says = (u: string) => { const c = cardOf(u, 'http://localhost:4747'); return `${c.kind}: ${c.name}, ${c.site}` }
+  assert.equal(says('https://github.com/ICEQ-JO/skitter'), 'code: ICEQ-JO/skitter, GitHub')
+  assert.equal(says('https://github.com/ICEQ-JO/skitter/pull/107'), 'code: skitter #107, GitHub pull request')
+  assert.equal(says('https://github.com/a/b/blob/main/src/store.ts#L3'), 'code: store.ts, a/b')
+  assert.equal(says('http://localhost:4747/#my-work/road-map'), 'canvas: road map, Canvas')
+  assert.equal(says('https://www.reddit.com/r/design/comments/1/good_cursors/'), 'post: Good cursors, r/design')
+  assert.equal(says('https://example.com/a%20b.png'), 'picture: a b.png, example.com')
+  assert.equal(says('https://example.com/%E0%A4%A'), 'page: example.com/%E0%A4%A, example.com')
+  assert.equal(cardOf('https://youtu.be/dQw4w9WgXcQ?si=x').thumb, 'https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg')
+  assert.deepEqual(pieces('see https://a.com/b_(c), or (https://d.com).').map((p) => p.text), ['see ', 'https://a.com/b_(c)', ', or (', 'https://d.com', ').'])
+  assert.equal(loneLink(' https://a.com/b\n'), 'https://a.com/b')
+  assert.equal(loneLink('see https://a.com'), undefined)
+  assert.deepEqual(pieces('http:// and https://'), [{ text: 'http:// and https://' }])
+})
+test('looks at no address on this computer or the local network', async () => {
+  for (const u of ['http://127.0.0.1:1/', 'http://localhost:1/', 'http://192.168.1.1/', 'file:///etc/passwd', 'no link']) assert.equal((await look(u)).title, undefined)
+})
 test('malformed addresses go home and valid escaped addresses still open their canvas', () => {
   for (const hash of ['', '#project', '#50%/x', '#demo/%E0%A4%A', '#demo/main/%'])
     assert.equal(parseHash(hash), null)
@@ -619,14 +638,16 @@ test('links read backwards come with their sentence, and plain mentions can be l
 
 test('a mouse wheel is told from a touchpad', () => {
   const is = teller()
-  const turn = (t: number, y: number, wheel: number, x = 0) => is({ timeStamp: t, deltaX: x, deltaY: y, deltaMode: 0, wheelDeltaX: x * -1.2, wheelDeltaY: wheel })
-  assert.equal(turn(0, 100, -120), true)
-  assert.equal(turn(50, 200, -240), true)
-  assert.equal(turn(1000, 4, -12), false)
-  assert.equal(turn(1016, 40, -120), false) // a swipe passing through a whole notch
-  assert.equal(turn(3000, 3, -9, 2), false)
-  assert.equal(turn(4000, 7, -120), false) // too short for a notch
-  assert.equal(is({ timeStamp: 9000, deltaX: 0, deltaY: 3, deltaMode: 1 }), true)
+  const turn = (t: number, y: number, wheel: number, x = 0, dpr = 1) => is({ timeStamp: t, deltaX: x, deltaY: y, deltaMode: 0, wheelDeltaX: x * -1.2, wheelDeltaY: wheel }, dpr)
+  assert.equal(turn(0, 100, -120), 1)
+  assert.equal(turn(50, 200, -240), 2)
+  assert.equal(turn(1000, 4, -12), 0)
+  assert.equal(turn(1016, 100, -120), 0) // a swipe passing through a whole notch
+  assert.equal(turn(3000, 3, -9, 2), 0)
+  assert.equal(turn(4000, 4, -120), 1) // a slow notch on a Mac
+  assert.equal(turn(5000, 40, -120), 0) // a touchpad on a Mac
+  assert.equal(turn(6000, 80, -96, 0, 1.25), 1) // the page itself is zoomed
+  assert.equal(is({ timeStamp: 9000, deltaX: 0, deltaY: 3, deltaMode: 1 }), 1)
 })
 
 test('the reader keeps the words and drops the rest', () => {

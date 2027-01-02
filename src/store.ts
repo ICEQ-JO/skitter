@@ -510,8 +510,9 @@ export class Board {
     this.shade(before, by === 'agent' ? agentOf.getStore() : undefined)
     this.weigh(before, by === 'agent' ? this.careful.get(agentOf.getStore() ?? '') : undefined)
     this.save()
-    this.push(by, changes.map((c) => c.id))
+    // The cursor first: the page then knows when it is where, and shows what is new as it gets there.
     if (by === 'agent') cursors.made(this, agentOf.getStore(), before.doc, changes.map((c) => c.id))
+    this.push(by, changes.map((c) => c.id))
     if (by === 'user') for (const w of this.waiters) w()
   }
 

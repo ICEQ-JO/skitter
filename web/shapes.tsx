@@ -90,7 +90,7 @@ function tip(kind: Tip, p: { x: number; y: number }, angle: number, clean: boole
   return clean ? <path className="tip" d={`M${p.x} ${p.y}L${at(0.42, size)}L${at(-0.42, size)}Z`} /> : <path className="barb" d={`M${at(0.5, size * 1.1)}L${p.x} ${p.y}L${at(-0.46, size * 1.14)}`} />
 }
 
-type ArrowProps = { a: Arrow; r: Route; on?: boolean; flash?: boolean; editing?: boolean; fade?: boolean; born?: number; carries?: string; flowing?: boolean; beat?: string; at?: number; onLabel?: (typed: string | null, was: string) => void }
+type ArrowProps = { a: Arrow; r: Route; on?: boolean; flash?: string | false; editing?: boolean; fade?: boolean; born?: number; carries?: string; flowing?: boolean; beat?: string; at?: number; onLabel?: (typed: string | null, was: string) => void }
 export const ArrowView = memo(function ArrowView({ a, r, on, flash, fade, born = -1, carries, flowing, beat = '', at = 0 }: ArrowProps) {
   const sw = WEIGHT[a.weight ?? 1]
   const size = 11 + sw * 2.4
@@ -101,7 +101,7 @@ export const ArrowView = memo(function ArrowView({ a, r, on, flash, fade, born =
     return gen.toPaths(gen.path(r.d, { roughness: 0.7, bowing: 0.6, seed, preserveVertices: true, disableMultiStroke: true })).map((p) => p.d)
   }, [r.d, a.clean, seed])
   return (
-    <g className={`arrow ${on ? 'on' : ''} ${flash ? 'flash' : ''} ${fade ? 'rubbed' : ''} ${born >= 0 ? 'born' : ''} ${flowing && carries ? 'flowing' : ''} ${beat}`} data-id={a.id} style={{ '--c': `var(--c-${a.color || 'ink'})`, '--n': beat ? at : Math.max(0, born) } as React.CSSProperties}>
+    <g className={`arrow ${on ? 'on' : ''} ${flash ? `flash by-${flash}` : ''} ${fade ? 'rubbed' : ''} ${born >= 0 ? 'born' : ''} ${flowing && carries ? 'flowing' : ''} ${beat}`} data-id={a.id} style={{ '--c': `var(--c-${a.color || 'ink'})`, '--n': beat ? at : Math.max(0, born) } as React.CSSProperties}>
       <path className="hit" d={r.d} />
       {beat === 'fresh' && <Reveal a={a} r={r} />}
       <g mask={beat === 'fresh' ? `url(#way-${a.id})` : undefined}>{d.map((p, n) => <path key={n} className="line" d={p} strokeWidth={sw} strokeDasharray={DASH[a.dash ?? 'solid']} />)}</g>
