@@ -142,9 +142,14 @@ describe('asking at the selection', () => {
     await page.keyboard.type('draw pear')
     await press('Shift Enter')
     await page.keyboard.type('please')
+    // On a busy computer the answer can be there before one looks.
+    await page.evaluate(() => {
+      const see = () => document.querySelector('.asked.works') && ((window as { worked?: boolean }).worked = true)
+      new MutationObserver(see).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] })
+    })
     await press('Enter')
     await gone('.ask-here')
-    await page.waitForSelector('.asked.works')
+    await page.waitForFunction(() => (window as { worked?: boolean }).worked)
     await shot('light-3-working')
     assert.equal(await page.$('.dock'), null, 'the chat opened by itself')
     await says('.asked.done p', /^Drew pear\.$/)

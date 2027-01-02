@@ -7,11 +7,13 @@ export type Wheel = 'auto' | 'zoom' | 'move'
 export const wheelDoes = (): Wheel => (['zoom', 'move'] as const).find((w) => w === localStorage.getItem(KEY)) ?? 'auto'
 export const setWheelDoes = (to: Wheel) => localStorage.setItem(KEY, to)
 
-type Turn = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'timeStamp'> & { wheelDeltaX?: number; wheelDeltaY?: number }
+type Turn = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'timeStamp'> & { wheelDeltaX?: number; wheelDeltaY?: number; ctrlKey?: boolean }
 
 /** Whole notches of a wheel, or 0. Zooming the page in the browser makes them smaller: dpr puts that right. */
 function notches(e: Turn, dpr: number) {
   if (e.deltaMode === 1) return Math.max(1, Math.round(Math.abs(e.deltaY || e.deltaX) / 3))
+  // Chrome sends a pinch as Ctrl and a wheel, and says a whole notch for every small bit of it.
+  if (e.ctrlKey && Math.abs(e.deltaY) < 30) return 0
   const [x, y] = [Math.abs(e.wheelDeltaX ?? 0), Math.abs(e.wheelDeltaY ?? 0)]
   const w = x || y
   if (!w || (x && y)) return 0

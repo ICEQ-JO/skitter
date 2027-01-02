@@ -648,6 +648,9 @@ test('a mouse wheel is told from a touchpad', () => {
   assert.equal(turn(5000, 40, -120), 0) // a touchpad on a Mac
   assert.equal(turn(6000, 80, -96, 0, 1.25), 1) // the page itself is zoomed
   assert.equal(is({ timeStamp: 9000, deltaX: 0, deltaY: 3, deltaMode: 1 }), 1)
+  const held = (t: number, y: number) => is({ timeStamp: t, deltaX: 0, deltaY: y, deltaMode: 0, wheelDeltaX: 0, wheelDeltaY: -120, ctrlKey: true })
+  assert.equal(held(11000, 2.5), 0) // a pinch: Chrome says a whole notch for each small bit
+  assert.equal(held(12000, 100), 1)
 })
 
 test('the reader keeps the words and drops the rest', () => {
