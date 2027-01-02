@@ -34,7 +34,7 @@ export function choose(b: Brain, model?: Model | null, effort?: Effort | null) {
 /** Whether changes to things that are there already wait for a yes. */
 export const careful = () => localStorage.getItem('skitter-careful') === '1'
 export const setCareful = (v: boolean) => (v ? localStorage.setItem('skitter-careful', '1') : localStorage.removeItem('skitter-careful'), changed())
-const useCareful = () => useSyncExternalStore((f) => (heard.add(f), () => void heard.delete(f)), careful)
+export const useCareful = () => useSyncExternalStore((f) => (heard.add(f), () => void heard.delete(f)), careful)
 /** In sight as long as it is on. */
 export function Careful() {
   return useCareful() && <button type="button" className="icon" title="Changes to your things wait for your yes. Click to turn this off" aria-label="Ask before changing my things" aria-pressed onClick={() => setCareful(false)}><ShieldCheck /></button>
@@ -62,11 +62,17 @@ export const byline = (b?: Brain, model?: string) => (b ? `${SHORT[b]}${model ? 
 
 const lists = new Map<Brain, Model[]>()
 
+/** A model by the name people know. The button is small, so the maker is left out. */
+const plain = (b: Brain, id?: string, name = '') => {
+  const known = lists.get(b)?.find((m) => m.id === id)?.name ?? (modelOf(b)?.id === id ? modelOf(b)!.name : undefined)
+  const words = (known ?? name.replace(/-\d{8}$/, '').replace(/^claude-/, '').replace(/-(?=\d)/g, ' ').replace(/(\d) (?=\d)/g, '$1.').replace(/-/g, ' ')).replace(/^Claude /, '')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 export function BrainPicker({ chat }: { chat?: Chat }) {
   useSyncExternalStore((f) => (heard.add(f), () => void heard.delete(f)), () => `${current()} ${modelOf(current())?.id} ${effortOf(current())} ${all.length}`)
   const { brain: now, model, name, effort } = pickFor(chat)
   const [open, setOpen] = useState(false)
-  const asks = useCareful()
   const [tab, setTab] = useState<Brain | undefined>(now)
   const [q, setQ] = useState('')
   const [got, setGot] = useState<{ brain: Brain; models: Model[]; error?: string } | null>(null)
@@ -129,7 +135,7 @@ export function BrainPicker({ chat }: { chat?: Chat }) {
   const row = (m: Model | null) => <button type="button" role="option" key={m?.id ?? ''} aria-selected={on(m?.id)} title={m?.id ?? usual?.id} disabled={(m ?? usual)?.off} onClick={() => pick(m)}><span>{m?.name ?? 'Default'}{!m && <small>{usual?.name ?? `What ${SHORT[tab!]} normally uses`}</small>}</span>{m?.free && !m.off && <small>Free</small>}{on(m?.id) && <Check />}</button>
   return (
     <div className="brain" ref={box} onKeyDown={(e) => { if (e.key === 'Escape' && open) e.stopPropagation(), e.preventDefault(), setOpen(false), back(); if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault(), first && pick(first) }}>
-      <button type="button" className="brain-now" aria-haspopup="dialog" aria-expanded={open} aria-label={`Agent: ${SHORT[now]}, model: ${name ?? 'default'}${effort ? `, thinking: ${HARD[effort]}` : ''}`} title="Choose the agent, model and how hard it thinks" onClick={() => (setTab(now), setQ(''), setOpen(!open))}><b>{SHORT[now]}</b><span>{name ?? 'Default'}{effort && `, ${HARD[effort].toLowerCase()}`}</span><ChevronDown /></button>
+      <button type="button" className="brain-now" aria-haspopup="dialog" aria-expanded={open} aria-label={`Agent: ${SHORT[now]}, model: ${name ?? 'default'}${effort ? `, thinking: ${HARD[effort]}` : ''}`} title="Choose the agent, model and how hard it thinks" onClick={() => (setTab(now), setQ(''), setOpen(!open))}><b>{name ? plain(now, model, name) : SHORT[now]}</b>{effort && <span>{HARD[effort]}</span>}<ChevronDown /></button>
       {open && (
         <div className="popover brain-pop" popover="manual" ref={pop} role="dialog" aria-label="Agent and model">
           <div className="tabs" role="tablist">{all.map((b) => <button type="button" role="tab" key={b.id} aria-selected={tab === b.id} className={b.here ? '' : 'away'} onClick={() => (setTab(b.id), setQ(''))}>{SHORT[b.id]}</button>)}</div>
@@ -153,7 +159,6 @@ export function BrainPicker({ chat }: { chat?: Chat }) {
               <div>{[null, ...EFFORTS].map((e) => <button type="button" role="radio" key={e ?? ''} aria-checked={(effort ?? null) === e} onClick={() => think(e)}>{e ? HARD[e] : 'Default'}</button>)}</div>
             </div>
           )}
-          <button type="button" role="switch" className="careful" aria-checked={asks} onClick={() => setCareful(!asks)}><span>Ask before changing my things<small>Changes show as suggestions, to keep or reject</small></span><i /></button>
         </div>
       )}
     </div>

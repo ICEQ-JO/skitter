@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { Undo2 } from 'lucide-react'
 import type { Doc, Item, Msg, State, Way } from '../../src/types.ts'
 import { mini } from '../../src/areas.ts'
-import { bounds } from '../camera.ts'
+import { bounds, type Rect } from '../camera.ts'
 import { Thumb } from '../thumb.tsx'
 import { readable, type Act } from './message.tsx'
 import { looking, lookAt, useStore } from './store.ts'
@@ -12,8 +12,11 @@ const nameOf = (w: Way, n: number) => w.name ?? `Number ${n + 1}`
 const drawing = (doc: Doc, w: Way): Item[] => doc.items.filter((i) => w.ids.includes(i.id))
 const COUNT = ['no', 'one', 'two', 'three']
 
-function Small({ way, state }: { way: Way; state: State }) {
-  const items = drawing(state.doc, way)
+/** The start of something long and thin says more than all of it, too small to see. */
+const start = (r: Rect): Rect => ({ ...r, w: Math.min(r.w, Math.max(r.h * 2.4, 420)), h: Math.min(r.h, Math.max(r.w, 420)) })
+
+/** Some things of the canvas, small. near: no need to see every one of them. */
+export function Small({ items, state, near }: { items: Item[]; near?: boolean; state: Pick<State, 'doc' | 'project' | 'canvas'> }) {
   const c = useMemo(() => {
     const mid = new Map(items.map((i) => [i.id, [i.x + i.w / 2, i.y + i.h / 2]]))
     return {
@@ -21,7 +24,8 @@ function Small({ way, state }: { way: Way; state: State }) {
       lines: state.doc.arrows.flatMap((a) => (mid.has(a.from as string) && mid.has(a.to as string) ? [[...mid.get(a.from as string)!, ...mid.get(a.to as string)!].map(Math.round)] : [])),
     }
   }, [items.map((i) => `${i.id}${i.x},${i.y},${i.w},${i.h}`).join()])
-  return items.length ? <Thumb c={c} few={1} spot={bounds(c.mini) ?? undefined} /> : <span className="thumb" />
+  const all = bounds(c.mini)
+  return items.length ? <Thumb c={c} few={1} spot={all ? (near ? start(all) : all) : undefined} /> : <span className="thumb" />
 }
 
 export function Ways({ m, act, state }: { m: Msg; act: Act; state: State }) {
@@ -40,7 +44,7 @@ export function Ways({ m, act, state }: { m: Msg; act: Act; state: State }) {
         {ways.map((w, n) => (
           <li key={w.chat} className={looking.way === w.chat ? 'on' : ''}>
             <button type="button" className="see" disabled={!w.ids.length} aria-label={`Look at ${nameOf(w, n)}`} onClick={() => (lookAt(w.chat), act.see(w.ids))}>
-              <Small way={w} state={state} />
+              <Small items={drawing(state.doc, w)} state={state} />
               <span><b dir="auto">{nameOf(w, n)}</b><small>{w.busy ? w.status ?? 'Starting' : w.error ? readable(w.error) : w.ids.length ? '' : 'Drew nothing'}</small></span>
               {w.busy && <i className="live" />}
             </button>

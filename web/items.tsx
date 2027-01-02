@@ -18,7 +18,7 @@ import { NoteText } from './note-md.tsx'
 import { LinkCard } from './wl.tsx'
 import { useShown, Window } from './window.tsx'
 import { Held, Inside } from './dive.tsx'
-
+import { pen } from './cursors.tsx'
 
 /** Loads the new version behind the old one, so edits never flash white. While someone types in it, the old one stays. */
 function Frame({ item, where, v, held, away }: { item: Item; where: Where; v: string; held: boolean; away?: string }) {
@@ -41,14 +41,18 @@ function Frame({ item, where, v, held, away }: { item: Item; where: Where; v: st
 }
 
 /** A frame while an agent writes it. The page inside swaps in what there is so far. */
-export function Sketch({ item, html, code, where: { project, canvas } }: { item: Item; html: string; code: boolean; where: Where }) {
+export function Sketch({ item, html, code, by, where: { project, canvas } }: { item: Item; html: string; code: boolean; by: string; where: Where }) {
   const ref = useRef<HTMLIFrameElement>(null)
   const [on, setOn] = useState(false)
   useEffect(() => {
-    const hear = (e: MessageEvent) => e.source === ref.current?.contentWindow && e.data?.sk === 'draft' && setOn(true)
+    const hear = (e: MessageEvent) => {
+      if (e.source !== ref.current?.contentWindow) return
+      if (e.data?.sk === 'draft') setOn(true)
+      if (e.data?.sk === 'pen' && Number.isFinite(e.data.x) && Number.isFinite(e.data.y)) pen(by, item, e.data.x, e.data.y)
+    }
     addEventListener('message', hear)
     return () => removeEventListener('message', hear)
-  }, [])
+  }, [by, item])
   useEffect(() => void (on && ref.current?.contentWindow?.postMessage({ draft: html }, '*')), [on, html])
   return (
     <div className={`item is-html sketch ${html ? '' : 'blank'} ${code ? 'code' : ''}`} style={{ left: item.x, top: item.y, width: item.w, height: item.h }}>

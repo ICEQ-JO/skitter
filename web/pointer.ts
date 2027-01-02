@@ -34,11 +34,16 @@ export function usePointer(cam: Camera, stage: RefObject<HTMLDivElement | null>,
   const space = useRef(false)
   const fingers = useRef(new Map<number, P>())
   const pinched = useRef(false)
+  const pen = useRef({ seen: false, down: false })
 
   /** Follow a press until it ends. click runs when it never moved. */
   const follow = (e: React.PointerEvent, g: Drag, click: () => void) => {
     const start = { x: e.clientX, y: e.clientY }
+    const kind = e.pointerType
+    // A hand that rests on the screen while the pen draws is not a finger.
+    if (kind === 'pen') (pen.current = { seen: true, down: true }), fingers.current.clear()
     fingers.current.set(e.pointerId, start)
+    const slack = e.button === 2 || kind === 'pen' ? 5 : kind === 'touch' ? 6 : 3
     pinched.current = fingers.current.size > 1
     const el = stage.current!
     el.setPointerCapture(e.pointerId)
@@ -56,7 +61,7 @@ export function usePointer(cam: Camera, stage: RefObject<HTMLDivElement | null>,
         cam.pan((now.x - was.x) / 2, (now.y - was.y) / 2)
         cam.zoomAt((now.x + other.x) / 2, (now.y + other.y) / 2, Math.hypot(now.x - other.x, now.y - other.y) / Math.max(1, Math.hypot(was.x - other.x, was.y - other.y)))
       } else if (m.pointerId === e.pointerId && !pinched.current) {
-        if (Math.hypot(now.x - start.x, now.y - start.y) > 3) moved = true
+        if (Math.hypot(now.x - start.x, now.y - start.y) > slack) moved = true
         if (moved) g.move?.(cam.toWorld(now.x, now.y), m)
       }
       fingers.current.set(m.pointerId, now)
@@ -66,9 +71,10 @@ export function usePointer(cam: Camera, stage: RefObject<HTMLDivElement | null>,
       el.removeEventListener('pointermove', onMove)
       el.removeEventListener('pointerup', onUp)
       el.removeEventListener('pointercancel', onUp)
-      fingers.current.delete(e.pointerId)
+      const dropped = !fingers.current.delete(e.pointerId)
+      if (kind === 'pen') pen.current.down = false
       touched.current = Date.now()
-      if (pinched.current || u.type === 'pointercancel') {
+      if (pinched.current || dropped || u.type === 'pointercancel') {
         g.stop?.()
         setBox(null), setStroke(null), setWire(null), setGuides([]), setMove({}), setMoveArrow({}), setRubbed([])
         if (!fingers.current.size) pinched.current = false
@@ -81,7 +87,7 @@ export function usePointer(cam: Camera, stage: RefObject<HTMLDivElement | null>,
     el.addEventListener('pointerup', onUp)
     el.addEventListener('pointercancel', onUp)
   }
-  return { move, setMove, moveArrow, setMoveArrow, guides, setGuides, box, setBox, stroke, setStroke, wire, setWire, rubbed, setRubbed, space, follow }
+  return { move, setMove, moveArrow, setMoveArrow, guides, setGuides, box, setBox, stroke, setStroke, wire, setWire, rubbed, setRubbed, space, pen, follow }
 }
 
 /** What the tools need to know about the canvas, and how they change it. */
@@ -116,10 +122,15 @@ export function drags(cam: Camera, { setMove, setMoveArrow, setGuides, setBox, s
         const [first, last] = [way.find((p) => u.timeStamp - p.t < 90), way.at(-1)]
         if (!first || !last || last.t - first.t < 8) return
         const [vx, vy] = [(last.x - first.x) / (last.t - first.t), (last.y - first.y) / (last.t - first.t)]
-        const slow = Math.min(1, 5 / Math.max(0.01, Math.hypot(vx, vy)))
-        if (Math.hypot(vx, vy) > 0.25) cam.glide({ x: vx * slow * 280, y: vy * slow * 280 }, 280)
+        const slow = Math.min(1, 3.5 / Math.max(0.01, Math.hypot(vx, vy)))
+        if (Math.hypot(vx, vy) > 0.25) cam.glide({ x: vx * slow * 180, y: vy * slow * 180 }, 180)
       },
     }
+  }
+  /** Up or to the right comes closer, around where the press began. */
+  const zoom = (from: P): Drag => {
+    let was = from
+    return { move: (_, m) => (cam.zoomAt(from.x, from.y, Math.exp((m.clientX - was.x - (m.clientY - was.y)) * 0.006)), (was = { x: m.clientX, y: m.clientY })) }
   }
   const drawBox = (w0: P): Drag => {
     let r: Rect | null = null
@@ -335,5 +346,5 @@ export function drags(cam: Camera, { setMove, setMoveArrow, setGuides, setBox, s
     up: () => setBox(null),
   })
 
-  return { pan, drawBox, drawInk, erase, drawWire, resize, slide, marquee }
+  return { pan, zoom, drawBox, drawInk, erase, drawWire, resize, slide, marquee }
 }

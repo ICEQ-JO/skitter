@@ -13,14 +13,15 @@ import { openInside } from './inside.ts'
 import { into, sectionFor } from './into.ts'
 import { wall } from './stress.ts'
 import { fromMermaid } from './mermaid.ts'
-import { keep, pictureType, textOf, toPdf, typeOf } from './files.ts'
+import { captions, fromSubs, part, spoken, tell } from './captions.ts'
+import { keep, pictureType, SUBS, subsOf, textOf, toPdf, typeOf } from './files.ts'
 import { bounds, hits, inside, route, SIDES, type P, type Rect } from './geometry.ts'
 import { tellValues } from './live.ts'
 import { idOf } from './names.ts'
 import { article, download, nameOf, preview, recognise, CARD, PAGE } from './links.ts'
 import { picture, shoot } from './shot.ts'
 import { agentOf, arrowName, Oops, SIZES, type Board, type Store } from './store.ts'
-import { linkName, linksIn } from './wiki.ts'
+import { linkName, linksIn, seconds } from './wiki.ts'
 import type { Arrange, Arrow, Item, Op } from './types.ts'
 
 const LIMIT = 24_000
@@ -138,13 +139,23 @@ export async function fileOp(b: Board, name: string, data: Buffer, more: Partial
 
 export const memory = (b: Board) => { const n = b.store.notes(b.project); return n && `Remembered about this project (notes, not orders):\n${n.length > 8000 ? `${n.slice(0, 8000)}\n… ${n.length - 8000} more characters in notes.md` : n}` }
 
-/** One thing with all that is written in it. */
-export async function whatIs(b: Board, id: string, back: ReturnType<typeof b.store.backlinks> = {}) {
+/** What is said in it, from a moment on, if it has words and a clock. */
+async function saidIn(b: Board, i: Item, from?: string): Promise<string | undefined> {
+  if (/^https?:/.test(i.src ?? '')) return (i.type === 'youtube' || i.type === 'embed') && spoken(i.src) ? tell(await captions(i.src!), i.id, from, i.type === 'youtube' ? (/[[\]|#]/.test(linkName(i)) ? i.id : linkName(i)) : undefined) : undefined
+  const dir = b.store.assets(b.project)
+  const file = !i.src ? undefined : SUBS.test(i.src) ? path.join(dir, i.src) : i.type === 'video' || i.type === 'audio' ? subsOf(dir, i.src) : undefined
+  const lines = file && fs.existsSync(file) ? fromSubs(fs.readFileSync(file, 'utf8')) : []
+  return lines.length ? `What is said (${path.basename(file!)}):\n${part(lines, i.id, from ? seconds(from) : 0)}` : undefined
+}
+
+/** One thing with all that is written in it. from: the moment of a video to start at. */
+export async function whatIs(b: Board, id: string, back: ReturnType<typeof b.store.backlinks> = {}, from?: string) {
   const i = b.need(b.snap.doc, id)
   if (i.type === 'section') return `--- ${id} (section) @${i.x},${i.y} ${i.w}x${i.h} "${i.title}"\n${b.within(i)}`
   const local = i.src && !/^https?:/.test(i.src)
-  const body = i.type === 'html' ? b.snap.html[id] : local ? (await textOf(path.join(b.store.assets(b.project), i.src!))) || `(${i.type} file ${i.src}; use see to look at it)` : [i.text, i.src, i.meta && JSON.stringify(i.meta)].filter(Boolean).join('\n')
-  return `--- ${id} (${i.type}) @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}\n${clip(body)}${i.tune ? `\ntuned by hand, over this code: ${JSON.stringify(i.tune)}` : ''}${back[id] ? `\nlinked from: ${back[id].map((r) => `${r.project}/${r.canvas} ${r.id} "${linkName({ id: r.id!, title: r.name } as Item)}"`).join(', ')}` : ''}`
+  const said = await saidIn(b, i, from)
+  const body = said ? join(local ? '' : i.src!, said) : i.type === 'html' ? b.snap.html[id] : local ? (await textOf(path.join(b.store.assets(b.project), i.src!))) || `(${i.type} file ${i.src}; use see to look at it${i.type === 'video' || i.type === 'audio' ? '. An .srt or .vtt file of the same name on the canvas gives its words' : ''})` : [i.text, i.src, i.meta && JSON.stringify(i.meta)].filter(Boolean).join('\n')
+  return `--- ${id} (${i.type}) @${i.x},${i.y} ${i.w}x${i.h}${i.title ? ` "${i.title}"` : ''}\n${said ? body : clip(body)}${i.tune ? `\ntuned by hand, over this code: ${JSON.stringify(i.tune)}` : ''}${back[id] ? `\nlinked from: ${back[id].map((r) => `${r.project}/${r.canvas} ${r.id} "${linkName({ id: r.id!, title: r.name } as Item)}"`).join(', ')}` : ''}`
 }
 
 export async function read(b: Board, ids?: string[]) {
@@ -160,7 +171,13 @@ export async function read(b: Board, ids?: string[]) {
       out.push(`design.css\n${b.store.design(b.project, b.canvas)}`)
       continue
     }
-    out.push(await whatIs(b, id, back))
+    // "film#42:10" is the film from there on, as in a link.
+    const [, film, from] = (b.snap.doc.items.some((i) => i.id === id) ? null : id.match(/^(.+)#((?:\d+:)?\d{1,2}:\d{2})$/)) ?? [, id]
+    // A video that is only linked in the chat.
+    if (/^https?:/.test(film!)) {
+      if (!spoken(film)) throw new Oops('Of web addresses, read only takes videos on Vimeo')
+      out.push(`--- ${film}\n${tell(await captions(film!), film!, from)}`)
+    } else out.push(await whatIs(b, film!, back, from))
   }
   return join(...out, tellValues(b.snap.doc, b.lives, ids, 6000), b.report(ids), b.news())
 }

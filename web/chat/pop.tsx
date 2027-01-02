@@ -2,11 +2,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { linger } from '../panels.tsx'
 
-export function Pop({ button, label, title, className = '', role = 'menu', children }: { button: ReactNode; label: string; title?: string; className?: string; role?: 'menu' | 'dialog'; children: (close: () => void) => ReactNode }) {
+export function Pop({ button, label, title, className = '', role = 'menu', wide, children }: { button: ReactNode; label: string; title?: string; className?: string; role?: 'menu' | 'dialog'; wide?: boolean; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const at = useRef<HTMLButtonElement>(null)
   const pop = useRef<HTMLDivElement>(null)
-  const close = (back = true) => linger(pop.current, () => (setOpen(false), back && at.current?.focus()))
+  // It leaves slowly. Whoever went on to write meanwhile keeps the cursor.
+  const close = (back = true) => linger(pop.current, () => {
+    const here = document.activeElement
+    if (back && (!here || here === document.body || pop.current?.contains(here))) at.current?.focus()
+    setOpen(false)
+  })
   useLayoutEffect(() => {
     if (!open) return
     const el = pop.current!
@@ -16,7 +21,8 @@ export function Pop({ button, label, title, className = '', role = 'menu', child
     el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`
     el.style.top = up ? 'auto' : `${r.bottom + 6}px`
     el.style.bottom = up ? `${innerHeight - r.top + 6}px` : 'auto'
-    el.querySelector<HTMLElement>('button')?.focus()
+    const first = el.querySelector<HTMLElement>('[aria-checked="true"]') ?? el.querySelector<HTMLElement>('button')
+    first?.focus()
   }, [open])
   useEffect(() => {
     if (!open) return
@@ -39,7 +45,7 @@ export function Pop({ button, label, title, className = '', role = 'menu', child
   return (
     <span className="pop" onKeyDown={keys}>
       <button type="button" ref={at} className={className} aria-haspopup={role} aria-expanded={open} aria-label={label} title={title ?? label} onClick={() => (open ? close(false) : setOpen(true))}>{button}</button>
-      {open && <div className="popover chat-pop" popover="manual" ref={pop} role={role} aria-label={label}>{children(() => close())}</div>}
+      {open && <div className={`popover chat-pop ${wide ? 'wide' : ''}`} popover="manual" ref={pop} role={role} aria-label={label}>{children(() => close())}</div>}
     </span>
   )
 }

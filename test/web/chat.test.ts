@@ -71,6 +71,8 @@ const write = async (text: string, keys = 'Enter') => {
   await page.keyboard.type(text)
   await press(keys)
 }
+/** How the next message is answered: '3' ways, or 'plan'. */
+const how = async (h: string) => (await click('.compose .how'), await click(`.chat-pop [data-how="${h}"]`))
 const idle = () => page.waitForSelector('.compose .stop', { hidden: true })
 const reply = '.msg.agent .md'
 
@@ -139,6 +141,28 @@ describe('the chat', () => {
     await says(reply, /^ok: <img/)
     assert.equal(await page.evaluate(() => (window as { ran?: number }).ran), undefined)
     await idle()
+  })
+
+  step('is one box: it keeps the cursor and the words between the bar and the panel', async () => {
+    await press('Escape')
+    await page.waitForSelector('.bar-chat')
+    await page.focus('#ask')
+    await page.keyboard.type('on my way')
+    await page.evaluate(() => ((window as { box?: Element }).box = document.activeElement!))
+    const same = () => page.evaluate(() => [(window as { box?: Element }).box === document.activeElement, (document.activeElement as HTMLTextAreaElement).value, document.querySelectorAll('.dock-ghost').length])
+    await click('[aria-label="Open chat"]')
+    await page.waitForSelector('.dock')
+    await soon(async () => assert.deepEqual(await same(), [true, 'on my way', 0]))
+    await press('Escape')
+    await page.waitForSelector('.bar-chat')
+    await page.focus('#ask')
+    await page.evaluate(() => (document.activeElement as HTMLTextAreaElement).select())
+    await press('Backspace')
+    // What was read in the panel does not come back on the bar, and at rest the bar is one line.
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+    await soon(async () => assert.ok(await page.$eval('.bar-chat', (e) => e.getBoundingClientRect().height) < 52))
+    await click('[aria-label="Open chat"]')
+    await page.waitForSelector('.dock')
   })
 
   step('stays where you scrolled while a reply is still coming', async () => {
@@ -222,9 +246,22 @@ describe('the chat', () => {
     await soon(async () => assert.ok((await all(reply)).includes('ok: next thing changed')))
   })
 
+  step('leaves the cursor in the box after a menu, also while the menu fades', async () => {
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }])
+    await how('3')
+    await page.keyboard.type('straight on')
+    await page.waitForSelector('.chat-pop', { hidden: true })
+    await page.keyboard.type(' and more')
+    assert.equal(await page.evaluate(() => (document.activeElement as HTMLTextAreaElement).value), 'straight on and more')
+    await page.evaluate(() => (document.activeElement as HTMLTextAreaElement).select())
+    await press('Backspace')
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+    await how('1')
+  })
+
   step('draws 3 ways in one thread, keeps one, and brings the others back', async () => {
     await click('[aria-label="New thread"]')
-    await click('[aria-label="Try 3 ways"]')
+    await how('3')
     await write('draw way')
     await soon(async () => assert.equal((await page.$$('.ways .keep')).length, 3))
     await soon(async () => assert.equal((await page.$$('.way-tag')).length, 3))
@@ -246,7 +283,7 @@ describe('the chat', () => {
 
   step('shows a plan first, takes a new card, and makes the parts on Go', async () => {
     await click('[aria-label="New thread"]')
-    await click('[aria-label="Plan first"]')
+    await how('plan')
     await write('parts Uno Dos Tres')
     await page.waitForSelector('.plan-tag')
     assert.equal((await page.$$('.plan-n')).length, 3)
@@ -275,9 +312,42 @@ describe('the chat', () => {
     await says(reply, 'Drew beta.')
     await idle()
     await soon(() => assert.ok(texts().includes('alpha') && texts().includes('beta')))
-    await soon(async () => assert.equal((await page.$$('.acts .undo')).length, 2))
-    await page.$eval('.acts .undo', (e) => (e as HTMLElement).click())
+    await soon(async () => assert.equal((await page.$$('.receipt .undo')).length, 2))
+    await page.$eval('.receipt .undo', (e) => (e as HTMLElement).click())
     await soon(() => assert.deepEqual([texts().includes('alpha'), texts().includes('beta')], [false, true]))
+    await says('.receipt.gone small', 'Taken back')
+  })
+
+  step('cuts long words of earlier messages, and a link in them still works', async () => {
+    await click('[aria-label="New thread"]')
+    await write(`go to **beta** ${`${'long'.repeat(20)} `.repeat(9)}end`) // the stand-in takes its time for each word
+    await says(reply, /end$/)
+    await idle()
+    await write('short')
+    await says(reply, 'ok: short')
+    await idle()
+    assert.equal(await page.$('.msg.agent .fold.cut'), null) // seen whole, so it stays whole
+    const title = await page.$eval('.dock .title span', (e) => e.textContent)
+    await click('[aria-label="New thread"]')
+    await click('.dock .title')
+    await page.locator(`.threads .row ::-p-text(${title})`).click()
+    await page.waitForSelector('.msg.agent .fold.cut')
+    const pan = () => page.$eval('.pan', (e) => (e as HTMLElement).style.transform)
+    // An earlier step left the view at beta.
+    const there = await pan()
+    await page.mouse.move(400, 300)
+    await page.mouse.wheel({ deltaY: 130 })
+    await soon(async () => assert.notEqual(await pan(), there))
+    const was = await pan()
+    await page.locator('.msg.agent .fold .jump').click()
+    await soon(async () => assert.notEqual(await pan(), was))
+    // Opening it leaves what you read where it is, also at the end of the thread.
+    const top = () => page.$eval('.msgs', (e) => Math.round(e.scrollTop))
+    const stood = await top()
+    await page.locator('.msg.agent .fold.cut > button').click()
+    await page.waitForSelector('.msg.agent .fold.cut', { hidden: true })
+    await new Promise((r) => setTimeout(r, 200))
+    assert.equal(await top(), stood, 'the thread scrolled away as the words opened')
   })
 
   step('asks before it changes what is there, and each change is kept or rejected', async () => {
@@ -290,7 +360,7 @@ describe('the chat', () => {
     await says(reply, 'Drew other.')
     await idle()
     const other = saved().items.find((i) => i.text === 'other')!
-    await click('.brain-now')
+    await click('.compose .how')
     await click('.careful')
     await page.waitForSelector('.careful[aria-checked="true"]')
     await press('Escape')
@@ -347,6 +417,40 @@ describe('the chat', () => {
     assert.equal(await page.$('.thumbs'), null)
   })
 
+  step('shows links as what they lead to, and pictures large', async () => {
+    const put = (text: string) => page.$eval('#ask', (el, t) => {
+      const data = new DataTransfer()
+      data.setData('text/plain', t)
+      if (el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))) document.execCommand('insertText', false, t)
+    }, text)
+    const doc = 'https://docs.google.com/document/d/abc123/edit'
+    const post = 'https://x.com/ada/status/12345'
+    // On its own it is a card, and the box stays free for words.
+    await page.focus('#ask')
+    await put(doc)
+    await says('.composer .link-card b', 'Google Doc')
+    assert.equal(await page.$eval('#ask', (e) => (e as HTMLTextAreaElement).value), '')
+    await click('.composer .link-card button')
+    await page.waitForSelector('.composer .link-card', { hidden: true })
+    // In a sentence it stays where it is.
+    await put(doc)
+    await page.keyboard.type('compare it with ')
+    await put(post)
+    await soon(async () => assert.deepEqual(await all('.composer .link-card b'), ['Google Doc', 'Post by @ada']))
+    await press('Enter')
+    await says('.msg.user .said', 'compare it with Post by @ada')
+    await says('.msg.user .link-card b', 'Google Doc')
+    assert.equal(await page.$('.composer .link-card'), null)
+    await says(reply, /compare it with Post by @ada/)
+    await idle()
+    const local = JSON.parse(fs.readFileSync(path.join(dir, 'web/chat/.local.json'), 'utf8')) as { chats: { msgs: { text: string }[] }[] }
+    assert.ok(local.chats.some((c) => c.msgs.some((m) => m.text === `compare it with ${post}\n${doc}`)), 'the agent did not get the whole addresses')
+    await click('.msg.user .pics button')
+    await page.waitForSelector('dialog.viewer[open] > img')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('dialog.viewer', { hidden: true })
+    assert.ok(await page.$('.dock'), 'Esc closed the chat too')
+  })
   step('answers a question of its agent from the chat', async () => {
     await idle()
     await write('ask me')
@@ -417,8 +521,21 @@ describe('the chat', () => {
     assert.ok(sheet.width >= 380 && sheet.height >= 700, `the chat is not a full sheet: ${sheet.width}×${sheet.height}`)
     await page.keyboard.press('Escape')
     await page.waitForSelector('.dock', { hidden: true })
+    // Going to a thing puts the sheet away, which would lie over it.
+    await write('draw phone')
+    await page.waitForSelector('.answer .go')
+    await click('[aria-label="Open chat"]')
+    await click('.receipt .see')
+    await page.waitForSelector('.dock', { hidden: true })
     await write('from a phone', 'Enter')
     await says('.answer p', 'ok: from a phone')
+    await page.focus('#ask')
+    await page.keyboard.type('x')
+    await page.waitForSelector('.bar-chat .send:not(:disabled)')
+    const [send, bar] = await page.$$eval('.bar-chat .send, .bar-chat', (els) => els.sort((x) => (x.matches('.send') ? -1 : 1)).map((e) => e.getBoundingClientRect().right))
+    assert.ok(send <= bar, `Send hangs out of the bar: ${send} past ${bar}`)
+    await page.keyboard.press('Backspace')
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur())
     const sizes = await page.$$eval('.bar-chat button', (els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.width, r.height]))
     assert.ok(sizes.every(([w, h]) => w >= 44 && h >= 44), `a button is too small for a finger: ${JSON.stringify(sizes)}`)
     const box = await page.$eval('.bar-chat', (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, height: r.height } })
@@ -446,6 +563,10 @@ describe('the chat', () => {
     const button = () => page.$$eval('.ui.bar button', (all) => all.map((b) => b.textContent).filter((t) => t === 'Make it real').length)
     await pick('head')
     assert.equal(await button(), 0)
+    // The chat stays open beside the canvas, to read along.
+    await click('[aria-label="Open chat"]')
+    await page.waitForFunction(() => document.activeElement?.id === 'ask')
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur())
     await pick('head', 'go')
     await page.locator('.ui.bar button ::-p-text(Make it real)').click()
     await page.locator('.menu button ::-p-text(A working screen)').click()

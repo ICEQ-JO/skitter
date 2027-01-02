@@ -1,5 +1,7 @@
-import { memo, useState, type ReactNode } from 'react'
+import { Fragment, memo, useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
+import { lone, trimmed } from '../src/linkcard.ts'
+import { LinkCardView, LinkChip } from './chat/links.tsx'
 import { wl } from './wl.tsx'
 
 type Go = (name: string) => (() => void) | undefined
@@ -16,7 +18,9 @@ function line(s: string, go?: Go): ReactNode[] {
     }
     if (p[0] === '`') return <code key={i}>{p.slice(1, -1)}</code>
     const m = p.match(/^\[(.+)\]\((.+)\)$/)
-    return <a key={i} href={m?.[2] ?? p} target="_blank" rel="noreferrer">{m?.[1] ?? p.replace(/^https?:\/\/(www\.)?/, '')}</a>
+    const url = m?.[2] ?? trimmed(p)
+    if (!URL.canParse(url)) return p
+    return <Fragment key={i}><LinkChip url={url} label={m?.[1]} />{!m && p.slice(url.length)}</Fragment>
   })
 }
 export const cells = (r: string) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim())
@@ -84,7 +88,9 @@ export const Markdown = memo(function Markdown({ children, go, live }: { childre
     else if (/^\s*(---+|\*\*\*+)\s*$/.test(r)) i++
     else {
       const text = [rows[i++], ...take((s) => !!s.trim() && !/^\s*(```|\||>|#{1,6}\s|[-*]\s|\d+[.)]\s)/.test(s))]
-      out.push(<p key={key} dir="auto">{line(text.join('\n'), go)}</p>)
+      // While it is still being written, the address may not be whole yet.
+      const only = !live && text.length === 1 ? lone(text[0]) : undefined
+      out.push(only ? <LinkCardView key={key} url={only} /> : <p key={key} dir="auto">{line(text.join('\n'), go)}</p>)
     }
   }
   return <div className="md">{out}</div>

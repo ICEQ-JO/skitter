@@ -1,9 +1,10 @@
 // The messages of one thread. Stays at the end only while you are there, and remembers where you were.
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, Undo2 } from 'lucide-react'
 import type { Chat, State } from '../../src/types.ts'
 import type { Where } from '../api.ts'
-import { Live, Message, type Act } from './message.tsx'
+import { Message, type Act } from './message.tsx'
+import { Now, Working } from './receipt.tsx'
 import { jump, places } from './store.ts'
 import { versionOf } from '../../src/names.ts'
 import { useVersion } from '../versions.tsx'
@@ -101,28 +102,33 @@ export function Flow({ chat, state, say, where, act, editing, sent, empty }: Pro
     note()
   }
 
+  /** Opening long words further up keeps them where they are, so the end moves away instead. */
+  const opening = (e: React.SyntheticEvent) => { if ((e.target as Element).closest('.fold.cut')) stick.current = false }
+
   /** The quiet line where this copy starts to go its own way. */
   const split = version ? <p className="split"><span>A copy from here on. The original stays as it is.</span></p>
     : before ? <p className="split"><span>This took the place of the original.</span><button type="button" onClick={() => void useVersion(where, before.canvas, say, undefined, true)}><Undo2 />Go back to the original</button></p> : null
   const forked = chat?.from && msgs.some((m) => m.id === chat.from!.msg) ? chat.from.msg : ''
 
+  const now = useMemo(() => ({ doc: state.doc, project: state.project, canvas: state.canvas }), [state.doc, state.project, state.canvas])
   const sketched = new Set(state.doc.items.map((i) => i.sketch))
 
   return (
     <div className="flow">
       <div className="msgs" ref={box} onScroll={scrolled} tabIndex={-1}
+        onClickCapture={opening} onFocusCapture={opening}
         onWheel={(e) => { if (e.deltaY < 0) stick.current = false }}
         onTouchStart={(e) => { touchY.current = e.touches[0]?.clientY ?? 0 }}
         onTouchMove={(e) => { const y = e.touches[0]?.clientY ?? 0; if (y > touchY.current + 8) stick.current = false; touchY.current = y }}>
         <div className="inner" ref={inner}>
           {!chat ? empty : !forked && split}
-          {msgs.map((m, i) => (
+          <Now value={now}>{msgs.map((m, i) => (
             <Fragment key={m.id ?? i}>
               <Message m={m} state={m.ways ? state : undefined} where={where} act={act} working={m === writing ? chat : undefined} last={i === msgs.length - 1} editing={editing === m.id} sketch={!!m.made?.some((x) => sketched.has(x.id))} />
               {forked === m.id && split}
             </Fragment>
-          ))}
-          {chat?.busy && !writing && <p className="trail on"><Live chat={chat} /></p>}
+          ))}</Now>
+          {chat?.busy && !writing && <Working chat={chat} act={act} />}
         </div>
       </div>
       {news && <button type="button" className="below" onClick={down}><ArrowDown />New below</button>}
