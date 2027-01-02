@@ -80,6 +80,6 @@ One word for each thing, in the code, the app, the docs and issues. If the right
 
 **Repo map**: a canvas an agent draws of a person's code, with cards that lead to the files.
 
-**Map**: two things. The short text an agent gets from `read`, and the small picture of the canvas at the side. Say which one.
+**Map**: two things. The short text an agent gets from `read`, and the small picture of the canvas in the corner or at the side. Say which one.
 
 **News**: only in code. What changed since an agent last looked.

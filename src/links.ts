@@ -1,5 +1,6 @@
 import dns from 'node:dns/promises'
 import net from 'node:net'
+import type { Looked } from './linkcard.ts'
 import type { Item, Meta } from './types.ts'
 
 /** How big a website is when it shows as itself, and as a card. */
@@ -80,12 +81,12 @@ export async function assertPublic(url: string) {
 }
 
 /** Fetch a public page. */
-export async function fetchPublic(url: string, hops = 4): Promise<Response> {
+export async function fetchPublic(url: string, hops = 4, init: RequestInit = {}): Promise<Response> {
   const u = new URL(url)
   await assertPublic(url)
-  const r = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(7000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; link preview)', accept: 'text/html,*/*' } })
+  const r = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(7000), ...init, headers: { 'user-agent': 'Mozilla/5.0 (compatible; link preview)', accept: 'text/html,*/*', ...init.headers } })
   const next = r.headers.get('location')
-  if (r.status >= 300 && r.status < 400 && next && hops) return fetchPublic(new URL(next, u).href, hops - 1)
+  if (r.status >= 300 && r.status < 400 && next && hops) return fetchPublic(new URL(next, u).href, hops - 1, init)
   return r
 }
 
@@ -133,7 +134,28 @@ export async function nameOf(found: Found): Promise<string | undefined> {
   } catch {}
 }
 
-const unescape = (s: string) => s.replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(Math.min(parseInt(n, 16), 0x10ffff))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(+n, 0x10ffff))).replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+const looks = new Map<string, Promise<Looked>>()
+/** What is behind a link, for showing it in the chat. Asked once, and kept while Skitter runs. */
+export function look(url: string): Promise<Looked> {
+  const had = looks.get(url)
+  if (had) return had
+  const found = recognise(url)
+  if (!found || !/^https?:\/\//i.test(url)) return Promise.resolve({})
+  const asked = (async (): Promise<Looked> => {
+    if (found.type === 'youtube') return { title: await nameOf(found) }
+    const { title, description, image } = await preview(url)
+    // A door says nothing about what is behind it.
+    if (title && /^(sign in|log ?in|just a moment|attention required|access denied|before you continue|are you a robot|40[134]\b|page not found)/i.test(title)) return {}
+    return { title: title?.slice(0, 200), description: description?.slice(0, 300), image }
+  })()
+  looks.set(url, asked)
+  if (looks.size > 300) looks.delete(looks.keys().next().value!)
+  // Nothing found may be the network. It is asked again next time.
+  void asked.then((l) => !l.title && looks.get(url) === asked && looks.delete(url))
+  return asked
+}
+
+export const unescape = (s: string) => s.replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(Math.min(parseInt(n, 16), 0x10ffff))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(+n, 0x10ffff))).replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
 
 /** The words of an article as Markdown, without the menus and adverts around them. */
 export function article(html: string): string {
@@ -155,10 +177,8 @@ export function article(html: string): string {
     .trim()
 }
 
-/** A public page or file, up to a size. */
-export async function download(url: string, limit: number): Promise<{ data: Buffer; type: string }> {
-  const r = await fetchPublic(url)
-  if (!r.ok) throw new Error(`the site answered ${r.status}`)
+/** What came back, up to a size. */
+export async function bytes(r: Response, limit: number): Promise<Buffer> {
   const parts: Uint8Array[] = []
   let size = 0
   for await (const p of r.body as unknown as AsyncIterable<Uint8Array>) {
@@ -166,5 +186,12 @@ export async function download(url: string, limit: number): Promise<{ data: Buff
     if (size > limit) throw new Error('it is too large')
     parts.push(p)
   }
-  return { data: Buffer.concat(parts), type: r.headers.get('content-type') ?? '' }
+  return Buffer.concat(parts)
+}
+
+/** A public page or file, up to a size. */
+export async function download(url: string, limit: number): Promise<{ data: Buffer; type: string }> {
+  const r = await fetchPublic(url)
+  if (!r.ok) throw new Error(`the site answered ${r.status}`)
+  return { data: await bytes(r, limit), type: r.headers.get('content-type') ?? '' }
 }

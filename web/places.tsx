@@ -26,13 +26,22 @@ const KIND: Partial<Record<Item['type'], string>> = { html: 'frame', web: 'page'
 type Props = {
   list: Area[]; items: Item[]; saved: Saved[]; at: { area?: string; section?: string }; onGo: (r: Rect) => void
   onView: (v: View) => void; onSave: () => void; onForget: (n: number) => void; onClose: () => void
+  picture: (size: { w: number; h: number }, hint: Rect | null) => React.ReactNode // the small map, above the list
 }
 
 /** A table of contents that writes itself. */
-export function MapPanel({ list, items, saved, at, onGo, onView, onSave, onForget, onClose }: Props) {
+export function MapPanel({ list, items, saved, at, onGo, onView, onSave, onForget, onClose, picture }: Props) {
   const [shut, setShut] = useState<Record<string, boolean>>({})
   const box = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLElement>(null)
+  const [hint, setHint] = useState<Rect | null>(null) // what the pointer or the keyboard is on, shown in the picture
+  const show = (r: Rect) => ({ onPointerEnter: () => setHint(r), onPointerLeave: () => setHint(null), onFocus: () => setHint(r), onBlur: () => setHint(null) })
+  const [room, setRoom] = useState<{ w: number; h: number } | null>(null)
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(([e]) => setRoom({ w: Math.floor(e.contentRect.width) - 16, h: Math.round(Math.max(110, Math.min(200, e.contentRect.height * 0.34))) }))
+    ro.observe(root.current!)
+    return () => ro.disconnect()
+  }, [])
   useEffect(() => void box.current?.querySelector('.now')?.scrollIntoView({ block: 'nearest' }), [at.area, at.section])
   useEffect(() => {
     const el = root.current
@@ -50,10 +59,11 @@ export function MapPanel({ list, items, saved, at, onGo, onView, onSave, onForge
     const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
     buttons[e.key === 'ArrowDown' ? (i + 1) % buttons.length : (i <= 0 ? buttons.length : i) - 1].focus()
   }
-  const loose = (i: Item) => <li key={i.id}><button onClick={() => onGo(i)}><span>{nameOf(i)}</span><small>{KIND[i.type] ?? i.type}</small></button></li>
+  const loose = (i: Item) => <li key={i.id}><button {...show(i)} onClick={() => onGo(i)}><span>{nameOf(i)}</span><small>{KIND[i.type] ?? i.type}</small></button></li>
   return (
     <aside className="ui map" aria-label="Map of this canvas" ref={root} onKeyDown={keys}>
       <header><h2>Map</h2><button className="icon" aria-label="Close map" onClick={onClose}><X /></button></header>
+      {room && picture(room, hint)}
       <div ref={box}>
           <>
             {!!saved.length && <ul className="saved">{saved.map((s, k) => <li key={k}><button onClick={() => onView(s)}><Bookmark aria-hidden /><span>{s.name}</span></button><button className="icon" aria-label={`Forget ${s.name}`} onClick={() => onForget(k)}><X /></button></li>)}</ul>}
@@ -65,10 +75,10 @@ export function MapPanel({ list, items, saved, at, onGo, onView, onSave, onForge
                   {a.name && (
                     <h3 className={here && !at.section ? 'now' : ''}>
                       {!!(a.sections.length + a.rest.length) && <button className="icon" aria-label={open ? `Fold ${a.name}` : `Unfold ${a.name}`} aria-expanded={open} onClick={() => setShut({ ...shut, [a.id]: open })}><ChevronRight /></button>}
-                      <button onClick={() => onGo(spotOf(a))}><span>{a.name}</span>{k < 9 && <kbd>{k + 1}</kbd>}</button>
+                      <button {...show(a)} onClick={() => onGo(spotOf(a))}><span>{a.name}</span>{k < 9 && <kbd>{k + 1}</kbd>}</button>
                     </h3>
                   )}
-                  {open && <ul>{a.sections.map((s) => <li key={s.id}><button className={at.section === s.id ? 'now' : ''} onClick={() => onGo(s)}><span>{s.title || 'Section'}</span></button></li>)}{(a.sections.length || a.rest.some((i) => i.type !== 'shape') ? a.rest.filter((i) => i.type !== 'shape') : a.rest).slice(0, 60).map(loose)}</ul>}
+                  {open && <ul>{a.sections.map((s) => <li key={s.id}><button {...show(s)} className={at.section === s.id ? 'now' : ''} onClick={() => onGo(s)}><i className="dye" style={{ '--c': `var(--c-${s.color || 'gray'})` } as React.CSSProperties} /><span>{s.title || 'Section'}</span></button></li>)}{(a.sections.length || a.rest.some((i) => i.type !== 'shape') ? a.rest.filter((i) => i.type !== 'shape') : a.rest).slice(0, 60).map(loose)}</ul>}
                 </section>
               )
             })}

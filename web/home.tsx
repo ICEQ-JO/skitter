@@ -39,6 +39,32 @@ export function NewName({ label, value, button = 'Create', onName, onCancel }: {
   )
 }
 
+/** The name at the top of a canvas. A click turns it into a field: Enter or a click elsewhere saves, Esc leaves it. */
+export function CanvasName({ name, naming, setNaming, onName }: { name: string; naming: boolean; setNaming: (on: boolean) => void; onName: (n: string) => Promise<boolean> }) {
+  const over = useRef(false)
+  const save = async (el: HTMLInputElement, stay: boolean) => {
+    if (over.current) return
+    const to = slug(el.value)
+    if (el.value.trim() === name || (!to && !stay)) return setNaming(false)
+    if (!to) return el.setCustomValidity('Use at least one letter or number.'), void el.reportValidity()
+    over.current = true
+    const done = await onName(to)
+    over.current = false
+    // A name that is taken can be changed right away.
+    if (done || !stay) setNaming(false)
+  }
+  if (!naming) return <button className="name" title="Click to rename" onClick={() => setNaming(true)}><b dir="auto">{name}</b></button>
+  return (
+    <input className="name" dir="auto" autoFocus defaultValue={name} maxLength={Math.max(40, name.length)} aria-label="Canvas name" spellCheck={false} onFocus={(e) => ((over.current = false), e.target.select())}
+      onInput={(e) => e.currentTarget.setCustomValidity('')} onBlur={(e) => void save(e.target, false)} onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return
+        if (e.key === 'Enter') e.preventDefault(), void save(e.currentTarget, true)
+        if (e.key === 'Escape') (over.current = true), setNaming(false)
+      }} />
+  )
+}
+
 type Card = Sketch
 type Found = { project: string; canvas: string; id: string; text: string; type: string; area?: string }
 

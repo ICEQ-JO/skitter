@@ -6,23 +6,36 @@
 
 ### Chat inside the app
 
-Pick who answers next to the message box: [Claude Code](https://claude.com/claude-code), [Codex](https://developers.openai.com/codex/cli) or [OpenCode](https://opencode.ai) (1 or 2), and any model it offers you. You can switch in the middle of a thread. This runs the program already on your computer, so install one and sign in to it once. Skitter never sees your account. In the chat, the agent can use the canvas and search the web, but it cannot run commands or read your files. Ask from the bar at the bottom, or open the chat beside the canvas to read longer answers. Names in a reply take you to that place. Each reply shows its time and tokens.
+Pick who answers next to the message box: [Claude Code](https://claude.com/claude-code), [Codex](https://developers.openai.com/codex/cli) or [OpenCode](https://opencode.ai) (1 or 2), and any model it offers you. You can switch in the middle of a thread. This runs the program already on your computer, so install one and sign in to it once. Skitter never sees your account. In the chat, the agent can use the canvas and search the web, but it cannot run commands or read your files. Ask from the bar at the bottom. It stays one line, with at most one more above it for what needs you first. Press `/` or the button at its end and the same box moves to the side, with everything that was said. What you were writing goes along. `Esc` brings it back. On a phone the chat is a sheet you can pull down.
+
+A reply starts with what the agent did: a small picture of it, to go there or to **Undo** it. Names in a reply take you to that place too. Press the steps and time under a reply to see each step, who answered, and the tokens it took. Long replies further up are cut, **Show all** opens them.
+
+#### Asking about something on the canvas
+
+Select one or more things, or an arrow, and press **Ask** in the toolbar or `/`. A field opens beside them. Write what you want and press `Enter`, or press one of the buttons, such as **Simplify**. `Shift+Enter` makes a new line.
+
+- `Esc` closes the field. What is selected stays selected, and your words are still there when you open it again. A small dot on **Ask** says so.
+- A line beside the things shows what the agent does, then the start of its answer. Press **Stop** to end it, **Undo** to take back what it drew, or **Read all** to open the thread in the chat.
+- If the agent is busy, your message is next. Press **Change** to get it back.
+- It goes to the thread that is open in the chat, so you can go on there at any time. The button with the panel takes your words along.
+
+With nothing selected, `/` opens and closes the chat.
 
 #### While it works
 
-- `Enter` puts your next message in line. You can change it, remove it, or send it now.
-- `Ctrl+Enter` steers: the agent reads it in the middle of its work and changes course. If it was already finishing, your message is simply next.
+- `Enter` puts your next message in line. Open the chat beside the canvas to change it, remove it, or send it now.
+- `Ctrl+Enter`, or **Say now**, steers: the agent reads it in the middle of its work and changes course. If it was already finishing, your message is simply next.
 - **Stop** ends the turn. What was in line waits until you press Send.
 - Paste, drop or add pictures. Any other file you drop on the chat goes on the canvas, and the agent is told about it.
 
 #### Going another way
 
-- **Try something else from here** opens a copy of the canvas, with a chat that remembers everything up to that point. **Edit** and **Try again** do the same, and start from the canvas as it was at that message. The original is never touched.
+- **Try something else from here**, in the menu of the round arrow under a reply, opens a copy of the canvas, with a chat that remembers everything up to that point. **Edit** and **Try again** do the same, and start from the canvas as it was at that message. You can try again with another agent, also after an error. The original is never touched.
 - The copies stand as tabs above the canvas. Click one to look, click its name again to rename it. **Use this one** puts it in the place of the original, and **Go back to the original** undoes that. The `×` deletes a copy.
-- **Undo what this drew** takes back one reply, also an older one. What you and others did since stays. It works for the last eight replies that drew something, until Skitter restarts.
-- **Plan first** shows the parts of something big as numbered cards before anything is made. Rename, move, delete or add cards: their order on the canvas is the order they are made in. Press **Go**, above the cards or in the chat, and each finished part takes the place of its card. If you stop halfway, the other cards stay and **Go on** makes the rest.
-- **Ask before changing my things** is a switch where you pick the agent. With it on, what the agent changes, moves or deletes is marked, with the old one faded. Press ✓ or ✕ on each, or **Keep all** and **Reject all** in the chat. Hold the eye to see how it was. You can go on working meanwhile: what you change yourself stays, also when you reject. New things appear right away, and so does a new look of the project. An agent that works from its own program does not ask.
-- **Try 3 ways** asks three agents at once. Their drawings stand side by side, each with a name that says how it differs. **Keep** the one you like, and bring the others back if you change your mind. Or ask for a mix. Three agents also use three times the tokens.
+- **Undo** beside what a reply made takes back that one reply, also an older one. What you and others did since stays. It works for the last eight replies that drew something, until Skitter restarts.
+- **Plan first**, in the menu **One answer** under the message box, shows the parts of something big as numbered cards before anything is made. Rename, move, delete or add cards: their order on the canvas is the order they are made in. Press **Go**, above the cards or in the chat, and each finished part takes the place of its card. If you stop halfway, the other cards stay and **Go on** makes the rest.
+- **Ask before changing my things** is a switch in the same menu. With it on, what the agent changes, moves or deletes is marked, with the old one faded. Press ✓ or ✕ on each, or **Keep all** and **Reject all** in the chat. Hold the eye to see how it was. You can go on working meanwhile: what you change yourself stays, also when you reject. New things appear right away, and so does a new look of the project. An agent that works from its own program does not ask.
+- **2 ways** and **3 ways**, in the same menu, ask two or three agents at once. Their drawings stand side by side, each with a name that says how it differs. **Keep** the one you like, and bring the others back if you change your mind. Or ask for a mix. Three agents also use three times the tokens.
 
 #### Showing it a picture
 
@@ -35,7 +48,7 @@ A picture that is on the canvas already works too: select it and ask. Pictures y
 
 ### Seeing agents at work
 
-An agent that works on the canvas has a cursor with its name: the one in the chat, each of the **3 ways**, and agents connected through MCP. It goes to what the agent reads, writes and changes, and a thin outline marks what just changed. While it thinks, it rests.
+An agent that works on the canvas has a cursor with its name: the one in the chat, each of the **3 ways**, and agents connected through MCP. It goes to what the agent reads, writes and changes, and an outline in its color marks what just changed. New things show up as it gets there, and things it moves come along with it. Its name is full in color while it changes something, and light while it only reads or thinks.
 
 Press its name to follow it: the view moves along until you press `Esc` or move the canvas yourself. When it is out of sight, a small tag at the edge points to it. Press that to go there.
 
@@ -242,7 +255,7 @@ Press `F` to follow a link. `#project/canvas/item` in the address bar leads stra
 
 Draw a screen roughly: boxes, pen strokes, notes or a picture. Select it and press **Make it real**. It shows for pen strokes, or two or more shapes.
 
-A picture of the sketch and a short message go to the chat, where you can go on talking. Choose what it becomes:
+A picture of the sketch and a short message go to the agent. The answer shows beside the sketch, and the chat has all of it, to go on talking. Choose what it becomes:
 
 - **A working screen**: a frame beside the sketch, with an arrow to it. Buttons and fields work.
 - **A drawing you can edit**: the same thing drawn cleanly with shapes, lines, curves and words. You can move, recolor and delete each piece. Good for a chart, a diagram or an idea.
@@ -281,6 +294,7 @@ Right-click a box, note or section and choose **Open inside**. That makes a new 
 - **Sections**: move a section and its contents move too. See [Presenting](#presenting).
 - **Frames**: anything HTML, CSS and JavaScript can draw. Each runs sandboxed, away from the app and your files. Small ones move a little less often to save power, and what you look at or use runs at full speed. To turn that off, press `Ctrl K` and choose "Let every frame run at full speed".
 - **Links**: YouTube, X, LinkedIn posts, Vimeo, Loom, Figma, Spotify, SoundCloud, TikTok, Instagram, Reddit, Google Maps, Google Docs, CodePen. A PDF link becomes the PDF. Any other website is a page you click and use: scroll it, follow its links, fill in its forms. **Card** makes it small, and **Reader** keeps a copy of its words beside it. Many sites refuse to be shown inside another page. The desktop app opens them anyway, and in a browser you get a picture that scrolls. Videos, embeds and websites load only when you click them, so many of them stay light.
+- **What is said in a video**: ask the agent to map, sum up or take notes of a Vimeo video, on the canvas or linked in the chat. It reads the captions. For your own video or sound, drop an `.srt` or `.vtt` file with the same name on the canvas. YouTube does not give the words to other programs: open the video there, press **Show transcript**, copy the words and paste them in the chat or a note. With the video on the canvas, notes can still lead back to its moments.
 - **Files**: PDF with selectable text, DOCX, images, video, audio, HTML, Markdown, CSV tables, text and code. PPTX and XLSX need LibreOffice installed. Search looks inside them.
 - **Notes, text and pen drawings.** Draw a rough box, circle, diamond, arrow or line with the pen and hold still at the end: it becomes a real one. An arrow is tied to what it starts and ends on. Undo once for the pen line. Let go without waiting and it stays a drawing.
 
@@ -312,7 +326,7 @@ Press `?` in the app for all of them. The ones worth learning first:
 - `Ctrl` + arrow key adds the next box, already linked. `Tab` does it while you type.
 - Drag a dot on any side to connect. Drop it on empty space to make a new box there.
 - `N` note, `J` today's note, `Shift+Enter` opens a note as a page.
-- `0` shows everything, `Shift+P` presents (see [Presenting](#presenting)), `/` goes to the chat, `C` marks something for the agent.
+- `0` shows everything, `Shift+P` presents (see [Presenting](#presenting)), `/` asks about what is selected, or goes to the chat, `C` marks something for the agent.
 
 ### Play
 
@@ -376,8 +390,16 @@ The bar at the top works like a browser's address bar. It says where you are, go
 - `1` to `9` jump to a part of the canvas, `Page Down` and `Page Up` go through them in order, and `0` shows everything.
 - `F` follows a connection from the selected item to what it links to.
 - Small pointers at the edges show what is just out of sight. If you end up in empty space, one button brings you back.
-- `M` keeps the map open at the side. **Save this view** keeps a spot you return to often.
+- **The small map** in the corner shows the whole canvas with its colors, pictures and names, and the part you see as a red box. Drag the box, scroll to zoom, or click a part to go there. Point at it for its name, and for the buttons that make it larger or put it away. It also shows where an agent works, what it just changed, what you selected and what a search found. It steps aside when everything is in view.
+- `M` opens the map at the side: the same picture, with a list of all places under it. On a phone the map button does this. **Save this view** keeps a spot you return to often.
 
 Click a page, video or document to use it: scroll it, press its buttons, follow its links. Drag it as usual, or by its name while it is in use. `Esc` lets go.
 
-Scroll to pan. `Ctrl` + scroll or pinch to zoom. If you want the mouse wheel to zoom by itself, choose **Make the mouse wheel zoom** in the canvas menu. Touchpads keep moving the canvas.
+Getting around depends on what is in your hand:
+
+- **Mouse**: the wheel zooms where you point. Hold the right or middle button and drag to move. `Shift` + wheel moves sideways. A right click that does not move opens the menu.
+- **Touchpad**: two fingers move, a pinch zooms.
+- **Pen**: hold its side button and drag to move, `Ctrl` + `Space` and drag to zoom. The other end rubs out. On a screen you draw on, fingers move the canvas while you use the pen, and a resting hand does nothing.
+- **Fingers**: one moves, two move and zoom.
+
+`Space` and drag always moves, and `Ctrl` + scroll always zooms. If Skitter takes your device for the wrong one, press `Ctrl` + `K` and search for "scrolling" to choose what it does.

@@ -41,15 +41,17 @@ Before you start, read [docs/agents/working.md](docs/agents/working.md). Use the
 | `src/tune.ts`, `web/tune.tsx` | Knobs: a screen tuned by hand, or shown as a sketch or wireframe |
 | `src/play.ts`, `web/play.tsx` | Play: screens joined by arrows, clicked through |
 | `src/real.ts`, `src/make.ts`, `src/freehand.ts` | Make it real: what a sketch is, the message the agent gets, and drawings with lines and curves |
+| `web/ask-here.tsx` | Asking at the selection, and the answer beside it |
 | `web/asks.tsx` | Questions of agents, on the canvas and in the chat |
 | `src/crew.ts`, `web/crew.tsx` | Which agents are here |
-| `src/cursors.ts`, `web/cursors.tsx` | Where agents are working, and their cursors |
+| `src/cursors.ts`, `web/cursors.tsx`, `web/reach.ts` | Where agents are working, their cursors, and how those move |
 | `src/versions.ts` | Copies of a canvas to try something else in |
 | `src/beats.ts` | Step by step: in which pieces a stop is shown, and in which order |
 | `src/diagram.ts`, `src/areas.ts`, `src/deck.ts`, `src/wiki.ts` | Text to diagram, parts of a canvas, what presenting shows, `[[links]]` |
 | `src/notes.ts`, `src/notes-store.ts` | What a note's Markdown means, typing keys, putting two writers together, today's note, tags |
 | `web/note-md.tsx`, `web/note-page.tsx` | How a note is drawn, and its page |
 | `src/send.ts`, `src/obsidian.ts` | A canvas as one file and back, and canvases from Obsidian |
+| `src/captions.ts` | What is said in a video, from Vimeo or a subtitle file |
 | `src/frame.js`, `src/links.ts`, `src/files.ts`, `src/shot.ts` | Inside frames, web links, documents, screenshots |
 | `web/board.tsx`, `web/home.tsx`, `web/chat/` | The canvas, the home page and the chat |
 | `web/pointer.ts` | The tools you draw and drag with. `src/rough.ts` sees what a rough stroke was meant to be |

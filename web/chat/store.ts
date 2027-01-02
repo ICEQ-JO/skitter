@@ -23,7 +23,9 @@ const keep = (key: string, value: unknown) => {
   } catch {} // a full or private store only loses the convenience
 }
 
-export type Draft = { text: string; pics: string[] }
+/** links: pasted on their own, shown as cards. Drafts from before have none. */
+export type Draft = { text: string; pics: string[]; links?: string[] }
+export const written = (d: Draft) => !!(d.text || d.pics.length || d.links?.length)
 const drafts = new Map<string, Draft>()
 export const draftKey = (w: Where, chat?: string | null) => `skitter-draft:${w.project}/${w.canvas}:${chat ?? 'new'}`
 export const draftOf = (key: string) => {
@@ -33,7 +35,7 @@ export const draftOf = (key: string) => {
 export function setDraft(key: string, part: Partial<Draft>) {
   const d = { ...draftOf(key), ...part }
   drafts.set(key, d)
-  keep(key, d.text || d.pics.length ? d : null)
+  keep(key, written(d) ? d : null)
   changed()
 }
 
@@ -74,6 +76,9 @@ export function unremove(id: string) {
 // Leaving the page must not bring a deleted thread back.
 if (typeof window !== 'undefined') addEventListener('pagehide', () => deleting.forEach((d) => d.send()))
 
+/** Replies that were read, or put away. */
+export const hushed = new Set<string>()
+
 /** Where each thread was being read: the message at the top, or nothing for the end. */
 export const places = new Map<string, { msg: string; off: number }>()
 /** The way that is being looked at, here and on the canvas. */
@@ -93,3 +98,16 @@ export function since(c: Chat) {
 }
 export const lasted = (secs: number) => (secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`)
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/** What was asked at a selection, to show the answer there. live: the agent is on it. typed: in your own words. r: where the things were last. seen: it is in sight now. */
+export type Asked = { said: string; chat: string; ids: string[]; typed?: boolean; queued?: boolean; met?: boolean; back?: boolean; live?: boolean; seen?: boolean; r?: { x: number; y: number; w: number; h: number } }
+const spots = new Map<string, Asked[]>()
+const spot = (w: Where) => `${w.project}/${w.canvas}`
+const NONE: Asked[] = []
+export const asked = (w: Where) => spots.get(spot(w)) ?? NONE
+export const setAsked = (w: Where, list: Asked[]) => (spots.set(spot(w), list), changed())
+/** The reply to one message. Something said in the middle of the work is answered by what comes after it. */
+export function replyTo(c: Chat | undefined, said: string) {
+  const at = c?.msgs.findIndex((m) => m.id === said) ?? -1
+  return at < 0 ? undefined : c!.msgs.slice(at + 1).find((m) => m.role === 'agent')
+}

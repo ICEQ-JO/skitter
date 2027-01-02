@@ -22,6 +22,7 @@ You do not need to start the app. The MCP server starts it when it is not runnin
 
 - `list` with `find` searches what is written on every canvas. Use it instead of reading them one by one.
 - A canvas is `project/canvas`. The name alone works when only one canvas has it.
+- `read` with the id or the link of a Vimeo video gives what is said in it, with times. `film#42:10` starts there.
 - The server has prompts for people: `explain`, `plan`, `review`, `notes`, `map` and `update-map`. Many agents show them as slash commands.
 
 ## Where each agent keeps it

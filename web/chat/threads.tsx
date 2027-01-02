@@ -4,6 +4,7 @@ import { Pencil, Search, Trash2 } from 'lucide-react'
 import type { Chat } from '../../src/types.ts'
 import { post, type Where } from '../api.ts'
 import { gist } from '../md.tsx'
+import { readable } from './message.tsx'
 import { remove, unseen, when } from './store.ts'
 import { group, GROUPS } from './tree.ts'
 
@@ -46,7 +47,7 @@ export function Threads({ chats, where, open, pick, close, removed }: { chats: C
     const all = [...box.current!.querySelectorAll<HTMLElement>('input, .row > button:first-child')]
     all[Math.max(0, Math.min(all.length - 1, all.indexOf((document.activeElement as HTMLElement).closest('.row')?.querySelector('button') ?? (document.activeElement as HTMLElement)) + by))]?.focus()
   }
-  const sub = (c: Chat) => (c.busy ? c.status ?? 'Working' : c.held ? 'Waiting for you' : gist(c.msgs.at(-1)?.text ?? '') || 'Nothing said yet')
+  const sub = (c: Chat) => (c.busy ? c.status ?? 'Working' : c.held ? 'Waiting for you' : (c.msgs.at(-1)?.error ? readable(c.msgs.at(-1)!.text) : gist(c.msgs.at(-1)?.text ?? '')) || 'Nothing said yet')
 
   return (
     <div className="threads" ref={box} onKeyDown={keys}>

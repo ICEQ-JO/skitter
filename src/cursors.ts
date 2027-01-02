@@ -119,15 +119,16 @@ export function made(b: Board, id: string | undefined, before: Doc, changed: str
   const t = boards.get(b)?.get(id ?? '')
   if (!t) return
   const ids = [...new Set(changed)]
-  let to = places(b.snap.doc, ids, before)
+  const now = ids.filter((x) => b.snap.doc.items.some((i) => i.id === x))
+  const rest = now.filter((x) => !t.drawn.has(x))
+  // What was seen being written is not gone over a second time.
+  const to = now.length && !rest.length ? places(b.snap.doc, now).slice(-1) : places(b.snap.doc, t.drawn.size && rest.length ? rest : ids, before)
   if (!to.length) return
   if (t.does.startsWith('Editing')) {
     const items = ids.flatMap((x) => b.snap.doc.items.find((i) => i.id === x) ?? [])
     const name = items.length === 1 && items[0].type !== 'mark' ? linkName(items[0]) : ''
     t.does = name ? `Editing ${name.length > 24 ? `${name.slice(0, 23)}…` : name}` : 'Editing'
   }
-  // What was seen being written is not gone over a second time.
-  if (ids.every((x) => t.drawn.has(x) || !b.snap.doc.items.some((i) => i.id === x))) to = to.slice(-1)
   t.drawn.clear()
   t.at = to.at(-1)
   send(b, { id: id!, name: label(t), color: t.color, does: t.does, to, mark: true }, t)

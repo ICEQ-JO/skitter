@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { clock, fromSubs } from './captions.ts'
 import { fileBase } from './names.ts'
 import type { ItemType } from './types.ts'
 
@@ -54,6 +55,10 @@ export async function toPdf(dir: string, file: string): Promise<string | null> {
   }
 }
 
+export const SUBS = /\.(srt|vtt)$/i
+/** The captions that came with a video or sound: a file beside it with the same name. */
+export const subsOf = (dir: string, file: string) => ['.vtt', '.srt'].map((x) => path.join(dir, path.basename(file, path.extname(file)) + x)).find((f) => fs.existsSync(f))
+
 /** Plain text of a document, so an agent can read it for few tokens. */
 export async function textOf(file: string): Promise<string> {
   if (/\.docx$/i.test(file)) return (await (await import('mammoth')).default.extractRawText({ path: file })).value.replace(/\n{3,}/g, '\n\n').trim()
@@ -71,6 +76,7 @@ export async function textOf(file: string): Promise<string> {
     await task.destroy()
     return pages.join('\n')
   }
+  if (SUBS.test(file)) return fromSubs(fs.readFileSync(file, 'utf8')).map((l) => `[${clock(l.t)}] ${l.s}`).join('\n')
   if (/\.(txt|md|csv|tsv|json|ya?ml|xml|log|[jt]sx?|py|go|rs|java|c|h|cpp|rb|sh|sql|css)$/i.test(file)) return fs.readFileSync(file, 'utf8')
   return ''
 }

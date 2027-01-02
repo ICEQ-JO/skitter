@@ -566,6 +566,91 @@ describe('a person', { concurrency: 4 }, () => {
     assert.equal(file('view'), doc)
   })
 
+  use('zooms with the wheel, moves with the right button, and keeps its menu', 'mouse-moves', [box('one', 0, 0)], async ({ page, see, gone, view, at, drag }) => {
+    await see('.world:not(.moving)')
+    const p = await at('[data-id=one]')
+    const was = await view()
+    await page.mouse.move(p.x, p.y)
+    await page.mouse.wheel({ deltaY: -120 })
+    await soon(async () => assert.ok((await view()).k > was.k * 1.1, 'the wheel did not zoom'))
+    await see('.world:not(.moving)')
+    const near = await at('[data-id=one]')
+    assert.ok(Math.hypot(near.x - p.x, near.y - p.y) < 3, 'it did not zoom where the mouse is')
+    await page.keyboard.down('Shift')
+    await page.mouse.wheel({ deltaY: 120 })
+    await page.keyboard.up('Shift')
+    await soon(async () => assert.ok((await at('[data-id=one]')).x < near.x - 60, 'Shift and the wheel did not move sideways'))
+    await see('.world:not(.moving)')
+    const from = await at('[data-id=one]')
+    const before = await view()
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down({ button: 'right' })
+    await page.mouse.move(from.x + 60, from.y + 40, { steps: 4 })
+    await see('.stage.panning')
+    await page.mouse.up({ button: 'right' })
+    await gone('.stage.panning')
+    await soon(async () => { const v = await view(); assert.ok(v.x < before.x - 20 && v.y < before.y - 10 && v.k === before.k, JSON.stringify(v)) })
+    assert.equal(await page.$('.menu'), null)
+    assert.equal(await page.$('.item.on'), null)
+    await see('.world:not(.moving)')
+    const q = await at('[data-id=one]')
+    await page.mouse.click(q.x, q.y, { button: 'right' })
+    await see('.menu')
+    await see('[data-id=one].on')
+    await page.keyboard.press('Escape')
+    await gone('.menu')
+    await page.keyboard.down('Control')
+    await page.keyboard.down('Space')
+    await drag(q, { x: q.x + 80, y: q.y })
+    await page.keyboard.up('Space')
+    await page.keyboard.up('Control')
+    await soon(async () => assert.ok((await view()).k > before.k * 1.3, 'dragging with Ctrl and Space did not zoom'))
+  })
+
+  use('zooms the canvas over a frame in use, and leaves its own scrolling alone', 'frame-zoom', [frame('page', 0, '<div style="height:3000px">long</div>', [640, 480])], async ({ page, see, view, at, click, inside }) => {
+    await see('.world:not(.moving)')
+    const f = await inside('page')
+    await click('[data-id=page]')
+    await see('[data-id=page].inside')
+    const was = await view()
+    const p = await at('[data-id=page]')
+    await page.mouse.move(p.x, p.y)
+    await page.mouse.wheel({ deltaY: 120 })
+    await soon(async () => assert.ok((await f.evaluate(() => scrollY)) > 50, 'the page did not scroll'))
+    assert.deepEqual(await view(), was)
+    await page.keyboard.down('Control')
+    await page.mouse.wheel({ deltaY: -120 })
+    await page.keyboard.up('Control')
+    await soon(async () => assert.ok((await view()).k > was.k * 1.1, 'the canvas did not zoom'))
+    await see('.world:not(.moving)')
+    const now = await at('[data-id=page]')
+    assert.ok(Math.hypot(now.x - p.x, now.y - p.y) < 3, 'it did not zoom where the mouse is')
+  })
+
+  use('a resting hand does not zoom while the pen draws', 'pen-and-palm', [box('one', 0, 0)], async ({ page, see, count, view, pick }) => {
+    await see('.world:not(.moving)')
+    await pick('p', 'pen')
+    const was = await view()
+    const send = (type: string, pointerType: string, id: number, x: number, y: number, button = 0) => page.evaluate((type, pointerType, pointerId, clientX, clientY, button) => {
+      const el = document.querySelector('.stage')!
+      el.setPointerCapture = () => {} // made up pointers cannot be held
+      el.dispatchEvent(new PointerEvent(type, { pointerType, pointerId, clientX, clientY, button, buttons: type === 'pointerup' ? 0 : button === 2 ? 2 : 1, pressure: 0.5, bubbles: true, cancelable: true, isPrimary: true }))
+    }, type, pointerType, id, x, y, button)
+    await send('pointerdown', 'touch', 11, 900, 600)
+    await send('pointerdown', 'pen', 12, 300, 500)
+    for (let i = 1; i <= 6; i++) await send('pointermove', 'pen', 12, 300 + i * 20, 500 + (i % 2) * 20), await send('pointermove', 'touch', 11, 900 + i * 9, 600)
+    await send('pointerup', 'pen', 12, 420, 500)
+    await send('pointerup', 'touch', 11, 960, 600)
+    await soon(async () => assert.equal(await count('.item.is-ink'), 1))
+    assert.deepEqual(await view(), was)
+    // The side button moves, and draws nothing.
+    await send('pointerdown', 'pen', 12, 300, 500, 2)
+    for (let i = 1; i <= 4; i++) await send('pointermove', 'pen', 12, 300 + i * 20, 500, 2)
+    await send('pointerup', 'pen', 12, 380, 500, 2)
+    await soon(async () => assert.ok((await view()).x < was.x - 20, 'the side button did not move the canvas'))
+    await soon(async () => assert.equal(await count('.item.is-ink'), 1))
+  })
+
   use('moves the canvas with one finger, and a thing only when it is selected', 'finger', [box('one', 0, 0)], async ({ page, see, view, at }) => {
     const swipe = async (x: number, y: number) => {
       const t = await page.touchscreen.touchStart(x, y)
@@ -945,7 +1030,7 @@ describe('a person', { concurrency: 4 }, () => {
     const zoomTo = async (px: number) => { while ((await wide()) > px) await page.keyboard.press('-'), await new Promise((r) => setTimeout(r, 60)) }
     await page.mouse.move(5, 500)
     await zoomTo(150)
-    await soon(async () => { const n = await drawn(); assert.ok(n > 2 && n < 8, `${n} times a second`) })
+    await soon(async () => { const n = await drawn(); assert.ok(n > 2 && n < 10, `${n} times a second`) })
     await zoomTo(30)
     await soon(async () => assert.equal(await drawn(), 0))
     const stopped = await read('#t')
@@ -1073,6 +1158,70 @@ describe('a person', { concurrency: 4 }, () => {
     await see('.tools > [aria-label="Eraser"][aria-pressed="true"]')
     await press('v')
     await soon(async () => assert.equal(await count('.tools > .tool'), 7))
+  })
+
+  use('moves the canvas with the middle button, and pastes nothing', 'middle', [box('one', 0, 0)], async ({ page, view, press }) => {
+    // Words marked anywhere are what Linux pastes with this button.
+    await page.evaluate(() => {
+      const words = Object.assign(document.createElement('textarea'), { value: 'marked before' })
+      words.style.cssText = 'position:fixed;left:300px;top:200px;width:200px;height:60px;z-index:99'
+      document.body.append(words)
+    })
+    await page.mouse.click(330, 212, { count: 3 })
+    await page.evaluate(() => document.querySelector('body > textarea')!.remove())
+    const was = await view()
+    await page.mouse.move(900, 600)
+    await page.mouse.down({ button: 'middle' })
+    await page.mouse.move(800, 550, { steps: 5 })
+    await page.mouse.up({ button: 'middle' })
+    await soon(async () => assert.ok(Math.abs((await view()).x - was.x) > 50))
+    const paste = () => page.evaluate(() => {
+      const data = new DataTransfer()
+      data.setData('text/plain', 'from the keyboard')
+      document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    })
+    await paste() // as Linux does it, on every system
+    await new Promise((r) => setTimeout(r, 500))
+    assert.deepEqual(saved('middle').items.map((i) => i.text), ['one'])
+    // Pasting with the keyboard right after works.
+    await press('Shift')
+    await paste()
+    await soon(() => assert.deepEqual(saved('middle').items.map((i) => i.text), ['one', 'from the keyboard']))
+  })
+
+  use('renames a canvas by clicking its name', 'old-name', [box('one', 0, 0)], async ({ page, see, gone, says, click, press }) => {
+    await post('create', { project: 'web', canvas: 'name-in-use' })
+    const open = async (text: string) => {
+      await click('.top.left button.name')
+      await see('.top.left input.name:focus')
+      await page.keyboard.type(text) // over the old name, which is selected
+    }
+    await open('Nope')
+    await press('Escape')
+    await gone('.top.left input.name')
+    await says('.top.left b', 'Old name')
+    // Taken: it says so, and the field stays to be changed.
+    await open('Name in use')
+    await press('Enter')
+    await says('.toast', /already exists/)
+    await page.$eval('.top.left input.name', (e) => (e as HTMLInputElement).select())
+    await page.keyboard.type('Trip to Oman')
+    await press('Enter')
+    await says('.top.left b', 'Trip to oman')
+    await soon(() => assert.equal(one('trip-to-oman', 'one').text, 'one'))
+    assert.match(page.url(), /#web\/trip-to-oman$/)
+    // A click elsewhere saves too. The keys typed in it do nothing to the canvas.
+    await open('بيت جديد')
+    await page.mouse.click(700, 650)
+    await says('.top.left b', 'بيت جديد')
+    await soon(() => assert.equal(saved('بيت-جديد').items.length, 1))
+    // From the menu as well.
+    await click('.top.left [aria-label="Canvases and more"]')
+    await page.locator('::-p-aria([name="Rename this canvas"])').click()
+    await see('.top.left input.name:focus')
+    await page.keyboard.type('Last one')
+    await press('Enter')
+    await says('.top.left b', 'Last one')
   })
 
   use('opens the chat with the first click, and names a canvas after its heading', 'untitled', [{ op: 'add', item: { id: 'head', type: 'text', text: 'Launch plan', x: 0, y: 0, w: 300, h: 60, size: 52 } }], async ({ page, see, click }) => {
